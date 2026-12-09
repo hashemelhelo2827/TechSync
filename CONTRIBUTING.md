@@ -1,9 +1,10 @@
 # Contributing to TechSync
 
-Five people, one `main`, no direct pushes. This file is the human version of
+Four people, one `main`, no direct pushes. This file is the human version of
 `AGENTS.md`; when they disagree, `AGENTS.md` wins.
 
-Repository is **private**. All team members have write access. Nobody else does.
+Repository is **private**. All four team members have write access. Nobody else
+does. The roster is recorded in `DECISIONS.md` D-017.
 
 ---
 
