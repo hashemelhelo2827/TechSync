@@ -1,0 +1,248 @@
+# TechSync — WEB BUILD PLAN (implementation phase)
+
+**Stack:** PostgreSQL 16 · Express · React (Vite, JS) · Node 20 — PERN
+**Source of truth for features:** `docs/schema/TechSync_Schema_Functionality_Report.md` §2.1–§2.7 (51 functionalities)
+**Graded requirements:** `docs/requirements/DB_Project.pdf` p.6–7 → implementation = 75%, inside it:
+user support 5% · functionality 50% (≥5 stored procedures: 3 simple + 2 complex) · reporting 10% (≥8 managerial + ≥3 detailed, rendered in GUI) · GUI 10%.
+Also: ≥20 meaningful tuples in major tables, no hardcoded passwords, first admin seeded, admin creates admins, all DB access through the app.
+
+---
+
+## 1. Locked decisions
+
+| ID | Decision |
+|---|---|
+| W1 | 4 user types: **Customer · Technician · Company · Staff** (Company absorbs Supplier; `company_type ∈ {technician_only, supplier_only, both}`). Satisfies the "2–4 user types" rule. |
+| W2 | Staff = Admin + Support via `staff.role ∈ {admin, support}`. |
+| W3 | Stored procedures are the write path for all multi-table operations (9 procs, ≥5 required). Reads use parameterized SQL views. |
+| W4 | `messages.message_id` = per-session sequence + `sender_role CHAR(1) CHECK ('i','r')`. (Letter scheme kept, ordering fixed, no race.) |
+| W5 | Slot ↔ request **1:1** strict; `is_booked` derived, never stored. |
+| W6 | Money: `payments` table (escrow lifecycle), amount verified against accepted bid / order total by trigger. |
+| W7 | Reviews support 5 subjects: **customer, technician, company, part (product), service** — 5 nullable FKs + `CHECK (exactly one non-null)`. |
+| W8 | `reviewer_id` + optional `service_request_id`/`order_id` context. The subject is whichever of the five FKs is set — never a separate discriminator column. |
+| W9 | Points/badges: data-driven rules + append-only ledger + tier derived from lifetime. Core now, rewards/redemption as stretch. |
+| W10 | UI English, seed data Egyptian and realistic. |
+| W11 | Raw `pg` (no ORM). `bcryptjs` + `jsonwebtoken`. `zod` validation. `recharts` for charts. |
+| W12 | Local Postgres + npm scripts; `.env` for credentials, including `DEMO_PASSWORD` for the seed. |
+| W13 | One order, one company. `orders.company_id` is NOT NULL; a cart spanning several companies splits into one order per company at checkout. |
+
+---
+
+## 3. Database objects
+
+### 3.1 Tables (core first)
+
+| # | Table | Purpose |
+|---|---|---|
+| 1 | `users` | account supertype (`user_type`, email/phone UQ, password_hash, address, bio, is_active, is_verified) |
+| 2 | `staff` | role admin/support, privilege, department_shift |
+| 3 | `customers` | subtype (PK=FK), preferred_language |
+| 4 | `technicians` | subtype, experience_years, is_active, company_id NULL, rating cache; skills and qualifications live in their own tables |
+| 5 | `companies` | subtype, registration/tax UQ, company_type, category, owner name, website |
+| 6 | `technician_skills` | multivalued skill (technician_id, skill) |
+| 7 | `technician_qualifications` | multivalued qualification (technician_id, qualification) |
+| 8 | `family_links` | recursive customer → customer |
+| 9 | `staff_manages_user` | Manage N:M |
+| 10 | `assets` | owner_customer_id, brand, model, description |
+| 11 | `vehicles` | plate UQ, make, year, fuel, mileage |
+| 12 | `household_assets` | appliance_type, serial_number |
+| 13 | `categories` | name, default_duration |
+| 14 | `services` | category_id, name, base_price, estimated_duration |
+| 15 | `parts` | name + spec (colour, weight, brand, model_number) |
+| 16 | `company_parts` | **Supplies** + unit_price, stock_qty, reorder_level, is_listed |
+| 17 | `technician_slots` | (technician_id, start_time) PK, end_time, is_blocked (booked state is derived, never stored) |
+| 18 | `service_requests` | customer_id, asset_id, service_id, slot_id UQ, status, type, priority, budget, location |
+| 19 | `request_events` | status history for "track progress" |
+| 20 | `bids` | request_id, technician_id, proposed_price, duration, type, status (one accepted/request) |
+| 21 | `orders` | company_id NOT NULL (one seller per order), placed_by_user_id (FK users; customer or technician only), total_price, status, delivery location, UNIQUE (order_id, company_id) |
+| 22 | `order_items` | PK (order_id, part_id); company_id pinned to the order's company by two composite FKs; qty, unit_price_at_order |
+| 23 | `payments` | escrow: order_id/request_id XOR, payer_user_id, payee_technician_id (service) or payee_company_id NOT NULL (order); one payment per order; amount, method, status |
+| 24 | `invoices` | technician-submitted invoice per request |
+| 25 | `reviews` | reviewer + 5-subject XOR + optional request/order context |
+| 26 | `chat_sessions` | initiator_id, receiver_id, status |
+| 27 | `messages` | (session_id, message_id), sender_role, content, sent_at, is_read |
+| 28 | `badges` | name, icon_url, criteria, category, metric, threshold, points_value, prerequisite_badge_id, tier |
+| 29 | `user_badges` | earns + earned_date, points snapshot, source |
+| 30 | `point_rules` | action, base_points, daily_cap, role, is_negative |
+| 31 | `points_ledger` | append-only delta, reason, source, expires_at |
+| 32 | `tiers` | name, min_lifetime_points, privileges jsonb |
+| 33 | `challenges` / `user_challenges` | time-bound quests + progress |
+| 34 | `rewards` / `redemptions` | stretch |
+| 35 | `support_tickets` | support/complaint + escalation |
+| 36 | `disputes` | payment/job dispute + resolution |
+| 37 | `audit_logs` | actor, action, entity, before/after (optional per TA edit 5) |
+| 38 | `notifications` | award/tier/bid events |
+
+Stretch (only if time): `rewards`, `redemptions`, `audit_logs` full UI, chat attachments.
+
+### 3.2 Stored procedures (`017_procedures.sql`) — 9 procs, ≥5 required
+
+| # | Proc | Kind | Tables touched |
+|---|---|---|---|
+| 1 | `sp_register_user(type, email, phone, hash, …)` | simple | users + subtype + address |
+| 2 | `sp_change_password(user_id, new_hash)` | simple | users |
+| 3 | `sp_set_availability(tech_id, start, end)` | simple | technician_slots |
+| 4 | `sp_create_admin(...)` | simple | users + staff + audit |
+| 5 | `sp_accept_bid(bid_id, customer_id)` | **complex** | bids (accept/reject), service_requests, technician_slots, payments, notifications, points |
+| 6 | `sp_place_order(buyer_id, company_id, items jsonb, address)` | **complex** | orders, order_items, company_parts (stock), payments, points; rejects a line that is not in `company_id`'s inventory |
+| 7 | `sp_complete_job(request_id, actor_id)` | **complex** | service_requests, request_events, payments (release), invoices, reviews eligibility, points, challenges |
+| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | point_rules, points_ledger, badges, user_badges, user_challenges, notifications, tiers |
+| 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications, point_rules/points_ledger |
+
+`sp_award_points` also runs daily-cap and idempotency checks; `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
+
+### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
+
+Managerial (cards/charts, min/max/avg/sum):
+1. `v_rep_revenue` — revenue by month, min/max/avg transaction, count.
+2. `v_rep_jobs` — jobs per status, avg completion hours.
+3. `v_rep_ratings` — avg/min/max rating per technician + platform.
+4. `v_rep_bids` — bids per request, avg proposed price, acceptance rate.
+5. `v_rep_users` — counts per type, governorate, verification state.
+6. `v_rep_escrow` — held/released/refunded sums, dispute count.
+7. `v_rep_points` — points issued per rule/role, avg per user, top earners.
+8. `v_rep_tiers` — users per tier, avg lifetime points.
+
+Detailed (table + group by + sort):
+9. `v_rep_order_lines` — order, company, part, qty, unit price, line total (group by company).
+10. `v_rep_service_jobs` — request, customer, technician, service, category, governorate, status, amount.
+11. `v_rep_points_ledger` — user, rule, delta, source, date, running balance.
+
+All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts).
+
+### 3.4 Seed (requirement: ≥20 meaningful tuples in major tables)
+
+- 2 governorates+districts, 6 categories, 14 services, 25 parts.
+- 4 customers, 6 technicians (with skills + slots), 2 companies (one `both`, one `supplier_only`), 3 staff (1 admin, 2 support).
+- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 8 badges, 12 point_rules, 4 tiers, 4 challenges, 120 ledger rows.
+
+Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at seed time. No plaintext password is stored in the repository.
+
+---
+
+## 4. API surface
+
+Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /me/password`.
+
+| Group | Endpoints |
+|---|---|
+| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` · `GET /requests/mine` · `GET /requests/:id` · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
+| Technician | `PUT /me/technician` · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` · `POST /orders` · `GET /me/stats` |
+| Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/order-items/:id` · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
+| Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/point-rules`, `/staff/badges`, `/staff/challenges` |
+| Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` · `GET /support/users/:id` |
+| Common | `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+
+---
+
+## 5. Badges + Royal Points module (the differentiator)
+
+Files: `db/migrations/014_gamification.sql`, `017/018` procs/triggers, `server/src/services/points.service.js`, `server/src/routes/gamification.routes.js`, `client/src/pages/profile/{Badges,PointsLedger,Stats}.jsx`, `client/src/pages/shared/{Leaderboard,Challenges,Rewards}.jsx`, `client/src/pages/staff/RuleBuilder.jsx`, `client/src/components/{PointsRing,BadgeCard,ProgressBar}.jsx`.
+
+Logic:
+1. **Rules as data** — `point_rules(action, base_points, daily_cap, applies_to_role)`: job_completed +100 (tech), order_delivered +40 (buyer), line_fulfilled +60 (company), review_5star_received +25, review_written +10, request_on_time +30, referral_first_job +150, dispute_lost −200, late_completion −30, cancellation_after_accept −50.
+2. **Ledger** — every delta appended; balance = SUM(delta); expiry write-off rows keep the invariant.
+3. **Daily cap + idempotency** — one award per `(action, source_type, source_id, user)`; cap checked inside the proc.
+4. **Badges** — metric+threshold rows, prerequisite chain, awarded once (`UNIQUE(user_id,badge_id)`), points snapshot stored on `user_badges`.
+5. **Tiers** — Bronze/Silver/Gold/Royal from lifetime (never decreases); privileges jsonb per tier.
+6. **Challenges** — join/enrol, progress increments on the same domain events, pay once.
+7. **Anti-gaming** — no self-review/self-order points, completed/delivered states only, every award traceable.
+8. **Surfaces** — profile ring + balance + badge shelf, progress bars, leaderboard (month/role/governorate), Staff rule builder with preview.
+
+---
+
+## 6. Functionality traceability (all 51)
+
+Legend: `R` = route, `P` = page, `S` = SQL object.
+
+**Customer (10)**
+1 register/login/profile → `POST /auth/register`, `PUT /me` · Login/Register/Profile · `sp_register_user`
+2 search technicians → `GET /technicians` · SearchTechnicians · `v_technician_search`
+3 post request → `POST /requests` · NewRequest · `service_requests`+`request_events`
+4 technician profiles/reviews → `GET /technicians/:id` · TechnicianProfile · `reviews`
+5 book / accept bid → `POST /slots/:id/book`, `POST /bids/:id/accept` · TechnicianProfile, RequestDetail · `sp_accept_bid`
+6 track status → `GET /requests/:id/events` · RequestDetail · `request_events`
+7 escrow payment → `POST /requests/:id/pay` · Checkout · `sp_accept_bid`/`payments`
+8 review technician → `POST /reviews` · WriteReview · `reviews` XOR
+9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · Payments, MyOrders
+10 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
+
+**Technician (12)**
+1 register + verification → `POST /auth/register` · Register · `sp_register_user`
+2 profile/certs/experience → `PUT /me/technician` · Profile
+3 availability → `GET/POST/DELETE /technicians/me/slots` · Availability · `sp_set_availability`
+4 browse + bid → `GET /requests/open`, `POST /requests/:id/bids` · OpenRequests · `bids`
+5 accept/decline → `POST /requests/:id/accept|decline` · MyJobs · `sp_respond_booking`
+6 manage jobs/progress → `PATCH /jobs/:id/status` · MyJobs · `request_events`
+7 supplier catalog → `GET /parts` · PartsCatalog · `company_parts`
+8 place/track orders → `POST /orders` (one company per order), `GET /orders/mine` · PartsCatalog/MyOrders · `sp_place_order`
+9 submit invoice → `POST /jobs/:id/invoice` · SubmitInvoice · `invoices`
+10 reviews/badges → `GET /me/reviews`, `GET /me/badges` · Profile/Badges · `reviews`
+11 password/profile → `PUT /me/password` · Settings · `sp_change_password`
+12 stats/gamification → `GET /me/stats`, `GET /me/points` · Stats/PointsLedger · `v_rep_points`
+
+**Company / ex-Supplier (8 + 5)**
+1 register + verification → `POST /auth/register` · Register
+2 company profile → `GET/PUT /companies/me` · CompanyProfile
+3 catalog post → `POST /companies/me/parts` · Inventory
+4 prices/stock → `PUT /companies/me/inventory` · Inventory
+5 inventory levels/reorder → `GET /companies/me/inventory` · Inventory
+6 receive POs/fulfil → `GET /companies/me/orders`, `PATCH .../order-items/:id` · CompanyOrders
+7 sales reports → `GET /companies/me/sales` · SalesAnalytics
+8 settings → `PUT /me/password` · Settings
+C1 profile fields (reg/tax/website/type/owner)
+C2 link technicians (company_type gate) → `POST /companies/me/technicians` · MyTechnicians
+C3 monitor schedules/bids/jobs/inventory/orders → `/companies/me/dashboard` · dashboard cards
+C4 reviews of technicians → `GET /companies/me/reviews` · CompanyReviews
+C5 settings
+
+**Admin (8)**
+1 login/manage account · Login
+2 create admins/permissions → `POST /staff/admins` · Admins · `sp_create_admin`
+3 managerial reports → `GET /reports/managerial/:key` · Reports
+4 detailed reports → `GET /reports/detailed/:key` · Reports
+5 manage users → `PATCH /staff/users/:id` · Users
+6 monitor transactions/disputes → `GET /staff/payments`, `/staff/disputes` · PaymentsMonitor, Disputes
+7 password
+8 audit/analytics → `GET /staff/audit` · AuditLog · `audit_logs`
+
+**Support (8)**
+1 login · Login
+2 tickets/complaints → `/support/tickets` · Tickets
+3 monitor requests/disputes → `/support/requests`, `/support/disputes`
+4 assist accounts/payments → `/support/users/:id` · Users (read + note)
+5 escalate → `PATCH /support/tickets/:id` (escalated)
+6 read-only reports → `GET /reports/*` (role guard) · Reports
+7 support/feedback reports → `v_rep_users`/tickets summary · Reports
+8 password
+
+**All users:** chat (`chat_sessions`, `messages`) · badges (`user_badges`).
+
+---
+
+## 7. Build order (dependency waves)
+
+1. **W0 scaffold** — root/client/server package.json, Vite+Tailwind, express skeleton, `db/pool.js`, `.env`.
+2. **W1 schema** — migrations 001–016 in order (`001` enables `pg_trgm` and `btree_gist`); verify with `\d`.
+3. **W2 procs + views** — 017/018/019; test each proc with a psql transaction and rollback.
+4. **W3 seed** — reference + demo users + business data; verify ≥20 rows per major table.
+5. **W4 auth + shell** — auth routes, JWT middleware, Layout, ProtectedRoute, Login/Register.
+6. **W5 money path** — customer request → bids → accept → escrow → complete → review (the demo spine).
+7. **W6 remaining roles** — technician slots/jobs, company inventory/orders, staff users/support.
+8. **W7 reports + gamification UI** — 11 report tabs, badges/points/leaderboard/challenges, RuleBuilder.
+9. **W8 harden** — tests, demo-reset, `ID.txt`, `WORKLOAD.md`, README, backup seed, dry-run demo.
+
+---
+
+## 8. Risks / open items
+
+1. **User types**: the original design had 6 types (5 subtypes + Company), which exceeded the requirement's "2–4 types". The app and the schema report now use **4** (Company absorbs Supplier). Closed.
+2. **Company functionality 2** says "link technicians *and suppliers*" — under the 4-type model a company cannot group suppliers; interpret as "link technicians; supply capability is `company_type=supplier_only|both`". State as an assumption.
+3. **Schema report is outstanding** (user will supply at the end). Diff it against `db/migrations` and adjust naming before submission.
+4. **Asset model**: app uses `assets`+`vehicles`+`household_assets` (household jobs); the old report only has Vehicle — keep the narrative consistent.
+5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table.
+6. **Supplier entity** disappears; any seed/report text referencing "supplier account" becomes "company account with supplier capability".
+
+---
+
+*Plan v1 for the implementation phase. ER/report edits are frozen; this file is the build plan.*

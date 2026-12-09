@@ -1,0 +1,34 @@
+#!/bin/sh
+# Refuse any push that targets main. Feature branches only.
+# Installed per clone with:  git config core.hooksPath .githooks
+# Bypassing it with --no-verify is a rules violation (AGENTS.md §5, §7).
+
+remote="$1"
+url="$2"
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+        refs/heads/main|refs/heads/master)
+            echo ""
+            echo "pre-push: refusing to push to '$remote_ref' on $remote."
+            echo "           main is protected. Push a feature branch and open a pull request:"
+            echo "             git push -u origin \$(git symbolic-ref --short HEAD)"
+            echo ""
+            status=1
+            ;;
+        refs/heads/*)
+            branch=${remote_ref#refs/heads/}
+            case "$branch" in
+                feature/*|feat/*|fix/*|docs/*|chore/*|refactor/*) ;;
+                *)
+                    echo "pre-push: branch '$branch' does not follow the naming rule."
+                    echo "           use feat/… fix/… docs/… chore/… refactor/…"
+                    status=1
+                    ;;
+            esac
+            ;;
+    esac
+done
+
+exit $status
