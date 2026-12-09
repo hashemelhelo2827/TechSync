@@ -19,7 +19,8 @@ the reason and the alternative that was rejected.
 | D-011 | 2026-12-09 | Search | Fuzzy skill search uses `pg_trgm` GIN indexes on `technician_skills.skill`, `services.name`, `parts.name`. Slot overlap uses `btree_gist`. | `'skell'` should still find `'skill (electrical)'`; both extensions ship with PostgreSQL 16. | Application-side fuzzy matching (rejected: unindexed full scans). |
 | D-012 | 2026-12-09 | Deletes | Delete behaviour is decided **per relation**, not globally. `users` is RESTRICT from every transactional table (accounts are deactivated, never deleted); `ON UPDATE CASCADE` everywhere. | Deleting a user must not destroy orders, payments or the points ledger; a cascade is only safe for pure child rows. | Global `CASCADE` (rejected: destroys reporting data). |
 | D-013 | 2026-12-09 | Naming | The report keeps the names as drawn (`Transaction`, `Order`, `REVIEW`, `earns`); SQL uses snake_case plural tables and columns, mapped in report §3.11 and §3.12. | Keeps the document comparable to the submitted diagram while the code stays idiomatic PostgreSQL. | Renaming the diagram entities in the report (rejected: the document would stop matching what was submitted). |
-| D-014 | 2026-12-09 | Process | Repository is **private**, `main` is protected, work lands through pull requests with one reviewer. Agents may push feature branches but never merge or push `main`. | Course material and seed data should not be public; a second pair of eyes catches schema drift. | Direct pushes to `main` on a public repo. |
+| D-014 | 2026-12-09 | Process | Repository is **private**, work lands through pull requests with one reviewer. Agents may push feature branches but never merge or push `main`. | Course material and seed data should not be public; a second pair of eyes catches schema drift. | Direct pushes to `main` on a public repo. |
+| D-015 | 2026-12-09 | Process | `main` is guarded by the committed `.githooks/pre-push` hook, because GitHub refuses branch protection on a private repository under a free personal account (`HTTP 403: Upgrade to GitHub Pro`). Enable server-side protection as soon as Pro is available. | The hook blocks `main` pushes and non-conforming branch names on every clone that runs `git config core.hooksPath .githooks`; it is the strongest guard available without a paid plan. | A public repository (rejected: contains course material and seed data) or a paid plan right now. |
 
 ## Open questions
 
@@ -27,6 +28,7 @@ the reason and the alternative that was rejected.
 |---|---|---|---|---|
 | Q-001 | The design-phase schema report has not been supplied yet. The 40 relations must be diffed against it before submission. | Final report sign-off | maintainer | open |
 | Q-002 | At submission the TA needs read access: add them as a read-only collaborator, or make the repository public for the grading window? | Hand-in | maintainer | open |
+| Q-003 | GitHub will not enable branch protection on a private repository below Pro. Activate the Student Developer Pack (free Pro) so `main` protection can replace the hook as the primary guard? | Server-side protection | maintainer | open |
 
 ## Superseded
 

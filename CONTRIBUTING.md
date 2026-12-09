@@ -105,6 +105,11 @@ A PR without a reviewer stays open. Do not merge your own work.
 If branch protection is unavailable on the current GitHub plan, the pre-push
 hook and this document are the only guard. Treat them as binding.
 
+> **Current status (2026-12-09):** protection is not enabled. GitHub answers
+> `403 Upgrade to GitHub Pro or make this repository public` on a private
+> repository under a free personal account. The hook below is therefore the
+> active guard on every clone. See `DECISIONS.md` D-015 and Q-003.
+
 ---
 
 ## 5. Secrets and data
