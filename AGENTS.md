@@ -21,6 +21,8 @@ There is exactly one answer to every design question, and it is in a file:
 | What business rule applies | same | §5 |
 | Why a design choice was made | `DECISIONS.md` | — |
 | What to build next | `PLAN.md` | §7 (W0–W8) |
+| Where a file or folder goes | `PLAN.md` | §9 |
+| Who owns what, who reviews, who tests | `PLAN.md` | §10 |
 | What the course grades | `docs/requirements/DB_Project.pdf` | p.6–7 |
 
 **Code that disagrees with these documents is a bug.** When you find a
