@@ -232,6 +232,8 @@ C5 settings
 8. **W7 reports + gamification UI** — 11 report tabs, badges/points/leaderboard/challenges, RuleBuilder.
 9. **W8 harden** — tests, demo-reset, `ID.txt`, `WORKLOAD.md`, README, backup seed, dry-run demo.
 
+The lane that owns each wave, its peer reviewer and the test script that proves it are fixed in §10.
+
 ---
 
 ## 8. Risks / open items
@@ -245,4 +247,161 @@ C5 settings
 
 ---
 
-*Plan v1 for the implementation phase. ER/report edits are frozen; this file is the build plan.*
+## 9. Folder structure
+
+This is the skeleton every pull request must respect. It fixes **where** code
+goes, not which files exist yet; a file with no home in this tree means the tree
+is wrong, not the file.
+
+```text
+TechSync/
+├─ .github/                     PR template
+├─ .githooks/                   pre-push guard
+├─ docs/
+│  ├─ requirements/             DB_Project.pdf (immutable)
+│  ├─ schema/                   the schema and functionality report
+│  └─ api/                      endpoint contract consumed by the client
+├─ db/
+│  ├─ migrations/               numbered: schema → procedures → triggers → views
+│  ├─ seed/                     reference data, then demo business data
+│  ├─ scripts/                  create / migrate / seed / reset runners
+│  ├─ tests/                    SQL assertion suites
+│  └─ backup/                   generated pg_dump for demos (gitignored)
+├─ server/
+│  ├─ src/
+│  │  ├─ config/                environment loading
+│  │  ├─ db/                    pool, transactions, procedure wrappers
+│  │  ├─ middleware/            auth, role gates, validation, errors
+│  │  ├─ utils/                 jwt, hashing, errors, pagination
+│  │  ├─ validators/            one request schema per domain
+│  │  ├─ routes/                one router per endpoint group (§4)
+│  │  └─ services/              one service per domain; all SQL lives here
+│  └─ test/                     API suites
+├─ client/
+│  ├─ public/                   served as-is
+│  └─ src/
+│     ├─ lib/                   api client, auth context, formatters
+│     ├─ styles/                Tailwind entry and design tokens
+│     ├─ assets/                images, icons, logos
+│     ├─ components/
+│     │  ├─ ui/                 buttons, inputs, cards, modals, tables
+│     │  ├─ layout/             shell, sidebar, topbar, route guards
+│     │  └─ domain/             technicians, bids, slots, parts, points, chat
+│     ├─ pages/
+│     │  ├─ auth/               login, register
+│     │  ├─ customer/           customer functionalities 1–10
+│     │  ├─ technician/         technician functionalities 1–12
+│     │  ├─ company/            company functionalities 1–8 and C1–C5
+│     │  ├─ staff/              admin, reports, rule builder, audit
+│     │  ├─ support/            tickets, monitoring, user lookup
+│     │  ├─ profile/            badges, points ledger, stats
+│     │  └─ shared/             chat, leaderboard, challenges, rewards, 404
+│     └─ test/                  component suites
+└─ e2e/                         money-spine browser walk (stretch)
+```
+
+Rules that follow from the tree:
+
+1. **SQL lives in `services/`, never in `routes/`.** A router parses, authorises
+   and answers; a service owns the queries and the transactions.
+2. **One router per endpoint group in §4.** A new endpoint belongs to an
+   existing group or adds a group to §4 — never an endpoint without a section.
+3. **A page folder matches a role.** `pages/customer/` holds only what a
+   customer sees; a screen two roles share lives in `pages/shared/`.
+4. **`docs/api/CONTRACT.md` is a projection of §4**, not a second
+   specification. When the two disagree, §4 wins and the contract is the bug.
+5. **A migration is never edited once it has run on `main`.** A correction is
+   the next number.
+6. **Seed is not a migration.** `db/seed/` runs after `db/migrations/`;
+   `db:reset` drops, migrates, then seeds, in that order.
+
+### 9.1 Migration numbering
+
+| Range | Contents |
+|---|---|
+| `001`–`016` | schema in dependency order: extensions → identity and accounts → companies → technicians → relationships → assets → catalog → inventory → scheduling → bids → orders → money → reviews and chat → gamification → operations |
+| `017` | the 9 stored procedures (§3.2) |
+| `018` | triggers `T1`–`T7` (report §7) |
+| `019` | the 11 report views (§3.3) |
+| `db/seed/` | reference data, then demo data (§3.4) |
+
+## 10. Ownership, peer review and tests
+
+### 10.1 Pairs
+
+| Pair | Person | Lane | Peer — reviews the lane **and** writes its test script |
+|---|---|---|---|
+| Backend | Hashem (`hashemelhelo2827`) | database foundation and the money path | Youssef (`Youssef9151`) |
+| Backend | Youssef (`Youssef9151`) | everything off the money path, plus the report views | Hashem |
+| Frontend | Mostafa (`mostafaelshazly1`) | shell, Customer, Technician | Moaz (`Moaz-Amr-Mohammed`) |
+| Frontend | Moaz (`Moaz-Amr-Mohammed`) | Company, Admin, Support, all analytics UI | Mostafa |
+
+The peer carries **two** obligations: approving the pull request, and owning the
+test script that proves the lane works. A lane without its peer test script is
+not done. Nobody merges their own pull request, including the maintainer —
+D-018 stays a one-off.
+
+### 10.2 Lane contents
+
+| Person | Database | Server | Client | Functionalities |
+|---|---|---|---|---|
+| Hashem | migrations `001`–`018`, reference seed, `db/scripts/` | auth, me, customer, technician; requests, bids, jobs, payments, reviews, all 9 procedures | — | Customer 1–10 · Technician 1–12 |
+| Youssef | migration `019` (views), demo seed, `db/tests/` | chat, company, staff, support, gamification, reports, notifications | — | Company 1–8 + C1–C5 · Admin 1–8 · Support 1–8 · chat, gamification, reports |
+| Mostafa | — | — | scaffold, `lib/`, `components/{ui,layout}`, `pages/{auth,customer,technician}`, chat and profile pages | Customer 1–10 · Technician 1–12 (UI) |
+| Moaz | — | — | data-display components, `pages/{company,staff,support}`, `Reports`, gamification pages | Company · Admin · Support (UI) · 8 managerial + 3 detailed reports · badges, points, tiers, challenges |
+
+Coverage check: 10 + 12 + 8 + 8 + 8 + 5 company extras = 51, plus the shared
+chat and gamification surfaces. Every one of the 40 relations, 9 procedures and
+11 views has exactly one backend owner.
+
+### 10.3 Test scripts — one suite per person, written by the peer
+
+| Suite | Path | Proves | Written by |
+|---|---|---|---|
+| Schema | `db/tests/` | 40 relations, §3.11 / §3.12 parity, `C01`–`C30`, `T1`–`T7`, ≥20 rows per major table | Youssef |
+| Procedures | `db/tests/` | every `sp_*` runs inside a `BEGIN … ROLLBACK` block | Youssef |
+| Views | `db/tests/` | the 11 report views return rows on seed data | Youssef |
+| API | `server/test/` | Youssef's routes: company, staff, support, chat, gamification, reports, and their role guards | Hashem |
+| Components | `client/test/` | Moaz's pages and components | Mostafa |
+| Components | `client/test/` | Mostafa's shell, auth, customer and technician pages | Moaz |
+| End-to-end | `e2e/` | request → bid → accept → escrow → complete → review | Mostafa |
+
+Stack: `node --test` with `supertest` (server), `psql` assertion blocks
+(database), Vitest with Testing Library and `jsdom` (client). No Jest, no ORM,
+and no browser suite unless §8 gains one as a risk.
+
+### 10.4 Wave owners
+
+| Wave | Hashem | Youssef | Mostafa | Moaz |
+|---|---|---|---|---|
+| W0 | express skeleton, pool, `db` scripts | test harness and SQL runner | Vite + Tailwind, api client, auth context, routing | design tokens, `Table`, `StatCard`, `ChartCard`, `StatusBadge` |
+| W1 | migrations `001`–`009`, then `010`–`016` | reviews both, drafts the schema suite | Login, Register | role shells |
+| W2 | `017` procedures, `018` triggers | `019` views | search and request forms | `Reports` shell and its 11 configs |
+| W3 | reference seed | demo seed | availability and jobs screens | inventory and orders screens |
+| W4 | auth and me API, `docs/api/CONTRACT.md` | chat and notifications API | Login and Register wired, route guards | role dashboards wired |
+| W5 | requests → bids → accept → pay → complete → review | review duty | customer 10 and technician screens live | reports live against `/reports/*` |
+| W6 | review duty | company, staff, support APIs | invoices, stats, orders | company, admin and support live |
+| W7 | review duty | gamification API | badges, points, leaderboard | `RuleBuilder`, `BadgesAdmin`, `Challenges` |
+| W8 | `README.md`, `WORKLOAD.md`, `ID.txt` | seed backup, view checks | e2e spine, demo dry-run | chart smoke tests |
+
+Every wave produces one pull request per person, each with the paired reviewer
+assigned. Branch names follow `feat/…`, `fix/…`, `docs/…`, `chore/…`; module
+examples: `feat/db-core-schema`, `feat/company-orders-api`,
+`feat/customer-pages`, `feat/reports-ui`.
+
+### 10.5 Review checklist
+
+The peer checks, in this order:
+
+1. Every table, column and status value is in report §3.11 / §3.12 — nothing
+   invented, nothing renamed.
+2. A change to a relation also changes §3, §3.11, §3.12 and `PLAN.md` §3.1, and
+   the relation count is still **40**.
+3. The endpoint is in §4, or §4 changed in the same pull request.
+4. The peer's own suite goes red before the change and green after it.
+5. No secret, no printed hash, no `DEMO_PASSWORD` in a log or a response.
+
+---
+
+*Plan v2 for the implementation phase. ER/report edits are frozen; this file is
+the build plan, including where code lives (§9) and who builds it (§10).*
