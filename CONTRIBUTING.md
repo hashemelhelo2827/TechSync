@@ -101,14 +101,21 @@ A PR without a reviewer stays open. Do not merge your own work.
 | One approval required | branch protection |
 | No force push, no deletion | branch protection |
 | Linear history | squash merge only |
+| Branch deleted after merge | repository setting, already on |
+
+Only the last row is enforced by GitHub today. Branch protection and rulesets
+both answer `403` on a private repository under a free account, so the hook is
+what actually stops a `main` push. Treat it as binding even though GitHub is
+not checking.
 
 If branch protection is unavailable on the current GitHub plan, the pre-push
 hook and this document are the only guard. Treat them as binding.
 
 > **Current status (2026-12-09):** protection is not enabled. GitHub answers
-> `403 Upgrade to GitHub Pro or make this repository public` on a private
-> repository under a free personal account. The hook below is therefore the
-> active guard on every clone. See `DECISIONS.md` D-015 and Q-003.
+> `403 Upgrade to GitHub Pro or make this repository public` for both branch
+> protection and rulesets on a private repository under a free personal account.
+> The hook below is therefore the active guard on every clone. See
+> `DECISIONS.md` D-015 and Q-003.
 
 ---
 
