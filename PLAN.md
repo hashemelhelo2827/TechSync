@@ -37,8 +37,8 @@ Also: ≥20 meaningful tuples in major tables, no hardcoded passwords, first adm
 | 1 | `users` | account supertype (`user_type`, email/phone UQ, password_hash, address, bio, is_active, is_verified) |
 | 2 | `staff` | role admin/support, privilege, department_shift |
 | 3 | `customers` | subtype (PK=FK), preferred_language |
-| 4 | `technicians` | subtype, experience_years, is_active, company_id NULL, rating cache; skills and qualifications live in their own tables |
-| 5 | `companies` | subtype, registration/tax UQ, company_type, category, owner name, website |
+| 4 | `technicians` | subtype, experience_years, is_active, company_id NULL (NULL = freelance; set only when the company accepts — D-031), pending_company_id NULL (company named at sign-up, awaiting acceptance — D-031), rating cache; skills and qualifications live in their own tables |
+| 5 | `companies` | subtype, company_name UQ (D-030), registration/tax UQ, company_type, category, owner name, website |
 | 6 | `technician_skills` | multivalued skill (technician_id, skill) |
 | 7 | `technician_qualifications` | multivalued qualification (technician_id, qualification) |
 | 8 | `family_links` | recursive customer → customer |
@@ -191,7 +191,7 @@ Legend: `R` = route, `P` = page, `S` = SQL object.
 7 sales reports → `GET /companies/me/sales` · SalesAnalytics
 8 settings → `PUT /me/password` · Settings
 C1 profile fields (reg/tax/website/type/owner)
-C2 link technicians (company_type gate) → `POST /companies/me/technicians` · MyTechnicians
+C2 link technicians (company_type gate; includes accepting or declining sign-up requests, D-031) → `GET/POST /companies/me/technicians` · MyTechnicians
 C3 monitor schedules/bids/jobs/inventory/orders → `/companies/me/dashboard` · dashboard cards
 C4 reviews of technicians → `GET /companies/me/reviews` · CompanyReviews
 C5 settings
@@ -244,6 +244,7 @@ The lane that owns each wave, its peer reviewer and the test script that proves 
 4. **Asset model**: app uses `assets`+`vehicles`+`household_assets` (household jobs); the old report only has Vehicle — keep the narrative consistent.
 5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table.
 6. **Supplier entity** disappears; any seed/report text referencing "supplier account" becomes "company account with supplier capability".
+7. **Company name** (D-030): `companies.company_name` is new; the schema report carries it (§3.1, §3.12 row 5, §6 note 22, §7.1 C06) and the migration that creates `companies` must add it. A technician's optional company at sign-up is a **request**: it is stored in `technicians.pending_company_id` and becomes `company_id` only when the company accepts it (C2) — D-031.
 
 ---
 

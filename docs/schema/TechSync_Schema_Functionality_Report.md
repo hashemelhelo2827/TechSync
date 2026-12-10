@@ -233,9 +233,11 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `YearsOfExperience` | Simple | D | Years in the profession. |
 | | `IS Active` | Simple (boolean) | D | Whether the technician is currently accepting work. |
 | | `FinishedJobsCount` | Derived | D | Counted from completed requests. |
-| | `company_id` (`works for`) | FK → `company`, nullable | D | Null means freelance. |
+| | `company_id` (`works for`) | FK → `company`, nullable | D | Null means freelance. Set only when the company accepts the technician (Company functionality 2), never by the technician alone. |
+| | `pending_company_id` (`asks to join`) | FK → `company`, nullable | N | The company a technician named at sign-up, waiting for that company to accept. Accepting moves it to `company_id` and clears it; declining clears it. |
 | | `AverageRating` cache | Derived, cached | N | Cached copy of the derived rating so technician search can sort on it. |
 | `company` | `user_id` | Key, FK → `user` | D | Shared primary key. |
+| | `company_name` | Key (candidate) | N | The business's display name, shown wherever a company appears (listings, orders, reviews, dashboards). Unique, because a technician names the company they work for at sign-up. |
 | | `registration_number` | Key (candidate) | D | Commercial registration, unique. |
 | | `tax_number` | Key (candidate) | D | Unique. Also receives the `TaxID` of the absorbed Supplier. |
 | | `website` | Key (candidate) | D | Unique company URL. |
@@ -468,8 +470,8 @@ The report keeps the original names; the code uses these table names.
 | 1 | `users` | `user_id` bigint identity PK · `user_type` text NOT NULL · `email` text NOT NULL UNIQUE · `phone_number` text NOT NULL UNIQUE · `hashed_password` text NOT NULL · `first_name` text NOT NULL · `last_name` text NOT NULL · `address_governorate` text · `address_district` text · `address_city` text · `address_street` text · `bio` text · `is_verified` boolean NOT NULL DEFAULT false · `is_active` boolean NOT NULL DEFAULT true · `created_at`, `updated_at` timestamptz NOT NULL DEFAULT now() |
 | 2 | `staff` | `user_id` bigint PK → users · `role` text NOT NULL · `privilege` text NOT NULL DEFAULT 'standard' · `department_shift` text |
 | 3 | `customers` | `user_id` bigint PK → users · `preferred_language` text NOT NULL DEFAULT 'en' |
-| 4 | `technicians` | `user_id` bigint PK → users · `years_of_experience` int NOT NULL DEFAULT 0 · `is_active` boolean NOT NULL DEFAULT true · `company_id` bigint NULL → companies ON DELETE SET NULL · `rating_cache` numeric(3,2) NULL |
-| 5 | `companies` | `user_id` bigint PK → users · `registration_number` text NOT NULL UNIQUE · `tax_number` text NOT NULL UNIQUE · `website` text UNIQUE · `business_category` text · `company_type` text NOT NULL · `owner_first_name`, `owner_last_name` text NOT NULL |
+| 4 | `technicians` | `user_id` bigint PK → users · `years_of_experience` int NOT NULL DEFAULT 0 · `is_active` boolean NOT NULL DEFAULT true · `company_id` bigint NULL → companies ON DELETE SET NULL · `pending_company_id` bigint NULL → companies ON DELETE SET NULL · `rating_cache` numeric(3,2) NULL |
+| 5 | `companies` | `user_id` bigint PK → users · `company_name` text NOT NULL UNIQUE · `registration_number` text NOT NULL UNIQUE · `tax_number` text NOT NULL UNIQUE · `website` text UNIQUE · `business_category` text · `company_type` text NOT NULL · `owner_first_name`, `owner_last_name` text NOT NULL |
 | 6 | `technician_skills` | `technician_id` bigint → technicians · `skill` text NOT NULL · PK (`technician_id`, `skill`) |
 | 7 | `technician_qualifications` | `technician_id` bigint → technicians · `qualification` text NOT NULL · PK (`technician_id`, `qualification`) |
 | 8 | `family_links` | `customer_a_id`, `customer_b_id` bigint → customers · PK (`customer_a_id`, `customer_b_id`) · CHECK (`customer_a_id` < `customer_b_id`) |
@@ -566,6 +568,7 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | is a | `Vehicle` 1 : 1 `asset`, `household_asset` 1 : 1 `asset` — Total | A vehicle and a household asset both extend an asset row with their own attributes. Disjoint: an asset is one or the other. |
 | supplies | `company` M : N `Part` — Attributes: `unit_price`, `stock_qty` | Represents a company's inventory. For each part it supplies, the company records the unit price and the stock quantity. The relationship is shallow: no additional entity is introduced between company and part. |
 | works for (technician) | `TECHNICIAN` N : 1 `company` | Connects a technician to the company that employs them. A company has many technicians, while a technician has at most one company or is freelance. |
+| asks to join | `TECHNICIAN` N : 1 `company` | A technician's request to work for a company, made at sign-up. A technician has at most one pending request; the company accepts it (it becomes "works for") or declines it. Only a company with `company_type` `technician_only` or `both` can receive one. |
 | schedule | `TECHNICIAN` 1 : N `TECHNICIAN_SCHEDULE` — Identifying | Gives each technician a set of availability slots. A slot is identified by its technician and its start time. |
 | books | `TECHNICIAN_SCHEDULE` 1 : 1 `service_request` | A booked slot belongs to exactly one service request and a request occupies exactly one slot. The booked state is derived from the presence of that request and is never stored as an editable flag. |
 | RequestSender | `Customer` 1 : N `service_request` — Total on `service_request` | The customer who submits a service request. A customer can submit many requests, and every request has a sender. |
@@ -673,6 +676,8 @@ This revision folds the review feedback and the implementation decisions into th
 | 19 | Every attribute now states where it came from | §3 legend and all attribute tables |
 | 20 | Names kept exactly as in the original design; renames live in the code | §3.10 |
 | 21 | **One order, one company** | §3.5 `Order.company_id` and `payee_company_id`, §4 "seller" and "order_item", §5 item 27 |
+| 22 | **Companies have a name** | §3.1 `company.company_name`, §3.12 row 5, §7.1 C06 |
+| 23 | **A technician asks to join a company; the company accepts** | §3.1 `TECHNICIAN.pending_company_id`, §3.12 row 4, §4 "asks to join" |
 
 This document contains no drawing; every entity, relationship and cardinality is stated in the tables above.
 
@@ -691,7 +696,7 @@ This document contains no drawing; every entity, relationship and cardinality is
 | C03 | `users` | CHECK | `char_length(hashed_password) >= 20` — the column accepts a bcrypt hash, never a raw password. |
 | C04 | `staff` | CHECK | `role` in (`admin`, `support`). |
 | C05 | `companies` | CHECK | `company_type` in (`technician_only`, `supplier_only`, `both`). |
-| C06 | `companies` | UNIQUE | `registration_number`, `tax_number` and `website` are each unique. |
+| C06 | `companies` | UNIQUE | `company_name`, `registration_number`, `tax_number` and `website` are each unique. |
 | C07 | `technician_slots` | CHECK | `end_time > start_time`. |
 | C08 | `technician_slots` | UNIQUE | `(technician_id, start_time)` — the documented partial key. |
 | C09 | `technician_slots` | EXCLUDE | `gist (technician_id WITH =, tstzrange(start_time, end_time) WITH &&)` — two slots of the same technician cannot overlap. |
