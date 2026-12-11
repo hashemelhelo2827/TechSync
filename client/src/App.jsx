@@ -1,16 +1,90 @@
+import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
+import AuthProvider from './lib/auth/AuthProvider.jsx'
+import { AREA_PATHS } from './lib/roles.js'
+import AppLayout from './components/layout/AppLayout.jsx'
+import { RequireArea, RequireItem, SignedOutOnly } from './components/layout/guards.jsx'
+import { NAV } from './components/layout/nav.js'
 import Login from './pages/auth/Login.jsx'
 import Register from './pages/auth/Register.jsx'
+import NotBuilt from './pages/shared/NotBuilt.jsx'
 import NotFound from './pages/shared/NotFound.jsx'
 
-// Role areas (customer, technician, company, staff, support) are added with their route guards.
+// Built pages, by area and nav.js path. Each loads on first visit, so one area's code never slows another.
+// Any path not listed here shows <NotBuilt />.
+const PAGES = {
+  customer: {
+    '': lazy(() => import('./pages/customer/Overview.jsx')),
+    technicians: lazy(() => import('./pages/customer/SearchTechnicians.jsx')),
+    requests: lazy(() => import('./pages/customer/MyRequests.jsx')),
+    orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
+    payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
+    settings: lazy(() => import('./pages/shared/Settings.jsx')),
+  },
+  technician: {
+    '': lazy(() => import('./pages/technician/Overview.jsx')),
+    'open-requests': lazy(() => import('./pages/technician/OpenRequests.jsx')),
+    jobs: lazy(() => import('./pages/technician/MyJobs.jsx')),
+    availability: lazy(() => import('./pages/technician/Availability.jsx')),
+    parts: lazy(() => import('./pages/technician/Parts.jsx')),
+    orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
+    profile: lazy(() => import('./pages/technician/Profile.jsx')),
+    settings: lazy(() => import('./pages/shared/Settings.jsx')),
+  },
+  company: {
+    '': lazy(() => import('./pages/company/Overview.jsx')),
+    inventory: lazy(() => import('./pages/company/Inventory.jsx')),
+    orders: lazy(() => import('./pages/company/Orders.jsx')),
+    sales: lazy(() => import('./pages/company/Sales.jsx')),
+    technicians: lazy(() => import('./pages/company/Technicians.jsx')),
+    reviews: lazy(() => import('./pages/company/Reviews.jsx')),
+    profile: lazy(() => import('./pages/company/Profile.jsx')),
+  },
+}
+
+// Pages under a sidebar page (a profile, a request, a checkout). The sidebar page stays highlighted.
+const SUBPAGES = {
+  customer: {
+    'technicians/:id': lazy(() => import('./pages/customer/TechnicianProfile.jsx')),
+    'requests/new': lazy(() => import('./pages/customer/NewRequest.jsx')),
+    'requests/:id': lazy(() => import('./pages/customer/RequestDetail.jsx')),
+    'requests/:id/pay': lazy(() => import('./pages/customer/Checkout.jsx')),
+    'requests/:id/review': lazy(() => import('./pages/customer/WriteReview.jsx')),
+  },
+  technician: {
+    'jobs/:id': lazy(() => import('./pages/technician/JobDetail.jsx')),
+    'jobs/:id/invoice': lazy(() => import('./pages/technician/SubmitInvoice.jsx')),
+  },
+}
+
+// One area per account type (lib/roles.js); each area's routes come from its sidebar (components/layout/nav.js).
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route element={<SignedOutOnly />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+        </Route>
+
+        {Object.entries(NAV).map(([area, items]) => {
+          const home = AREA_PATHS[area]
+          return (
+            <Route key={area} path={home} element={<RequireArea area={area}><AppLayout area={area} /></RequireArea>}>
+              {items.map((item) => {
+                const Page = PAGES[area]?.[item.path] ?? NotBuilt
+                const page = <RequireItem item={item} home={home}><Page /></RequireItem>
+                return item.path ? <Route key={item.path} path={item.path} element={page} /> : <Route key="index" index element={page} />
+              })}
+              {Object.entries(SUBPAGES[area] ?? {}).map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
+              <Route path="*" element={<Navigate to={home} replace />} />
+            </Route>
+          )
+        })}
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AuthProvider>
   )
 }

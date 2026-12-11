@@ -5,7 +5,8 @@ import { Link } from 'react-router'
 import { Building2, House, Wrench } from 'lucide-react'
 import Field from '../../components/ui/Field.jsx'
 import { button, card } from '../../components/ui/button.js'
-import { registerSchema } from '../../lib/validation/auth.js'
+import { useAuth } from '../../lib/auth/context.js'
+import { registerPayload, registerSchema } from '../../lib/validation/auth.js'
 
 // The three account types a visitor can create (report §2); staff accounts are made by an admin.
 const ROLE_TILES = [
@@ -23,23 +24,25 @@ const roleName = (v) => ROLE_TILES.find((r) => r.value === v)?.label
 const EMPTY = {
   user_type: '', first_name: '', last_name: '', email: '', phone_number: '', password: '', password_confirm: '',
   years_of_experience: '', skills: '', qualifications: '', pending_company_name: '',
-  company_name: '', company_type: '', owner_first_name: '', owner_last_name: '',
+  company_name: '', company_type: '', is_owner: true, owner_first_name: '', owner_last_name: '',
   registration_number: '', tax_number: '', website: '', business_category: '',
 }
 
 export default function SignupForm() {
+  const { register: createAccount } = useAuth()
   const [step, setStep] = useState(1)
-  const [notice, setNotice] = useState('')
   const step1Heading = useRef(null)
   const {
-    register, handleSubmit, control, setFocus, clearErrors,
+    register, handleSubmit, control, setFocus, setError, clearErrors,
     formState: { errors, isSubmitting },
   } = useForm({
     defaultValues: EMPTY,
-    // the schema depends on the chosen account type
-    resolver: (values, ctx, options) => zodResolver(registerSchema(values.user_type || 'customer'))(values, ctx, options),
+    // the schema depends on the chosen account type, and for a company on who owns it
+    resolver: (values, ctx, options) =>
+      zodResolver(registerSchema(values.user_type || 'customer', { isOwner: values.is_owner }))(values, ctx, options),
   })
   const role = useWatch({ control, name: 'user_type' })
+  const isOwner = useWatch({ control, name: 'is_owner' })
   const shownStep = useRef(step)
 
   // Move focus only when the step actually changes (not on page load, and not on StrictMode's re-run).
@@ -50,11 +53,18 @@ export default function SignupForm() {
     else step1Heading.current?.focus()
   }, [step, setFocus])
 
-  // POST /auth/register is wired once the server and docs/api/CONTRACT.md exist (PLAN.md W4).
-  const onSubmit = async () => {
-    setNotice("Creating accounts isn't connected yet: the TechSync server is still being built.")
+  // POST /auth/register. On success, SignedOutOnly (components/layout/guards.jsx) opens the new account's area.
+  // A problem with one field (a taken email, an unknown company) is shown under that field.
+  const onSubmit = async (values) => {
+    try {
+      await createAccount(registerPayload(values))
+    } catch (error) {
+      const fields = Object.entries(error.fields ?? {}).filter(([name]) => name in EMPTY)
+      if (!fields.length) return setError('root', { message: error.message })
+      fields.forEach(([name, message], i) => setError(name, { message }, { shouldFocus: i === 0 }))
+    }
   }
-  const back = () => { clearErrors(); setNotice(''); setStep(1) }
+  const back = () => { clearErrors(); setStep(1) }
   const err = (name) => errors[name]?.message
 
   return (
@@ -143,9 +153,17 @@ export default function SignupForm() {
                 </div>
                 {err('company_type') && <p id="company-type-error" className="mt-1.5 text-xs text-danger">{err('company_type')}</p>}
               </fieldset>
+              <label className="mb-4 flex cursor-pointer items-center gap-2.5 text-sm">
+                <input type="checkbox" className="size-4 accent-ink" {...register('is_owner')} />
+                I own this company
+              </label>
               <div className="grid gap-x-4 sm:grid-cols-2">
-                <Field label="Owner first name" error={err('owner_first_name')} {...register('owner_first_name')} />
-                <Field label="Owner last name" error={err('owner_last_name')} {...register('owner_last_name')} />
+                {!isOwner && (
+                  <>
+                    <Field label="Owner first name" error={err('owner_first_name')} {...register('owner_first_name')} />
+                    <Field label="Owner last name" error={err('owner_last_name')} {...register('owner_last_name')} />
+                  </>
+                )}
                 <Field label="Commercial registration no." error={err('registration_number')} {...register('registration_number')} />
                 <Field label="Tax number" error={err('tax_number')} {...register('tax_number')} />
                 <Field label="Website (optional)" type="url" placeholder="https://" error={err('website')} {...register('website')} />
@@ -156,9 +174,11 @@ export default function SignupForm() {
 
           <div className="mt-2 flex justify-between gap-3">
             <button type="button" onClick={back} className={button.secondary}>Back</button>
-            <button type="submit" disabled={isSubmitting} className={button.primary}>Create account</button>
+            <button type="submit" disabled={isSubmitting} className={button.primary}>
+              {isSubmitting ? 'Creating account…' : 'Create account'}
+            </button>
           </div>
-          {notice && <p role="status" className="mt-4 text-center text-sm text-muted">{notice}</p>}
+          {errors.root && <p role="alert" className="mt-4 text-center text-sm text-danger">{errors.root.message}</p>}
         </section>
       )}
     </form>

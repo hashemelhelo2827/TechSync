@@ -4,25 +4,68 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Design tokens, carried over from the approved login/sign-up prototypes. */
+/* Palette (DECISIONS D-046): ink and white from the approved prototypes, plus machinist blue (the layout fluid
+   a workshop paints on metal before marking it) as the accent and brass as its warm partner. Both modes sit on
+   one gradient, night blue to mint (--backdrop), that shows through the app window (--panel is translucent). */
 :root {
-  --bg: #eceef1;
+  --bg: #e8ecf6;
   --ink: #15181c;
-  --muted: #5b626b;
+  --muted: #59606b;
   --card: #ffffff;
-  --line: #d5d9de;
-  --glyph: rgba(21, 24, 28, 0.13);
+  /* the signed-in app's window: glass over the gradient and the glyphs (components/layout/AppLayout.jsx) */
+  --panel: rgb(247 248 252 / 0.74);
+  --panel-solid: #f4f6fb;
+  --line: #d6dbe5;
+  --glyph: rgba(38, 72, 190, 0.13);
   --select: rgba(21, 24, 28, 0.05);
   --danger: #b42318;
+  --accent: #2b57e0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4eaff;
+  --accent-text: #2246c2;
+  --brass: #a8691a;
+  --brass-soft: #fbedd6;
+  --rail: #2147c9;
+  /* data: one chart series and the status dots (dataviz reference palette, validated on --card) */
+  --series-1: #257de0;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --grid: #e7e9ef;
+  /* night blue to mint, in oklch so the middle stays vivid (the user's gradient). Light mode lays a white veil
+     over it so the glass window stays light; dark mode shows it as is. */
+  --sync-gradient: linear-gradient(225deg in oklch, oklch(17.32% 0.1185 264.38) 0%, oklch(20.51% 0.1417 264.39) 14.3%,
+    oklch(28.35% 0.186 264.38) 28.6%, oklch(39.76% 0.2191 264.38) 42.9%, oklch(53.54% 0.2191 260.15) 57.1%,
+    oklch(68.5% 0.1667 245.35) 71.4%, oklch(84.25% 0.1433 196.74) 85.7%, oklch(90.15% 0.1568 165.04) 100%);
+  --backdrop: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.18)), var(--sync-gradient);
 }
 :root[data-theme="dark"] {
-  --bg: #15181c;
-  --ink: #eceef1;
-  --muted: #9aa1aa;
-  --card: #1e2227;
-  --line: #2f343b;
-  --glyph: rgba(236, 238, 241, 0.12);
+  --bg: #0f131c;
+  --ink: #eceef3;
+  --muted: #9aa2b1;
+  --card: #1a1f2a;
+  --panel: rgb(17 21 31 / 0.62);
+  --panel-solid: #141924;
+  --line: #2c3342;
+  --glyph: rgba(150, 172, 255, 0.12);
   --select: rgba(236, 238, 241, 0.06);
   --danger: #f97066;
+  --accent: #7d97ff;
+  --accent-ink: #0c1020;
+  --accent-soft: rgb(125 151 255 / 0.16);
+  --accent-text: #a5b7ff;
+  --brass: #e6ad55;
+  --brass-soft: rgb(230 173 85 / 0.15);
+  --rail: #2a3f9e;
+  --series-1: #338ced;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --grid: #283040;
+  /* the same hue path, held dark: lightness capped near 46% and the mint end muted, so it reads as night */
+  --backdrop: linear-gradient(225deg in oklch, oklch(11% 0.07 264.38) 0%, oklch(13.5% 0.085 264.39) 14.3%,
+    oklch(17.5% 0.11 264.38) 28.6%, oklch(23% 0.135 264.38) 42.9%, oklch(29% 0.14 260.15) 57.1%,
+    oklch(35.5% 0.115 245.35) 71.4%, oklch(41.5% 0.09 196.74) 85.7%, oklch(46% 0.09 165.04) 100%);
 }
 
 @theme inline {
@@ -30,16 +73,35 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-card: var(--card);
+  --color-panel: var(--panel);
+  --color-panel-solid: var(--panel-solid);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-brass: var(--brass);
+  --color-brass-soft: var(--brass-soft);
+  --color-rail: var(--rail);
   --color-line: var(--line);
   --color-glyph: var(--glyph);
   --color-select: var(--select);
   --color-danger: var(--danger);
+  --color-series-1: var(--series-1);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-critical: var(--critical);
+  --color-grid: var(--grid);
   --font-display: "Orbitron", ui-sans-serif, system-ui, sans-serif;
+  /* soft lift for app tiles and the app window, instead of outlines */
+  --shadow-tile: 0 1px 2px rgb(24 38 92 / 0.05), 0 12px 30px -16px rgb(24 38 92 / 0.22);
+  --shadow-window: 0 2px 6px rgb(24 38 92 / 0.05), 0 40px 90px -40px rgb(24 38 92 / 0.38);
+  /* a card lifted off its tile, as in the reference's floating "Upcoming event" card */
+  --shadow-float: 0 2px 4px rgb(24 38 92 / 0.06), 0 22px 40px -18px rgb(24 38 92 / 0.38);
 }
 
 html { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
-body { @apply bg-bg text-ink antialiased; }
+body { @apply bg-bg text-ink antialiased; background-image: var(--backdrop); background-attachment: fixed; }
 
 /* ---------- pieces that are easier as plain CSS than utilities ---------- */
 /* In the components layer, so a Tailwind utility on the same element still wins. */
@@ -49,6 +111,7 @@ body { @apply bg-bg text-ink antialiased; }
 
   /* animated background (components/domain/GlyphField.jsx) */
   .glyph-field { position: absolute; top: 0; left: 0; width: 100%; overflow: hidden; pointer-events: none; }
+  .glyph-field.is-fixed { position: fixed; inset: 0; width: auto; height: auto; }
   .glyph { position: absolute; color: var(--glyph); }
   .glyph svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .spin, .wheel, .body { transform-box: fill-box; transform-origin: center; }
@@ -82,6 +145,20 @@ body { @apply bg-bg text-ink antialiased; }
   }
   [data-theme="dark"] .intro-video video { filter: grayscale(1) invert(1); mix-blend-mode: screen; }
 
+  /* area illustrations (components/domain/RoleArt.jsx), drawn on a 480 x 410 stage. The stack is blended as one
+     picture (same blend as the intro), so the moving patches cover the still exactly. Each patch is a strip of
+     frames stepped at 24 fps: --frames steps over --frames / 24 seconds, so every frame shows for one 24th. */
+  .role-art { position: relative; aspect-ratio: 480 / 410; flex: none; }
+  .role-art-stack { position: absolute; inset: 0; mix-blend-mode: multiply; }
+  [data-theme="dark"] .role-art-stack { filter: invert(1); mix-blend-mode: screen; }
+  .role-art-stack > img, .role-art-stack > video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .role-art-patch {
+    position: absolute; background-repeat: no-repeat; background-size: calc(var(--frames) * 100%) 100%;
+    animation: role-art-frames calc(var(--frames) * 1s / 24) steps(var(--frames), jump-none) infinite paused;
+  }
+  .role-art-stack[data-playing] .role-art-patch { animation-play-state: running; }
+  @keyframes role-art-frames { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
   /* story scenes (components/domain/StoryScene.jsx), drawn on a 240 x 240 stage */
   .scene { position: relative; width: 240px; height: 240px; color: var(--ink); flex: none; }
   .scene .piece { position: absolute; display: block; overflow: visible; transform-box: fill-box; transform-origin: center; }
@@ -89,4 +166,26 @@ body { @apply bg-bg text-ink antialiased; }
   .scene .hang { transform-origin: 50% 6%; }
   .scene-covered { width: 160px; height: 160px; display: grid; place-items: center; }
   .scene-covered .mark { width: 150px; height: 150px; display: block; }
+
+  /* thin orbit lines and dots behind the app window, after the reference's background (AppLayout.jsx) */
+  .orbits { position: fixed; inset: 0; pointer-events: none; color: #ffffff; opacity: 0.75; }
+  [data-theme="dark"] .orbits { color: #8ea2ff; opacity: 0.18; }
+
+  /* the next-step card: the one loud thing on a page (components/ui/Spotlight.jsx) */
+  .spotlight {
+    background:
+      radial-gradient(22rem 14rem at 100% 0%, rgb(255 255 255 / 0.22), transparent 60%),
+      radial-gradient(18rem 12rem at 0% 100%, rgb(255 196 120 / 0.35), transparent 60%),
+      linear-gradient(140deg, #3a66f0 0%, #2447c9 60%, #1d3aa8 100%);
+    color: #fff;
+  }
+  [data-theme="dark"] .spotlight {
+    background:
+      radial-gradient(22rem 14rem at 100% 0%, rgb(255 255 255 / 0.10), transparent 60%),
+      radial-gradient(18rem 12rem at 0% 100%, rgb(230 160 70 / 0.30), transparent 60%),
+      linear-gradient(140deg, #2f4fc4 0%, #22388f 60%, #1a2b6c 100%);
+  }
+
+  /* a flat-top hexagon, the logo's nut: account initials in the app shell (components/layout/AppLayout.jsx) */
+  .hex { clip-path: polygon(25% 6.7%, 75% 6.7%, 100% 50%, 75% 93.3%, 25% 93.3%, 0 50%); }
 }

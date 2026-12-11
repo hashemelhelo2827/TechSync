@@ -5,6 +5,9 @@ import { prefersReducedMotion } from '../../lib/theme.js'
 
 // Animated background: spinning nuts and wrenches, trucks with turning wheels, scattered at random
 // over the whole page. Anything marked data-keepout (and the header) stays clear of them.
+// `fixed` (the signed-in pages): the shapes fill the screen, not the page, and stay put while content
+// scrolls over them; they are only re-scattered when the window changes size, so typing, filtering or
+// paging never makes them jump.
 // Built imperatively (as in the approved prototype): hundreds of tiny SVGs don't need React state.
 const SVGNS = 'http://www.w3.org/2000/svg'
 const rand = (min, max) => min + Math.random() * (max - min)
@@ -69,7 +72,7 @@ function truck() {
 
 const MAKERS = [[nut, 4], [wrench, 3.5], [truck, 2.5]]
 
-export default function GlyphField() {
+export default function GlyphField({ fixed = false }) {
   const ref = useRef(null)
 
   useEffect(() => {
@@ -82,14 +85,17 @@ export default function GlyphField() {
       running = []
       field.replaceChildren()
 
-      // the field spans the whole page; measure it collapsed so it can shrink too
-      field.style.height = '0px'
+      // the field spans the whole page (or, fixed, the screen); measure it collapsed so it can shrink too
       const W = document.documentElement.clientWidth
-      const H = document.documentElement.scrollHeight
-      field.style.height = `${H}px`
+      let H = window.innerHeight
+      if (!fixed) {
+        field.style.height = '0px'
+        H = document.documentElement.scrollHeight
+        field.style.height = `${H}px`
+      }
       const PAD = 24
-      const sx = window.scrollX
-      const sy = window.scrollY
+      const sx = fixed ? 0 : window.scrollX
+      const sy = fixed ? 0 : window.scrollY
       const keepOut = [...document.querySelectorAll('[data-keepout]')].map((el) => {
         const r = el.getBoundingClientRect()
         return { x0: r.left + sx - PAD, y0: r.top + sy - PAD, x1: r.right + sx + PAD, y1: r.bottom + sy + PAD }
@@ -142,7 +148,7 @@ export default function GlyphField() {
       watchKeepOuts()
       relayout()
     })
-    changes.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true })
+    if (!fixed) changes.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true })
     watchKeepOuts()
     window.addEventListener('resize', relayout)
     layout()
@@ -154,7 +160,7 @@ export default function GlyphField() {
       window.removeEventListener('resize', relayout)
       running.forEach((a) => a.stop())
     }
-  }, [])
+  }, [fixed])
 
-  return <div ref={ref} className="glyph-field" aria-hidden="true" />
+  return <div ref={ref} className={`glyph-field ${fixed ? 'is-fixed' : ''}`} aria-hidden="true" />
 }

@@ -13,12 +13,12 @@ const read = () => (root().dataset.theme === 'dark' ? 'dark' : 'light')
 
 export function useTheme() {
   const theme = useSyncExternalStore(subscribe, read, () => 'light')
-  const toggle = useCallback(() => {
-    const next = read() === 'dark' ? 'light' : 'dark'
+  const setTheme = useCallback((next) => {
     root().dataset.theme = next
     try { localStorage.setItem(KEY, next) } catch { /* private mode: keep it for this visit only */ }
   }, [])
-  return { theme, toggle }
+  const toggle = useCallback(() => setTheme(read() === 'dark' ? 'light' : 'dark'), [setTheme])
+  return { theme, toggle, setTheme }
 }
 
 export const prefersReducedMotion = () =>
