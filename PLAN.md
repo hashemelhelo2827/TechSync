@@ -122,16 +122,16 @@ Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at s
 
 ## 4. API surface
 
-Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /me/password`.
+Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /me` (own details, customers and technicians, D-047), `PUT /me/password`.
 
 | Group | Endpoints |
 |---|---|
-| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` · `GET /requests/mine` · `GET /requests/:id` · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
-| Technician | `PUT /me/technician` · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` · `POST /orders` · `GET /me/stats` |
-| Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/order-items/:id` · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
+| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` (with `slot_id` = direct booking, D-044) · `GET /requests/mine` (technicians: their jobs, D-044) · `GET /requests/:id` (with its status events, D-044) · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
+| Technician | `GET/PUT /me/technician` (D-047) · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` (customers too, D-047) · `POST /orders` (payment held until delivery, D-047) · `GET /me/stats` |
+| Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
 | Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/point-rules`, `/staff/badges`, `/staff/challenges` |
 | Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` · `GET /support/users/:id` |
-| Common | `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
 
 ---
 
@@ -156,30 +156,30 @@ Logic:
 Legend: `R` = route, `P` = page, `S` = SQL object.
 
 **Customer (10)**
-1 register/login/profile → `POST /auth/register`, `PUT /me` · Login/Register/Profile · `sp_register_user`
+1 register/login/profile → `POST /auth/register`, `PUT /me` · Login/Register/Settings (D-048) · `sp_register_user`
 2 search technicians → `GET /technicians` · SearchTechnicians · `v_technician_search`
 3 post request → `POST /requests` · NewRequest · `service_requests`+`request_events`
 4 technician profiles/reviews → `GET /technicians/:id` · TechnicianProfile · `reviews`
-5 book / accept bid → `POST /slots/:id/book`, `POST /bids/:id/accept` · TechnicianProfile, RequestDetail · `sp_accept_bid`
-6 track status → `GET /requests/:id/events` · RequestDetail · `request_events`
+5 book / accept bid → `POST /requests` with `slot_id` (D-044), `POST /bids/:id/accept` · TechnicianProfile, NewRequest, RequestDetail · `sp_accept_bid`
+6 track status → `GET /requests/:id` (its `events`, D-044), `GET /requests/mine` · RequestDetail, Overview (D-048) · `request_events`
 7 escrow payment → `POST /requests/:id/pay` · Checkout · `sp_accept_bid`/`payments`
 8 review technician → `POST /reviews` · WriteReview · `reviews` XOR
-9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · Payments, MyOrders
+9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · MyPayments, MyOrders (shared, D-048)
 10 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
 
 **Technician (12)**
 1 register + verification → `POST /auth/register` · Register · `sp_register_user`
-2 profile/certs/experience → `PUT /me/technician` · Profile
+2 profile/certs/experience → `GET/PUT /me/technician` (D-047) · Profile
 3 availability → `GET/POST/DELETE /technicians/me/slots` · Availability · `sp_set_availability`
 4 browse + bid → `GET /requests/open`, `POST /requests/:id/bids` · OpenRequests · `bids`
 5 accept/decline → `POST /requests/:id/accept|decline` · MyJobs · `sp_respond_booking`
-6 manage jobs/progress → `PATCH /jobs/:id/status` · MyJobs · `request_events`
-7 supplier catalog → `GET /parts` · PartsCatalog · `company_parts`
-8 place/track orders → `POST /orders` (one company per order), `GET /orders/mine` · PartsCatalog/MyOrders · `sp_place_order`
+6 manage jobs/progress → `GET /requests/mine`, `PATCH /jobs/:id/status` · MyJobs, JobDetail · `request_events`, `sp_complete_job`
+7 supplier catalog → `GET /parts` · Parts · `company_parts`
+8 place/track orders → `POST /orders` (one company per order; the cart places one per company, D-048), `GET /orders/mine` · Parts/MyOrders · `sp_place_order`
 9 submit invoice → `POST /jobs/:id/invoice` · SubmitInvoice · `invoices`
-10 reviews/badges → `GET /me/reviews`, `GET /me/badges` · Profile/Badges · `reviews`
-11 password/profile → `PUT /me/password` · Settings · `sp_change_password`
-12 stats/gamification → `GET /me/stats`, `GET /me/points` · Stats/PointsLedger · `v_rep_points`
+10 reviews/badges → `GET /technicians/:id` (its `reviews`, D-048), `GET /me/badges` · Profile/Badges · `reviews`
+11 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
+12 stats/gamification → `GET /me/stats`, `GET /me/points` · Overview (D-048)/PointsLedger · `v_rep_points`
 
 **Company / ex-Supplier (8 + 5)**
 1 register + verification → `POST /auth/register` · Register
@@ -187,7 +187,7 @@ Legend: `R` = route, `P` = page, `S` = SQL object.
 3 catalog post → `POST /companies/me/parts` · Inventory
 4 prices/stock → `PUT /companies/me/inventory` · Inventory
 5 inventory levels/reorder → `GET /companies/me/inventory` · Inventory
-6 receive POs/fulfil → `GET /companies/me/orders`, `PATCH .../order-items/:id` · CompanyOrders
+6 receive POs/fulfil → `GET /companies/me/orders`, `PATCH /companies/me/orders/:id` (placed → shipped → delivered, or cancelled; D-035) · CompanyOrders
 7 sales reports → `GET /companies/me/sales` · SalesAnalytics
 8 settings → `PUT /me/password` · Settings
 C1 profile fields (reg/tax/website/type/owner)
@@ -245,6 +245,7 @@ The lane that owns each wave, its peer reviewer and the test script that proves 
 5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table.
 6. **Supplier entity** disappears; any seed/report text referencing "supplier account" becomes "company account with supplier capability".
 7. **Company name** (D-030): `companies.company_name` is new; the schema report carries it (§3.1, §3.12 row 5, §6 note 22, §7.1 C06) and the migration that creates `companies` must add it. A technician's optional company at sign-up is a **request**: it is stored in `technicians.pending_company_id` and becomes `company_id` only when the company accepts it (C2) — D-031.
+8. **API shapes are a frontend draft** (D-033): the client and its fake API (`client/src/mocks/`) follow `docs/api/CONTRACT.md`, which the frontend drafted before the server exists. Until the server owner marks a section **confirmed**, a server that answers differently changes that section first, then the client in the same pull request. The fake API is switched off with `VITE_API_MOCKS=off`.
 
 ---
 
@@ -280,14 +281,16 @@ TechSync/
 │  └─ test/                     API suites
 ├─ client/
 │  ├─ public/                   served as-is
+│  ├─ scripts/                  asset build scripts (role illustrations, D-041, D-043)
 │  └─ src/
 │     ├─ lib/                   api client, auth context, formatters
+│     ├─ mocks/                 fake API (MSW) used until the server is wired in (D-033)
 │     ├─ styles/                Tailwind entry and design tokens
-│     ├─ assets/                images, icons, logos
+│     ├─ assets/                images, icons, logos; roles/ holds the area illustrations (D-038, D-041)
 │     ├─ components/
 │     │  ├─ ui/                 buttons, inputs, cards, modals, tables
 │     │  ├─ layout/             shell, sidebar, topbar, route guards
-│     │  └─ domain/             technicians, bids, slots, parts, points, chat
+│     │  └─ domain/             job progress, request facts, parts, points, chat
 │     ├─ pages/
 │     │  ├─ auth/               login, register
 │     │  ├─ customer/           customer functionalities 1–10
