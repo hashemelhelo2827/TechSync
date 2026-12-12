@@ -113,3 +113,69 @@ describe('app shell', () => {
     expect(account).toHaveFocus()
   })
 })
+
+describe('sub-page return button (D-079)', () => {
+  it('returns to the previous page across nested sub-pages', async () => {
+    const user = renderApp('/customer/requests', { as: SEED.customer })
+    await user.click(await screen.findByRole('link', { name: 'AC repair' }))
+    expect(await screen.findByRole('heading', { name: 'AC repair', level: 2 })).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'My requests' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Ahmed Mostafa' }))
+    expect(await screen.findByRole('heading', { name: /Ahmed Mostafa/, level: 2 })).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Request #1' })).toBeInTheDocument()
+
+    await user.click((await screen.findAllByRole('link', { name: /^Book / }))[0])
+    expect(await screen.findByRole('heading', { name: 'Book Ahmed Mostafa' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Ahmed Mostafa' }))
+
+    expect(await screen.findByRole('heading', { name: /Ahmed Mostafa/, level: 2 })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Request #1' }))
+
+    expect(await screen.findByRole('heading', { name: 'AC repair', level: 2 })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'My requests' }))
+    expect(await screen.findByRole('heading', { name: 'My requests', level: 1 })).toBeInTheDocument()
+  })
+
+  it('returns to Overview when a sub-page is opened from Overview', async () => {
+    const user = renderApp('/customer', { as: SEED.customer })
+    await user.click(await screen.findByRole('link', { name: /AC repair/ }))
+    expect(await screen.findByRole('heading', { name: 'AC repair', level: 2 })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Overview' }))
+    expect(await screen.findByRole('heading', { name: 'Overview', level: 1 })).toBeInTheDocument()
+  })
+
+  it('shows a return button on Leaderboard and Challenges and steps back through them', async () => {
+    const user = renderApp('/technician/points', { as: SEED.technician })
+    await user.click(await screen.findByRole('link', { name: 'Leaderboard' }))
+    expect(await screen.findByRole('table', { name: 'Leaderboard' })).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Points and badges' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Challenges' }))
+    expect(await screen.findByRole('article', { name: 'Review rally' })).toBeInTheDocument()
+    // First link named Leaderboard inside <main> is the BackLink above PointsTabs.
+    await user.click(within(screen.getByRole('main')).getAllByRole('link', { name: 'Leaderboard' })[0])
+
+    expect(await screen.findByRole('table', { name: 'Leaderboard' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Points and badges' }))
+    expect(await screen.findByText(/^200 points to Silver\./)).toBeInTheDocument()
+  })
+
+  it('falls back to the parent page on direct visits and load errors', async () => {
+    const user = renderApp('/customer/requests/999/pay', { as: SEED.customer })
+    const back = await screen.findByRole('link', { name: 'Request #999' })
+    expect(back).toHaveAttribute('href', '/customer/requests/999')
+    await user.click(back)
+    expect(await screen.findByRole('link', { name: 'My requests' })).toBeInTheDocument()
+  })
+
+  it('does not bounce back to a submitted checkout page when going back', async () => {
+    const user = renderApp('/customer/requests', { as: SEED.customer })
+    await user.click(await screen.findByRole('link', { name: 'Car electrics' }))
+    await user.click(await screen.findByRole('link', { name: 'Pay into escrow' }))
+    await user.click(await screen.findByRole('button', { name: /^Pay EGP/ }))
+    expect(await screen.findByText(/held in escrow until the job is completed/)).toBeInTheDocument()
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'My requests' }))
+    expect(await screen.findByRole('heading', { name: 'My requests', level: 1 })).toBeInTheDocument()
+  })
+})

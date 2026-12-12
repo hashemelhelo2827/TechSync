@@ -26,7 +26,16 @@ export default function NewRequest() {
   const profile = useApi(technicianId ? `/technicians/${technicianId}` : null)
 
   const failed = catalog.error ?? profile.error
-  if (failed) return <LoadError error={failed} onRetry={() => { catalog.reload(); profile.reload() }} />
+  if (failed) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink to={technicianId ? `/customer/technicians/${technicianId}` : '/customer/requests'}>
+          {technicianId ? 'Technician profile' : 'My requests'}
+        </BackLink>
+        <LoadError error={failed} onRetry={() => { catalog.reload(); profile.reload() }} />
+      </div>
+    )
+  }
   if (catalog.loading || profile.loading) return <Loading label="Loading the form…" />
   return <RequestForm catalog={catalog.data} booking={profile.data} slotId={params.get('slot') ?? ''} />
 }
@@ -57,6 +66,7 @@ function RequestForm({ catalog, booking, slotId }) {
     try {
       const { request } = await api('/requests', { method: 'POST', body })
       navigate(`/customer/requests/${request.service_request_id}`, {
+        replace: true,
         state: { notice: direct ? `Booked. ${booking.technician.first_name} will accept with a price, or decline.` : 'Posted. Technicians can bid on it now.' },
       })
     } catch (e) {

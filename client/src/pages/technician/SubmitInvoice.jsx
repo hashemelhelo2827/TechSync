@@ -20,18 +20,25 @@ export default function SubmitInvoice() {
   const navigate = useNavigate()
   const [state, setState] = useState({ busy: false, error: '' })
 
-  if (error && !data) return <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+  const back = `/technician/jobs/${id}`
+  if (error && !data) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink to={back}>Job #{id}</BackLink>
+        <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+      </div>
+    )
+  }
   if (loading && !data) return <Loading label="Loading the job…" />
 
   const r = data.request
-  const back = `/technician/jobs/${r.service_request_id}`
   const ready = r.status === 'in_progress' && !r.invoice && r.payment
 
   const submit = async () => {
     setState({ busy: true, error: '' })
     try {
       await api(`/jobs/${r.service_request_id}/invoice`, { method: 'POST' })
-      navigate(back, { state: { notice: `Invoice sent for ${money(r.payment.amount)}. Mark the job completed to be paid.` } })
+      navigate(back, { replace: true, state: { notice: `Invoice sent for ${money(r.payment.amount)}. Mark the job completed to be paid.` } })
     } catch (e) {
       setState({ busy: false, error: e.message })
     }
@@ -68,14 +75,14 @@ export default function SubmitInvoice() {
         <p className="mt-5 text-[13px] text-muted">The amount is the price {r.customer.first_name} paid into escrow. It is released to you when you mark the job completed.</p>
 
         {r.invoice ? (
-          <p className="mt-6 text-sm font-semibold">Already sent on {date(r.invoice.submitted_at)}. <Link to={back} className="underline underline-offset-2">Back to the job</Link></p>
+          <p className="mt-6 text-sm font-semibold">Already sent on {date(r.invoice.submitted_at)}. <Link to={back} replace className="underline underline-offset-2">Back to the job</Link></p>
         ) : ready ? (
           <>
             {state.error && <p role="alert" className="mt-4 text-sm text-danger">{state.error}</p>}
             <button type="button" disabled={state.busy} onClick={submit} className={`${button.accent} mt-6 rounded-full`}>{state.busy ? 'Sending…' : `Submit invoice for ${money(r.payment.amount)}`}</button>
           </>
         ) : (
-          <p className="mt-6 text-sm">You can invoice a job once you have started it. <Link to={back} className="font-semibold underline underline-offset-2">Back to the job</Link></p>
+          <p className="mt-6 text-sm">You can invoice a job once you have started it. <Link to={back} replace className="font-semibold underline underline-offset-2">Back to the job</Link></p>
         )}
       </section>
     </div>

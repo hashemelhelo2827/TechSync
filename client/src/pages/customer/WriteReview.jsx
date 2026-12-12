@@ -20,7 +20,14 @@ const WORDS = { 1: 'Poor', 2: 'Below what I expected', 3: 'Fine', 4: 'Good', 5: 
 export default function WriteReview() {
   const { id } = useParams()
   const { data, error, loading, reload } = useApi(`/requests/${id}`)
-  if (error && !data) return <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+  if (error && !data) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink to={`/customer/requests/${id}`}>Request #{id}</BackLink>
+        <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+      </div>
+    )
+  }
   if (loading && !data) return <Loading label="Loading the job…" />
   return <ReviewForm request={data.request} />
 }
@@ -41,7 +48,7 @@ function ReviewForm({ request: r }) {
         <section className={`${frame.clipboard} max-w-xl p-6 text-sm`}>
           <FrameArt kind="clipboard" />
           <p className="font-semibold">{r.review ? 'You already reviewed this job.' : 'You can review once the job is completed.'}</p>
-          <Link to={back} className={`${button.secondary} mt-4`}>Back to the request</Link>
+          <Link to={back} replace className={`${button.secondary} mt-4`}>Back to the request</Link>
         </section>
       </div>
     )
@@ -50,7 +57,7 @@ function ReviewForm({ request: r }) {
   const onSubmit = async (values) => {
     try {
       await api('/reviews', { method: 'POST', body: { ...values, technician_id: r.technician.user_id, service_request_id: r.service_request_id } })
-      navigate(back, { state: { notice: `Thanks. Your review of ${r.technician.first_name} is on their profile.` } })
+      navigate(back, { replace: true, state: { notice: `Thanks. Your review of ${r.technician.first_name} is on their profile.` } })
     } catch (e) {
       setError(e.fields?.rating ? 'rating' : 'root', { message: e.fields?.rating ?? e.message })
     }

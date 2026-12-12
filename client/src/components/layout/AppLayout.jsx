@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import GlyphField from '../domain/GlyphField.jsx'
 import Hex from '../ui/Hex.jsx'
@@ -124,10 +124,44 @@ function AccountMenu({ name, detail, initials, onSignOut }) {
   )
 }
 
+const entryOf = (loc) => ({ key: loc.key, pathname: loc.pathname, to: `${loc.pathname}${loc.search}${loc.hash}` })
+
+// Tracks visited routes inside the signed-in shell so sub-page BackLinks return to the page you came from.
+function nextTrail(prev, loc, navType) {
+  const entry = entryOf(loc)
+  const cur = prev.entries[prev.index]
+  if (cur.key === entry.key && cur.to === entry.to) return prev
+  if (navType === 'PUSH') {
+    const base = prev.entries.slice(0, prev.index + 1)
+    if (base.at(-1).to === entry.to) return { entries: [...base.slice(0, -1), entry], index: base.length - 1 }
+    return { entries: [...base, entry], index: base.length }
+  }
+  if (navType === 'REPLACE') {
+    const base = prev.entries.slice(0, prev.index)
+    return { entries: [...base, entry], index: base.length }
+  }
+  const found = prev.entries.findIndex((e) => e.key === entry.key)
+  return found !== -1 ? { entries: prev.entries, index: found } : { entries: [entry], index: 0 }
+}
+
+function previousOf({ entries, index }) {
+  const current = entries[index]
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (entries[i].pathname !== current.pathname) return { ...entries[i], delta: i - index }
+  }
+  return null
+}
+
 export default function AppLayout({ area }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
+  const navType = useNavigationType()
+  const [trail, setTrail] = useState(() => ({ entries: [entryOf(location)], index: 0 }))
+  const activeTrail = nextTrail(trail, location, navType)
+  if (activeTrail !== trail) setTrail(activeTrail)
+  const previous = previousOf(activeTrail)
   const [open, setOpen] = useState(false)
   const menuButton = useRef(null)
   const drawer = useRef(null)
@@ -239,7 +273,7 @@ export default function AppLayout({ area }) {
 
           <main className="w-full flex-1 px-4 pt-4 pb-8 sm:px-8 lg:pl-2">
             <Suspense fallback={<Loading />}>
-              <Outlet context={{ area, item: current }} />
+              <Outlet context={{ area, item: current, previous }} />
             </Suspense>
           </main>
         </div>

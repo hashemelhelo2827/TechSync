@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Check } from 'lucide-react'
 import PointsTabs from '../../components/domain/PointsTabs.jsx'
+import BackLink from '../../components/ui/BackLink.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -8,8 +9,10 @@ import Tag from '../../components/ui/Tag.jsx'
 import { button } from '../../components/ui/button.js'
 import { frame } from '../../components/ui/frame.js'
 import { api } from '../../lib/api.js'
+import { useAuth } from '../../lib/auth/context.js'
 import { date, number } from '../../lib/format.js'
 import { challengeGoal, challengeProgress } from '../../lib/points.js'
+import { homeFor } from '../../lib/roles.js'
 import { useApi } from '../../lib/useApi.js'
 
 // Challenges (PLAN.md §5 item 6; DECISIONS D-069): time-bound goals that pay Royal Points once. Join one and what
@@ -20,9 +23,18 @@ const DAY = 86_400_000
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / DAY))
 
 export default function Challenges() {
+  const { user } = useAuth()
+  const pointsPath = `${homeFor(user)}/points`
   const res = useApi('/challenges')
   const [notice, setNotice] = useState({ text: '', failed: false })
-  if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
+  if (res.error && !res.data) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink to={pointsPath}>Points and badges</BackLink>
+        <LoadError error={res.error} onRetry={res.reload} />
+      </div>
+    )
+  }
   if (!res.data) return <Loading label="Loading challenges…" />
 
   const all = res.data.challenges
@@ -43,6 +55,7 @@ export default function Challenges() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to={pointsPath}>Points and badges</BackLink>
       <PointsTabs />
       <p className="max-w-prose text-sm text-muted">Join a challenge and reach its goal before it ends to win its points. Only what you do after joining counts, and each reward is paid once.</p>
       <Notice text={paid.length ? `Challenge complete: ${paid.map((c) => `${c.title} (+${number(c.reward_points)} points)`).join(', ')}.` : notice.text}

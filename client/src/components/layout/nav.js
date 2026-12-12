@@ -3,7 +3,7 @@ import {
   LifeBuoy, MessageSquare, Package, Scale, Search, Settings, ShieldCheck, Star, UserRound, Users,
   Wallet, Wrench,
 } from 'lucide-react'
-import { employsTechnicians, sellsParts } from '../../lib/roles.js'
+import { AREA_PATHS, employsTechnicians, sellsParts } from '../../lib/roles.js'
 
 // The sidebar of each area, and therefore its routes. Pages come from PLAN.md §6; `covers` names the
 // functionalities (report §2.2–§2.7) each page implements, so an unbuilt page says what it is for.
@@ -75,3 +75,26 @@ export const AREA_LABELS = {
 }
 
 export const visibleNav = (area, user) => NAV[area].filter((item) => !item.show || item.show(user))
+
+// Human-readable name for a route inside `area`, used by BackLink when returning to the previous page.
+export function pageLabel(area, pathname) {
+  const home = AREA_PATHS[area]
+  if (!home || !pathname) return null
+  const items = NAV[area] ?? []
+  const navMatch = items.find((item) => pathname === (item.path ? `${home}/${item.path}` : home))
+  if (navMatch) return navMatch.label
+  if (!pathname.startsWith(`${home}/`)) return null
+  const rest = pathname.slice(home.length + 1)
+  if (rest === 'points/leaderboard') return 'Leaderboard'
+  if (rest === 'points/challenges') return 'Challenges'
+  if (rest === 'requests/new') return 'New request'
+  if (/^requests\/[^/]+\/pay$/.test(rest)) return 'Checkout'
+  if (/^requests\/[^/]+\/review$/.test(rest)) return 'Write a review'
+  const req = rest.match(/^requests\/([^/]+)$/)
+  if (req) return `Request #${req[1]}`
+  if (/^technicians\/[^/]+$/.test(rest)) return 'Technician profile'
+  if (/^jobs\/[^/]+\/invoice$/.test(rest)) return 'Submit invoice'
+  const job = rest.match(/^jobs\/([^/]+)$/)
+  if (job) return `Job #${job[1]}`
+  return null
+}

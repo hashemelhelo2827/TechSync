@@ -31,11 +31,18 @@ export default function Checkout() {
   const [redemption, setRedemption] = useState('')
   const [state, setState] = useState({ busy: false, error: '' })
 
-  if (error && !data) return <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+  const back = `/customer/requests/${id}`
+  if (error && !data) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink to={back}>Request #{id}</BackLink>
+        <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
+      </div>
+    )
+  }
   if (loading && !data) return <Loading label="Loading the checkout…" />
 
   const r = data.request
-  const back = `/customer/requests/${r.service_request_id}`
   const payable = r.status === 'assigned' && !r.payment
   const ready = (rewards.data?.redemptions ?? []).filter((x) => x.status === 'pending' && x.reward.applies_to === 'services')
   const chosen = ready.find((x) => String(x.redemption_id) === redemption)
@@ -47,7 +54,7 @@ export default function Checkout() {
     setState({ busy: true, error: '' })
     try {
       await api(`/requests/${r.service_request_id}/pay`, { method: 'POST', body: { method, ...(chosen ? { redemption_id: chosen.redemption_id } : {}) } })
-      navigate(back, { state: { notice: `${off ? `Paid ${money(due)} with ${money(off)} off` : 'Paid'}. ${money(r.accepted_price)} is held in escrow until the job is completed.` } })
+      navigate(back, { replace: true, state: { notice: `${off ? `Paid ${money(due)} with ${money(off)} off` : 'Paid'}. ${money(r.accepted_price)} is held in escrow until the job is completed.` } })
     } catch (err) {
       setState({ busy: false, error: err.message })
     }
@@ -119,7 +126,7 @@ export default function Checkout() {
             <FrameArt kind="track" />
             <p className="font-semibold">{r.payment ? 'This request is already paid.' : 'There is nothing to pay yet.'}</p>
             <p className="mt-1 text-muted">{r.payment ? `${money(r.payment.amount)} is ${r.payment.status === 'held' ? 'held in escrow' : r.payment.status}${r.payment.discount ? `; you paid ${money(r.payment.amount - r.payment.discount)} with a reward` : ''}.` : 'You pay once you accept a bid, or the technician accepts your booking.'}</p>
-            <Link to={back} className={`${button.secondary} mt-4`}>Back to the request</Link>
+            <Link to={back} replace className={`${button.secondary} mt-4`}>Back to the request</Link>
           </section>
         )}
       </div>

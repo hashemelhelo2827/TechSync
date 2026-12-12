@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Trophy } from 'lucide-react'
 import BadgeMedal from '../../components/domain/BadgeMedal.jsx'
 import PointsTabs from '../../components/domain/PointsTabs.jsx'
+import BackLink from '../../components/ui/BackLink.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
@@ -10,6 +11,7 @@ import Tag from '../../components/ui/Tag.jsx'
 import { frame } from '../../components/ui/frame.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { number } from '../../lib/format.js'
+import { homeFor } from '../../lib/roles.js'
 import { displayName } from '../../lib/staff.js'
 import { useApi } from '../../lib/useApi.js'
 
@@ -47,6 +49,7 @@ export default function Leaderboard() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to={`${homeFor(user)}/points`}>Points and badges</BackLink>
       <PointsTabs />
       <div className="flex flex-wrap items-end gap-3">
         <Segmented label="Period" value={period} onChange={setPeriod} options={PERIODS.map(([value, label]) => ({ value, label }))} />
