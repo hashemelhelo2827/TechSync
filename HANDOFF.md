@@ -4,8 +4,8 @@
 Build the full TechSync React frontend (Customer, Technician, Company, Staff areas) against an MSW fake API, following `PLAN.md`, the schema report and `docs/api/CONTRACT.md`. Moaz owns both frontend lanes, and the scope is **frontend only**: the fake API stands in for the server.
 
 ## 2. State
-- **Pushed** to GitHub, branch `feat/moaz`: "FrontEnd completed" (`b4ebae6`, D-072 to D-077) and a merge of `main` into it (`b935d51`), so a pull request into `main` merges cleanly. The PR still has to be opened and merged by a person (AGENTS.md: agents don't merge). The untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`, `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
-- **Not committed**: D-078 (customers order parts) is in the working tree only; commit when Moaz says so.
+- **Merged**: D-072 to D-077 ("FrontEnd completed") are on `main` as PR #4, squash-merged (`646266b`). **Pushed, not merged**: D-078 (customers order parts) on branch `feat/customer-parts`, one commit on top of `main`; open a PR into `main` and squash-merge it (AGENTS.md: agents don't merge). The remote `feat/moaz` holds old pre-squash history and can be deleted. The untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`, `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
+- **Not committed**: nothing.
 - **Tests and lint**: 109/109 tests pass (`npx vitest run`), and `npx oxlint src` is clean. `SEED_VERSION = 12`.
 - **Built**: every sidebar page in all four areas. Settings for Company and Staff is D-073.
   - **Messages** in all four areas (D-072): `pages/shared/Messages.jsx`, `mocks/handlers/chats.js`, `components/domain/MessageLink.jsx`, CONTRACT "Chats".
