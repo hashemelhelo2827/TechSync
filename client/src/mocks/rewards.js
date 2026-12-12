@@ -22,8 +22,8 @@ const ROWS = [
 export const rewardRows = () => ROWS.map(([reward_id, name, point_cost, discount_egp, applies_to, stock]) => ({ reward_id, name, point_cost, discount_egp, applies_to, stock }))
 
 // Which accounts can use a reward of each kind: services are paid by customers, parts orders are placed by
-// technicians (customers may too, but have no parts page). Companies buy nothing, so theirs is a payout bonus.
-export const USABLE_BY = { services: ['customer'], orders: ['technician'], payouts: ['company'] }
+// technicians and customers (D-078). Companies buy nothing, so theirs is a payout bonus.
+export const USABLE_BY = { services: ['customer'], orders: ['technician', 'customer'], payouts: ['company'] }
 const kindOf = (t, r) => t.rewards.find((x) => x.reward_id === r.reward_id)?.applies_to
 // the buyer's reward on a payment (a payment can also carry the payee company's bonus: one reward per account)
 const buyersOn = (t, payment) => t.redemptions.find((x) => x.payment_id === payment.payment_id && x.status === 'fulfilled' && kindOf(t, x) !== 'payouts')

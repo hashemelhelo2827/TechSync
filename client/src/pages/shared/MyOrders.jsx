@@ -33,11 +33,10 @@ export default function MyOrders() {
 
   const orders = data.orders
   const shown = orders.filter(FILTERS.find((f) => f.value === filter).test)
-  const technician = user.user_type === 'technician'
 
   return (
     <div className="flex flex-col gap-5">
-      {technician && <AddTile to="/technician/parts" title="Order parts" note="Browse what companies have in stock" className="self-start" />}
+      <AddTile to={`/${user.user_type}/parts`} title="Order parts" note="Browse what companies have in stock" className="self-start" />
       <section aria-labelledby="orders-title" className={frame.conveyor}>
         <FrameArt kind="conveyor" />
         <TileHeader id="orders-title" title="Your orders" count={shown.length} note={orders.length ? `${number(orders.length)} in all, ${money(orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.total_price, 0))} spent` : undefined}>
@@ -52,7 +51,7 @@ export default function MyOrders() {
         </TileHeader>
         {shown.length === 0 ? (
           <p className="px-6 pt-4 pb-10 text-center text-sm text-muted">
-            {orders.length === 0 ? (technician ? 'You haven’t ordered parts yet.' : 'You haven’t ordered parts yet. Technicians order parts for your jobs; orders you place show up here.') : 'No orders here. Try another filter.'}
+            {orders.length === 0 ? 'You haven’t ordered parts yet. Order from the parts catalog and track it here.' : 'No orders here. Try another filter.'}
           </p>
         ) : (
           <ul className="flex flex-col gap-2 px-3 pb-3">

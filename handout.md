@@ -222,12 +222,12 @@ unhandled request, fakes reduced motion, and uses a 4 s async timeout (lazy
 pages compile on first visit). The suites are `auth`, `shell`, `company`,
 `jobs`, `account` and `App`.
 
-## 10. Status (as of D-076)
+## 10. Status (as of D-078)
 
 | Area | Built | Still to build |
 |---|---|---|
 | Auth | Login, Register (story + 2-step form), demo accounts | — |
-| Customer | Overview, Find technician → profile → book, New request, My requests → detail → checkout (with a reward, D-075) → review, Orders, Payments, Points and badges with rewards (D-068, D-075), leaderboard, challenges (D-069), Messages (D-072), Settings | — |
+| Customer | Overview, Find technician → profile → book, New request, My requests → detail → checkout (with a reward, D-075) → review, Parts catalog (shared with technicians, D-078), Orders, Payments, Points and badges with rewards (D-068, D-075), leaderboard, challenges (D-069), Messages (D-072), Settings | — |
 | Technician | Overview, Open requests, My jobs → detail → invoice, Availability, Parts (cart split per company, a reward on the largest order, D-075), Orders, Points and badges with rewards (D-068, D-075), leaderboard, challenges (D-069), Messages (D-072), Profile, Settings | — |
 | Company | Overview, Inventory, Orders, Sales, Technicians, Reviews, Points and badges with payout bonuses (D-075, D-076), leaderboard, challenges (D-068, D-069), Messages (D-072), Profile, Settings (D-073) | — |
 | Staff (`/staff`, admin + support) | Overview (meshed CogShape tower, D-067), Tickets, Service requests (D-064), Disputes, Payments (D-066), Users, Staff accounts (D-063), Reports (8 managerial + 3 detailed, D-060), Points rules (rewards, badges, challenges with previews, D-070, D-075), Messages (D-072), Settings (D-073) | — (no audit log, D-059) |

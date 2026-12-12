@@ -19,6 +19,7 @@ export const NAV = {
     overview('Customer functionality 6 (track your requests at a glance)'),
     { path: 'technicians', label: 'Find a technician', Icon: Search, covers: 'Customer functionalities 2, 4 and 5' },
     { path: 'requests', label: 'My requests', Icon: ClipboardList, covers: 'Customer functionalities 3, 5, 6, 7 and 8' },
+    { path: 'parts', label: 'Parts catalog', Icon: Boxes, covers: 'Ordering parts (report §5 item 24, DECISIONS D-078)' },
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Customer functionality 9' },
     { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Customer functionalities 7 and 9' },
     messages,

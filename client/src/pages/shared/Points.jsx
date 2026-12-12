@@ -138,7 +138,7 @@ function Rewards({ data, onBought }) {
   const used = redemptions.filter((r) => r.status === 'fulfilled')
   const kind = user.user_type
   // where a reward is used: at checkout for buyers; a company's is added to its next released payment (D-076)
-  const where = { customer: 'when you pay for a service', technician: 'when you order parts', company: 'on the next payment released to you' }[kind]
+  const where = { customer: 'when you pay for a service or order parts', technician: 'when you order parts', company: 'on the next payment released to you' }[kind]
   const checkout = { customer: '/customer/requests', technician: '/technician/parts' }[kind]
 
   const buy = async (r) => {

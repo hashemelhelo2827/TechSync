@@ -54,6 +54,27 @@ describe('technician: parts', () => {
   })
 })
 
+describe('customer: parts (D-078)', () => {
+  it('orders parts from the catalog, with a parts reward, and tracks the order', async () => {
+    session.set(`mock.${SEED.customer}`)
+    await api('/rewards/4/redeem', { method: 'POST' }) // EGP 50 off a parts order, for Mariam's 50 points
+    const user = renderApp('/customer/parts', { as: SEED.customer })
+    await user.click(await screen.findByRole('button', { name: 'Add Oil filter from Delta Auto Care' }))
+    const cart = screen.getByRole('complementary', { name: /Your cart/ })
+    await user.selectOptions(await within(cart).findByLabelText('Use a reward'), 'EGP 50 off a parts order')
+    await user.selectOptions(within(cart).getByLabelText('Governorate'), 'Giza')
+    const street = within(cart).getByLabelText('Street and building')
+    await user.clear(street)
+    await user.type(street, '4 Tahrir St')
+    await user.click(within(cart).getByRole('button', { name: 'Place order' }))
+    const placed = await screen.findByText(/^Order \d+ placed\.$/)
+    const id = placed.textContent.match(/\d+/)[0]
+    await user.click(screen.getByRole('link', { name: 'Track your orders' }))
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^Order ${id} from Delta Auto Care`) }))
+    expect(await screen.findByText(/EGP\s50\.00 off with a reward/)).toBeInTheDocument()
+  }, 15_000) // a whole order, then the orders page
+})
+
 describe('technician: profile and overview', () => {
   it('adds a skill and saves the profile', async () => {
     const user = renderApp('/technician/profile', { as: SEED.technician })
