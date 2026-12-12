@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { BadgeCheck, Clock } from 'lucide-react'
 import DateStrip from '../../components/domain/DateStrip.jsx'
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import BackLink from '../../components/ui/BackLink.jsx'
 import Hex from '../../components/ui/Hex.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -50,6 +51,7 @@ export default function TechnicianProfile() {
                 <p className="text-sm text-muted">{t.company ? `Works for ${t.company.company_name}` : 'Freelance'}, based in {t.address_governorate}</p>
                 {!t.is_verified && <p className="mt-1 text-[13px] text-muted">TechSync hasn't checked this technician's qualifications yet.</p>}
               </div>
+              <MessageLink person={{ ...t, user_type: 'technician' }} />
             </div>
             {t.bio && <p className="mt-4 max-w-prose text-[15px]">{t.bio}</p>}
             <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-line pt-5 text-sm">

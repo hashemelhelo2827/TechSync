@@ -30,7 +30,7 @@ plus the fields of the account type that the client needs to route and label the
 | Field | When | Source |
 |---|---|---|
 | `user_id`, `user_type`, `email`, `phone_number`, `first_name`, `last_name`, `address_governorate`, `address_district`, `address_city`, `address_street`, `bio`, `is_verified`, `is_active`, `created_at`, `updated_at` | always | `users` |
-| `role` | `user_type = staff` | `staff.role` |
+| `role`, `privilege`, `department_shift` | `user_type = staff` | `staff` (D-073) |
 | `company_name`, `company_type` | `user_type = company` | `companies` |
 | `company_id`, `pending_company_id` | `user_type = technician` | `technicians` (D-031) |
 
@@ -135,13 +135,15 @@ plus:
 
 - `placed_by`: `{ user_id, user_type, first_name, last_name }` of `placed_by_user_id`
 - `items`: `[{ part_id, name, qty, unit_price_at_order }]` from `order_items` and `parts`
+- `bonus`: the payout bonus TechSync added to the order's payment (D-076), `0` if none
 
 ### `PATCH /companies/me/orders/:id`
 
 Company functionality 6, fulfilment (D-035). Body `{ "status": "shipped" | "delivered" | "cancelled" }`.
 Allowed moves: `placed → shipped`, `placed → cancelled`, `shipped → delivered`. Returns
 `{ "order": Order }`. `404` if the order is not this company's; `422` for any other move.
-Settles the order's payment (D-047): `delivered` makes it `released`; `cancelled` makes it `refunded` and
+Settles the order's payment (D-047): `delivered` makes it `released` (and uses the company's oldest `pending`
+payout bonus on it, D-076); `cancelled` makes it `refunded` and
 puts each line's `qty` back into `company_parts.stock_qty`.
 
 ### `GET /companies/me/technicians` · `POST /companies/me/technicians`
@@ -303,11 +305,17 @@ is created here, because `payments.method` is NOT NULL and the customer has not 
 
 ### `POST /requests/:id/pay`
 
-Customer functionality 7. Body `{ method: "card" | "wallet" }`. Cash is refused (`422`), because cash cannot
+Customer functionality 7. Body `{ method: "card" | "wallet", redemption_id? }`. Cash is refused (`422`), because cash cannot
 be held in escrow. Allowed when the request is `assigned` and has no live payment. Inserts the `payments`
 row: `service_request_id`, `payer_user_id` = the customer, `payee_technician_id` = the request's technician,
 `amount` = the accepted bid's `proposed_price` (T2), `status = held`. `201 { request: RequestDetail }`.
 `409` when already paid.
+
+`redemption_id` (optional, D-075) uses one of the caller's `pending` redemptions of a `services` reward: it becomes
+`fulfilled` with this `payment_id`. The payment's `amount` stays the full bid (the technician is paid in full); the customer
+pays `amount` less the discount (`min(discount_egp, amount)`). `422` with `fields.redemption_id` when the redemption isn't the
+caller's, is already used, or is for parts orders. Cancelling the request refunds the payment and returns the redemption to
+`pending` with `payment_id` `null`. `RequestDetail.payment` carries `discount` (`0` without a reward).
 
 ### `POST /requests/:id/accept` · `POST /requests/:id/decline`
 
@@ -324,7 +332,8 @@ Technician functionality 6. `:id` is the `service_request_id`; the request must 
 
 - `in_progress`: from `assigned`, only once the payment is `held` (`422` otherwise).
 - `completed`: from `in_progress`, only once the invoice exists (`422` otherwise). `sp_complete_job`: the
-  payment becomes `released` and the invoice `paid`.
+  payment becomes `released` and the invoice `paid`. If the technician works for a company, that company's oldest `pending`
+  payout bonus is used on the payment (D-076).
 
 Adds the event. `200 { request: RequestDetail }`.
 
@@ -345,12 +354,13 @@ reviews. `201 { review }`.
 
 ## Account
 
-Customers and technicians (D-047). Company accounts edit their details with `PUT /companies/me`; staff are
-`403`.
+`PUT /me` serves customers, technicians and staff (D-047, D-073); company accounts edit the same `users` columns with
+`PUT /companies/me` and get `403` here. `PUT /me/password` serves everyone. The history endpoints are customers and
+technicians only.
 
 ### `PUT /me`
 
-Customer functionalities 1 and 10, Technician 11. Body: any of `first_name`, `last_name`, `phone_number`,
+Customer functionalities 1 and 10, Technician 11, Admin 1, Support 8 (D-073). Body: any of `first_name`, `last_name`, `phone_number`,
 `address_governorate`, `address_district`, `address_city`, `address_street`, `bio`; customers also
 `preferred_language` (`en` | `ar`). Names and phone can't be blank; the phone must be unused by another
 account. Email is not changed here. `200 { user: User }` (a customer's `User` carries
@@ -367,14 +377,14 @@ account. Email is not changed here. `200 { user: User }` (a customer's `User` ca
 Customer functionality 9. Payments the caller made, and for a technician also those paid to them, newest
 first. Each is a `payments` row plus `direction` (`out` | `in`), `subject`
 `{ type: "request" | "order", id, name, counterpart }` (the service or the company; `counterpart` is the
-other person of a job) and `invoice` (`{ invoice_id, amount, status, submitted_at }` or `null`).
-`200 { payments }`.
+other person of a job), `invoice` (`{ invoice_id, amount, status, submitted_at }` or `null`) and `discount` (what a
+reward took off, `0` if none; D-075). For `direction` `out` the caller paid `amount - discount`. `200 { payments }`.
 
 ### `GET /orders/mine`
 
 Customer functionality 9, Technician 8. Orders the caller placed, newest first: the `orders` row plus
 `company { user_id, company_name }`, `items [{ part_id, name, qty, unit_price_at_order }]` and
-`payment { payment_id, method, status }`. `200 { orders }`.
+`payment { payment_id, method, status, discount }`. `200 { orders }`.
 
 ## Technician
 
@@ -415,13 +425,18 @@ Technician functionality 7. Query `q` (matches name, brand, model number or comp
 
 Technician functionality 8, `sp_place_order`. One company per order (D-006). Body `{ company_id,
 items: [{ part_id, qty }], location_governorate, location_district, location_city, location_street,
-method: "card" | "wallet" | "cash" }`. Every line must be listed by that company (`422`) with enough stock
+method: "card" | "wallet" | "cash", redemption_id? }`. Every line must be listed by that company (`422`) with enough stock
 (`409`). Takes the stock, stores `unit_price_at_order`, sets `total_price`, `status = placed`, and creates a
 `held` payment to the company. `201 { order }` (the `GET /orders/mine` shape).
 
+`redemption_id` (optional, D-075): a `pending` redemption of an `orders` reward, used as on `POST /requests/:id/pay`; the
+company is paid the full `total_price`. A cart split over companies sends it with one order only (the client picks the
+largest). Cancelling the order returns the redemption to `pending`.
+
 ## Points and badges
 
-Customer, technician and company accounts (`403` for staff). Report §3.12 rows 28–32, PLAN.md §5, D-068. Both endpoints
+Customer, technician and company accounts (`403` for staff). Report §3.12 rows 28–36, PLAN.md §5, D-068, D-075. Points
+come only from badges and challenges; `point_rules` has no rows and no ledger row names a rule. Both endpoints
 first grant every badge the account now qualifies for (each once, §7 C27): a `user_badges` row with `points_awarded` and a
 `points_ledger` row with the same `delta`, `rule_id` `null`, `source_type` `user_badges` and `source_id` the badge. Each
 returns `earned_now`, the ids of badges granted by this call. Before badges, every endpoint here brings the account's challenge
@@ -432,7 +447,8 @@ payouts.
 
 `{ earned_now, paid_now, balance, lifetime, tier, next_tier, tiers, ledger }`. `paid_now`: `[{ challenge_id, title, reward_points }]`. `balance` is the sum of the account's ledger rows,
 `lifetime` the sum of its positive rows. `tier` is the highest `tiers` row whose `min_lifetime_points` ≤ `lifetime`,
-`next_tier` the one above it or `null`; `tiers` is every tier, lowest first, each with its `privileges`. `ledger` is
+`next_tier` the one above it or `null`; `tiers` is every tier, lowest first (`privileges` is `{}`: a tier is standing only,
+and spending points never lowers it since `lifetime` counts only positive rows). `ledger` is
 `[{ ledger_id, delta, reason, source_type, source_id, created_at }]`, newest first.
 
 ### `GET /me/badges`
@@ -465,6 +481,72 @@ Enrols the caller (`user_challenges`, progress 0). Progress counts the metric's 
 `null`, `source_type` `user_challenges`, `source_id` the challenge). `201 { challenge }` in the shape above. `404` for a
 challenge the account can't take part in, `409` when already joined, `422` once it has ended.
 
+### `GET /rewards`
+
+D-075. `{ balance, rewards, redemptions }`. `rewards`: the `rewards` rows the caller's account type can use, cheapest first:
+`services` for customers, `orders` for technicians, `payouts` for companies (D-076: a bonus on the next payment released to
+the company, used automatically, so it never appears in a checkout body).
+`redemptions`: the caller's, newest first, each the `redemptions` row plus `reward` (the row) and `payment`
+(`{ payment_id, order_id, service_request_id, amount }` once used, else `null`).
+
+### `POST /rewards/:id/redeem`
+
+Spends points on a reward: inserts a `redemptions` row (`status` `pending`, `payment_id` `null`), a ledger row with
+`delta` = −`point_cost` (`source_type` `redemptions`, `source_id` the redemption, `reason` "Reward: name"), and takes one
+from `stock`, in one transaction. `201 { redemption, balance }`. `404` unknown reward; `403` a reward the account type can't
+use; `409` out of stock; `422` when the balance is short ("You need N more points…").
+
+## Chats
+
+PLAN.md §4 "Common", for every account type (report §2.1, D-072). Tables: `chat_sessions` and `messages` (report §3.12
+rows 26–27); `chat_sessions.status` ∈ `open`, `closed`, `archived` and `messages.sender_role` ∈ `i`, `r` (§3.12.2).
+A message's author is not stored: `sender_role` `i` is the session's initiator, `r` its receiver. A **person** is the
+Staff section's shape. Page: `pages/shared/Messages.jsx`.
+
+A **Chat** is the caller's view of one `chat_sessions` row:
+
+| Field | Source |
+|---|---|
+| `session_id`, `status`, `created_at`, `updated_at` | `chat_sessions` (`updated_at` = last activity: the newest message) |
+| `initiator`, `receiver` | persons for `initiator_id`, `receiver_id` |
+| `my_role` | `i` or `r`: which side the caller is |
+| `other` | the person on the other side |
+| `last_message` | the newest **Message**, or `null` |
+| `unread` | the other side's messages with `is_read = false` |
+
+A **Message** is the `messages` row (`session_id`, `message_id`, `sender_role`, `content`, `is_read`, `created_at`,
+`updated_at`) plus `mine` (`sender_role` = the caller's role).
+
+### `GET /chats`
+
+`{ chats: [Chat] }`, the sessions the caller is in, most recently active first.
+
+### `POST /chats`
+
+Body `{ receiver_id, content }`, or `{ to_support: true, content }` to reach TechSync staff (the server picks a staff
+account: one with `role` `support` if any, else any active staff account). Creates the session (`initiator_id` = the
+caller, `status` `open`) and its first message in one transaction, so a session is never empty. If the caller already
+has an **open** session with that person, whoever started it, the message is added to it instead. `422` with
+`fields.content` when `content` is blank (C23), with `fields.receiver_id` when the receiver is the caller (C24), does not
+exist or is disabled. `201 { chat }` for a new session, `200 { chat }` when an open one was reused.
+
+### `GET /chats/:id/messages`
+
+`{ chat, messages: [Message] }`, oldest first. Marks the other side's messages read (`is_read = true`), so `chat.unread`
+is `0`. `404` when the session doesn't exist **or the caller is not in it** (ids don't leak).
+
+### `POST /chats/:id/messages`
+
+Body `{ content }`. Adds a message as the caller (`message_id` from T6, `sender_role` from the caller's side, so T5
+holds) and sets the session's `updated_at`. `422` with `fields.content` when blank, `422` when the session is not
+`open`, `404` as above. `201 { message, chat }`.
+
+### `PATCH /chats/:id`
+
+Q-012 (D-075). Either participant closes or archives the session. Body `{ status: "closed" | "archived" }`. Allowed moves:
+`open` → `closed` or `archived`, `closed` → `archived`; nothing reopens a session (start a new one with `POST /chats`).
+`422` with `fields.status` for any other value, `422` for a move not allowed, `404` as above. `200 { chat }`.
+
 ## Reports
 
 Admin functionalities 3 and 4 (report §2.5; `PLAN.md` §3.3; DECISIONS D-060). Staff only: any other account
@@ -492,7 +574,7 @@ order_lines: { rows, delivered }, service_jobs: { rows, completed }, points_ledg
 | `bids` | `v_rep_bids` | `bids`, `requests_with_bids`, `avg_per_request`, `price` (stats over `proposed_price`), `accepted`, `acceptance_rate` (0–1), `per_request: [{ service_request_id, service, bids, avg_price, min_price }]` |
 | `users` | `v_rep_users` | `total`, `verified`, `active`, `by_type: [{ user_type, count }]`, `by_governorate: [{ governorate, count }]` |
 | `escrow` | `v_rep_escrow` | `by_status: [{ status, ...stats }]` (every `payments.status`), `disputes`, `open_disputes` (`open` or `investigating`) |
-| `points` | `v_rep_points` | `issued`, `penalties` (negative), `entries`, `users`, `all_users`, `avg_per_user`, `by_rule: [{ action, count, points }]`, `by_role: [{ user_type, points }]`, `top: [{ user_id, name, user_type, points }]` (five) |
+| `points` | `v_rep_points` | `issued`, `spent` (negative: points spent on rewards), `entries`, `users`, `all_users`, `avg_per_user`, `by_source: [{ source_type, count, points }]` (`user_badges`, `user_challenges`, `redemptions`; D-075), `by_role: [{ user_type, points }]`, `top: [{ user_id, name, user_type, points }]` (five) |
 | `tiers` | `v_rep_tiers` | `users`, `lifetime` (stats over each account's awarded points), `by_tier: [{ tier_name, min_lifetime_points, users, avg_lifetime }]` |
 
 `name` is a company's `company_name`, or a person's first and last name.
@@ -507,7 +589,7 @@ column the report cannot be grouped by. Sorting is done on the page.
 |---|---|---|---|---|
 | `order_lines` | `v_rep_order_lines` | `order_id, order_date, status, company, part, qty, unit_price_at_order, line_total` | `company`, `part`, `status` | `line_total` |
 | `service_jobs` | `v_rep_service_jobs` | `service_request_id, created_at, customer, technician, service, category, governorate, status, amount` (`amount`: the accepted bid's `proposed_price`, else `null`) | `category`, `governorate`, `status`, `technician` | `amount` |
-| `points_ledger` | `v_rep_points_ledger` | `ledger_id, created_at, user, user_type, action, delta, reason, source_type, source_id, balance` (`balance`: the account's running total) | `user`, `rule`, `source` | `delta` |
+| `points_ledger` | `v_rep_points_ledger` | `ledger_id, created_at, user, user_type, delta, reason, source_type, source_id, balance` (`balance`: the account's running total) | `user`, `source` | `delta` |
 
 ## Staff
 
@@ -546,7 +628,7 @@ another account uses it. `201 { user }`, the user in the `GET /staff/users` shap
 Admin functionality 6 (D-066). `{ payments: [...] }`, newest first: the `payments` row plus `payer` and `payee` (persons;
 `payee` is the technician or company paid, `null` when neither is set), `request` (`{ service_request_id, status, service }`,
 `service` the service's name, or `null`), `order` (`{ order_id, status }` or `null`) and `dispute` (`{ dispute_id, status }` of
-the newest `disputes` row over this payment or its request, or `null`). Statuses and methods: report §3.12.2. The page
+the newest `disputes` row over this payment or its request, or `null`). Each also has `discount` (what a reward took off what the payer paid, `0` if none; D-075) and `bonus` (a payout bonus TechSync added for the paid company, `0` if none; D-076). Statuses and methods: report §3.12.2. The page
 totals, charts and filters the list itself.
 
 ### `GET /staff/disputes`
@@ -581,17 +663,18 @@ finished ticket can't be escalated (`422`). Returns `{ ticket }` in the shape ab
 
 ## Staff: points rules
 
-The rule builder (PLAN.md §5 item 8, D-070), staff only (`403` otherwise). Report §3.12 rows 28, 30 and 33. Every change
-applies from now on: existing `points_ledger` and `user_badges` rows are never rewritten. Validation failures are `422` with
+The rule builder (PLAN.md §5 item 8, D-070, D-075), staff only (`403` otherwise). Report §3.12 rows 28, 33 and 35. Every change
+applies from now on: existing `points_ledger`, `user_badges` and `redemptions` rows are never rewritten. Validation failures are `422` with
 `fields` named after the body fields below.
 
-### `GET /staff/point-rules` · `PATCH /staff/point-rules/:id`
+### `GET /staff/rewards` · `POST /staff/rewards` · `PATCH /staff/rewards/:id` · `DELETE /staff/rewards/:id`
 
-`GET`: `{ rules: [...] }`, each the `point_rules` row plus `usage`: `{ entries_30d, users_30d, points_30d }`, the rule's ledger
-rows in the last 30 days, the distinct accounts they went to and their summed `delta`. `PATCH` body
-`{ base_points, daily_cap, applies_to_role }`: `base_points` a whole number 1–10,000; `daily_cap` 1–100 or `null` (no limit);
-`applies_to_role` `customer`, `technician`, `company` or `null` (everyone). `action` and `is_penalty` can't change, and there is
-no `POST` or `DELETE`: the server fires rules by `action`. Returns `{ rule }` in the `GET` shape. `404` for an unknown id.
+D-075 (replaces D-070's `/staff/point-rules`, which no longer exist). `GET`: `{ rewards }`, every `rewards` row plus
+`redeemed` (its `redemptions` rows) and `waiting` (those still `pending`). Body `{ name, point_cost, discount_egp, applies_to,
+stock }`: `name` 1–60 characters, unique ignoring case; `point_cost` whole points 1–10,000; `discount_egp` above 0 and at most
+100,000, two decimals; `applies_to` `services`, `orders` or `payouts`; `stock` a whole number from 0 (0 stops selling it; holders keep
+theirs). Once anyone has bought a reward, `discount_egp` and `applies_to` are fixed (`422`) and it can't be deleted (`409`).
+`POST` `201 { reward }`, `PATCH` `200 { reward }`, `DELETE` `204`; `404` for an unknown id.
 
 ### `GET /staff/badges` · `POST /staff/badges` · `PATCH /staff/badges/:id` · `DELETE /staff/badges/:id`
 

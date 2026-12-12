@@ -17,6 +17,8 @@ import { frame } from '../../components/ui/frame.js'
 // Technician functionalities 7 and 8 (report §2.3): browse parts that companies list, and order them.
 // GET /parts?q=, POST /orders (sp_place_order). An order is with one company (D-006), so the cart is split by
 // company and checking out places one order per company. The payment is held until delivery (D-047).
+// A reward bought with points (GET /rewards, D-075) takes its discount off one order: the biggest, when the cart is
+// split. The company is still paid the full total.
 
 const METHODS = [{ value: 'card', label: 'Card' }, { value: 'wallet', label: 'Wallet' }, { value: 'cash', label: 'Cash on delivery' }]
 const key = (i) => `${i.company.user_id}:${i.part_id}`
@@ -101,6 +103,8 @@ function Cart({ lines, setQty, placed, onPlaced }) {
   const [form, setForm] = useState({ location_governorate: user.address_governorate ?? '', location_city: user.address_city ?? '', location_district: user.address_district ?? '', location_street: user.address_street ?? '', method: 'card' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [redemption, setRedemption] = useState('')
+  const rewards = useApi('/rewards')
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const byCompany = Object.values(lines.reduce((acc, l) => {
@@ -110,6 +114,11 @@ function Cart({ lines, setQty, placed, onPlaced }) {
     return acc
   }, {}))
   const total = lines.reduce((s, l) => s + l.qty * l.item.unit_price, 0)
+  const groupTotal = (g) => g.lines.reduce((s, l) => s + l.qty * l.item.unit_price, 0)
+  const ready = (rewards.data?.redemptions ?? []).filter((x) => x.status === 'pending' && x.reward.applies_to === 'orders')
+  const chosen = ready.find((x) => String(x.redemption_id) === redemption)
+  const target = chosen ? [...byCompany].sort((a, b) => groupTotal(b) - groupTotal(a))[0] : null
+  const off = chosen ? Math.min(Number(chosen.reward.discount_egp), groupTotal(target)) : 0
 
   const checkout = async (e) => {
     e.preventDefault()
@@ -124,11 +133,13 @@ function Cart({ lines, setQty, placed, onPlaced }) {
       for (const group of byCompany) {
         const { order } = await api('/orders', {
           method: 'POST',
-          body: { company_id: group.company.user_id, items: group.lines.map((l) => ({ part_id: l.item.part_id, qty: l.qty })), ...form },
+          body: { company_id: group.company.user_id, items: group.lines.map((l) => ({ part_id: l.item.part_id, qty: l.qty })), ...form, ...(group === target ? { redemption_id: chosen.redemption_id } : {}) },
         })
         done.push(order)
         group.lines.forEach((l) => setQty(l.item, 0))
       }
+      setRedemption('')
+      rewards.reload()
       onPlaced(done)
     } catch (err) {
       setErrors({ ...(err.fields ?? {}), root: done.length ? `${err.message} The other ${done.length === 1 ? 'order was' : 'orders were'} placed.` : err.message })
@@ -168,7 +179,13 @@ function Cart({ lines, setQty, placed, onPlaced }) {
               </ul>
             </div>
           ))}
-          <p className="mb-4 flex items-baseline justify-between border-t border-dashed border-line pt-3"><span className="text-sm text-muted">Total</span><span className="text-xl font-semibold tabular-nums">{money(total)}</span></p>
+          {ready.length > 0 && (
+            <SelectField label="Use a reward" value={redemption} onChange={(e) => setRedemption(e.target.value)} error={errors.redemption_id}
+              options={[{ value: '', label: 'No reward' }, ...ready.map((x) => ({ value: String(x.redemption_id), label: x.reward.name }))]}
+              hint={chosen && byCompany.length > 1 ? `Taken off the ${target.company.company_name} order, the biggest.` : undefined} />
+          )}
+          {off > 0 && <p className="mb-1 flex items-baseline justify-between border-t border-dashed border-line pt-3 text-sm"><span className="text-muted">{chosen.reward.name}</span><span className="tabular-nums">−{money(off)}</span></p>}
+          <p className={`mb-4 flex items-baseline justify-between pt-3 ${off ? '' : 'border-t border-dashed border-line'}`}><span className="text-sm text-muted">{off ? 'You pay' : 'Total'}</span><span className="text-xl font-semibold tabular-nums">{money(total - off)}</span></p>
           <SelectField label="Governorate" placeholder="Choose a governorate" options={GOVERNORATES.map((g) => ({ value: g, label: g }))} value={form.location_governorate} onChange={set('location_governorate')} error={errors.location_governorate} />
           <Field label="Street and building" value={form.location_street} onChange={set('location_street')} error={errors.location_street} />
           <SelectField label="Pay by" options={METHODS} value={form.method} onChange={set('method')} error={errors.method} />

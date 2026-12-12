@@ -5,12 +5,11 @@ import { METRICS as CHALLENGE_METRICS } from '../challenges.js'
 import { blank, clean, fail } from './http.js'
 import { staffMe } from './staff.js'
 
-// Fake staff endpoints for the points rule builder (PLAN.md §4 "Staff", §5 item 8; DECISIONS D-070):
-// point rules (read and change only), badges and challenges (full CRUD). Shapes: docs/api/CONTRACT.md
+// Fake staff endpoints for the points rule builder (PLAN.md §4 "Staff", §5 item 8; DECISIONS D-070, D-075):
+// rewards, badges and challenges (full CRUD). Point rules are gone from here: no rule pays points (D-075). Shapes: docs/api/CONTRACT.md
 // "Staff: points rules". Every change applies from now on: the ledger and user_badges keep what they gave.
 // Must come before pointHandlers: `*/challenges` would also match `/staff/challenges`.
 
-const DAY = 86_400_000
 const ROLES = ['customer', 'technician', 'company']
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Royal']
 const MAX_POINTS = 10_000
@@ -18,11 +17,33 @@ const MAX_POINTS = 10_000
 const int = (v) => (typeof v === 'number' ? v : blank(v) ? NaN : Number(v))
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
 
-// How a rule was used in the last 30 days, so staff can see what a change would do.
-function usage(t, rule) {
-  const from = new Date(Date.now() - 30 * DAY).toISOString()
-  const rows = t.points_ledger.filter((l) => l.rule_id === rule.rule_id && l.created_at >= from)
-  return { entries_30d: rows.length, users_30d: new Set(rows.map((l) => l.user_id)).size, points_30d: rows.reduce((s, l) => s + l.delta, 0) }
+// A reward with how often it was bought and how many bought ones wait to be used (redemptions, report §3.12 row 36).
+function rewardView(t, r) {
+  const mine = t.redemptions.filter((x) => x.reward_id === r.reward_id)
+  return { ...r, redeemed: mine.length, waiting: mine.filter((x) => x.status === 'pending').length }
+}
+
+// Checks a reward body (report §3.12 row 35, D-075). Once anyone has bought it, what it takes off and where it
+// applies are fixed: they are the value of rewards people already hold. Returns { fields } or { values }.
+function checkReward(t, body, current) {
+  const fields = {}
+  const v = {
+    name: clean(body.name), point_cost: int(body.point_cost), discount_egp: Number(body.discount_egp),
+    applies_to: body.applies_to, stock: int(body.stock),
+  }
+  if (!v.name) fields.name = 'Give the reward a name.'
+  else if (v.name.length > 60) fields.name = 'Keep the name to 60 characters.'
+  else if (t.rewards.some((r) => r.name.toLowerCase() === v.name.toLowerCase() && r.reward_id !== current?.reward_id)) fields.name = 'Another reward already has this name.'
+  if (!whole(v.point_cost, 1, MAX_POINTS)) fields.point_cost = 'Enter whole points from 1 to 10,000.'
+  if (!(v.discount_egp > 0 && v.discount_egp <= 100_000) || Math.round(v.discount_egp * 100) !== v.discount_egp * 100) fields.discount_egp = 'Enter an amount in pounds above 0, with at most two decimals.'
+  if (!['services', 'orders', 'payouts'].includes(v.applies_to)) fields.applies_to = 'Pick where it can be used.'
+  if (!whole(v.stock, 0, 100_000)) fields.stock = 'Enter a whole number from 0.'
+  const bought = current && t.redemptions.some((x) => x.reward_id === current.reward_id)
+  if (bought) {
+    if (v.applies_to !== current.applies_to) fields.applies_to = 'People already hold this reward, so where it applies can’t change.'
+    if (v.discount_egp !== Number(current.discount_egp)) fields.discount_egp = 'People already hold this reward, so its value can’t change.'
+  }
+  return Object.keys(fields).length ? { fields } : { values: v }
 }
 
 const badgeView = (t, b) => ({ ...b, holders: t.user_badges.filter((ub) => ub.badge_id === b.badge_id).length })
@@ -104,33 +125,49 @@ function checkChallenge(t, body, current) {
 const invalid = (fields) => fail(422, 'Check the highlighted fields.', fields)
 
 export const staffPointHandlers = [
-  http.get('*/staff/point-rules', async ({ request }) => {
+  http.get('*/staff/rewards', async ({ request }) => {
     await delay()
     const { t, error } = staffMe(request)
     if (error) return error
-    return HttpResponse.json({ rules: t.point_rules.map((r) => ({ ...r, usage: usage(t, r) })) })
+    return HttpResponse.json({ rewards: [...t.rewards].sort((a, b) => a.applies_to.localeCompare(b.applies_to) || a.point_cost - b.point_cost).map((r) => rewardView(t, r)) })
   }),
 
-  // The server fires rules by action name, so a rule can't be added, removed or renamed: only its numbers and who
-  // it applies to change. A penalty stays a penalty.
-  http.patch('*/staff/point-rules/:id', async ({ request, params }) => {
+  http.post('*/staff/rewards', async ({ request }) => {
     await delay()
     const { t, error } = staffMe(request)
     if (error) return error
-    const rule = t.point_rules.find((r) => r.rule_id === Number(params.id))
-    if (!rule) return fail(404, 'There is no rule with that number.')
-    const body = await request.json()
-    const fields = {}
-    const base = int(body.base_points)
-    const cap = blank(body.daily_cap) ? null : int(body.daily_cap)
-    const role = blank(body.applies_to_role) ? null : body.applies_to_role
-    if (!whole(base, 1, MAX_POINTS)) fields.base_points = 'Enter whole points from 1 to 10,000.'
-    if (cap !== null && !whole(cap, 1, 100)) fields.daily_cap = 'Enter a whole number from 1 to 100, or leave it empty for no limit.'
-    if (role !== null && !ROLES.includes(role)) fields.applies_to_role = 'Pick an account type.'
-    if (Object.keys(fields).length) return invalid(fields)
-    Object.assign(rule, { base_points: base, daily_cap: cap, applies_to_role: role })
+    const { fields, values } = checkReward(t, await request.json())
+    if (fields) return invalid(fields)
+    const reward = { reward_id: nextId(t.rewards, 'reward_id'), ...values }
+    t.rewards.push(reward)
     save()
-    return HttpResponse.json({ rule: { ...rule, usage: usage(t, rule) } })
+    return HttpResponse.json({ reward: rewardView(t, reward) }, { status: 201 })
+  }),
+
+  http.patch('*/staff/rewards/:id', async ({ request, params }) => {
+    await delay()
+    const { t, error } = staffMe(request)
+    if (error) return error
+    const reward = t.rewards.find((r) => r.reward_id === Number(params.id))
+    if (!reward) return fail(404, 'There is no reward with that number.')
+    const { fields, values } = checkReward(t, { ...reward, ...(await request.json()) }, reward)
+    if (fields) return invalid(fields)
+    Object.assign(reward, values)
+    save()
+    return HttpResponse.json({ reward: rewardView(t, reward) })
+  }),
+
+  // A reward someone has bought stays, so their redemption keeps pointing at it; set its stock to 0 instead.
+  http.delete('*/staff/rewards/:id', async ({ request, params }) => {
+    await delay()
+    const { t, error } = staffMe(request)
+    if (error) return error
+    const i = t.rewards.findIndex((r) => r.reward_id === Number(params.id))
+    if (i < 0) return fail(404, 'There is no reward with that number.')
+    if (t.redemptions.some((x) => x.reward_id === t.rewards[i].reward_id)) return fail(409, 'People have bought this reward, so it can’t be deleted. Set its stock to 0 to stop selling it.')
+    t.rewards.splice(i, 1)
+    save()
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get('*/staff/badges', async ({ request }) => {

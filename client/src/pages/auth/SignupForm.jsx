@@ -8,7 +8,7 @@ import { button, card } from '../../components/ui/button.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { registerPayload, registerSchema } from '../../lib/validation/auth.js'
 
-// The three account types a visitor can create (report §2); staff accounts are made by an admin.
+// The three account types a visitor can create (report §2). Staff accounts are added inside the app (D-076).
 const ROLE_TILES = [
   { value: 'customer', label: 'Customer', Icon: House, blurb: 'Get your car or home appliances repaired.' },
   { value: 'technician', label: 'Technician', Icon: Wrench, blurb: 'Bid on repair jobs and get paid for your skills.' },
@@ -91,9 +91,7 @@ export default function SignupForm() {
               </div>
             ))}
           </fieldset>
-          <p className="mb-5 text-[13px] text-muted">Staff accounts are created by an administrator.</p>
-
-          <button type="button" disabled={!role} onClick={() => setStep(2)} className={`${button.primary} mt-2 w-full`}>Continue</button>
+          <button type="button" disabled={!role} onClick={() => setStep(2)} className={`${button.primary} mt-3 w-full`}>Continue</button>
           <p className="mt-5 text-center text-sm text-muted">
             Already have an account? <Link to="/login" className="font-semibold text-ink underline">Sign in</Link>
           </p>

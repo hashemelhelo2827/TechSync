@@ -99,6 +99,7 @@ function OrderRow({ order: o }) {
                 <dd className="mt-1 flex flex-wrap items-center gap-2">
                   <Tag tone={o.payment.status === 'held' ? 'brass' : o.payment.status === 'released' ? 'good' : 'neutral'}>{statusLabel(o.payment.status)}</Tag>
                   <span className="text-muted">by {o.payment.method}</span>
+                  {o.payment.discount > 0 && <span className="text-muted">, {money(o.payment.discount)} off with a reward</span>}
                 </dd>
                 {o.payment.status === 'held' && <p className="mt-1 text-xs text-muted">The company is paid when the parts arrive.</p>}
               </div>

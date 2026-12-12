@@ -66,7 +66,7 @@ export default function Leaderboard() {
           <p className="text-[15px]" role="status">
             {role !== user.user_type ? `${ROLES.find(([k]) => k === role)[1]} ranked by points earned ${when}.`
               : board.me ? <>You are <strong>#{board.me.rank}</strong> of {number(board.rows.length)} {roleWord} with {number(board.me.points)} points {when}.</>
-                : `You have no points ${period === 'all' ? 'yet' : when}${governorate ? ` among ${roleWord} in ${governorate}` : ''}. Finish a job, an order or a review to get on the board.`}
+                : `You have no points ${period === 'all' ? 'yet' : when}${governorate ? ` among ${roleWord} in ${governorate}` : ''}. Earn a badge to get on the board.`}
           </p>
 
           {board.rows.length === 0 ? (

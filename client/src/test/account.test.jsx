@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { renderApp, SEED } from './utils.jsx'
+import { api, session } from '../lib/api.js'
 
 // Step 2 pages against the fake API's seed (src/mocks/seed.js): availability, the parts catalog and orders,
 // the technician profile, settings, and both overviews.
@@ -105,5 +106,43 @@ describe('customer: overview, payments and settings', () => {
     await user.type(city, 'Sheikh Zayed')
     await user.click(screen.getByRole('button', { name: 'Save details' }))
     expect(await screen.findByText('Your details are saved.')).toBeInTheDocument()
+  })
+})
+
+describe('company and staff settings (D-073)', () => {
+  it('shows a company its account and sends it to the profile to edit details', async () => {
+    const user = renderApp('/company/settings', { as: SEED.companyBoth })
+    const account = await screen.findByRole('region', { name: 'Your account' })
+    expect(within(account).getByText('hany@deltaautocare.test')).toBeInTheDocument()
+    expect(within(account).getByText('Delta Auto Care')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save details' })).not.toBeInTheDocument()
+    await user.click(within(account).getByRole('link', { name: 'Edit company profile' }))
+    expect(await screen.findByRole('heading', { name: 'Company profile', level: 1 })).toBeInTheDocument()
+  })
+
+  it('lets a company change its password', async () => {
+    const user = renderApp('/company/settings', { as: SEED.companyPartsOnly })
+    await user.type(await screen.findByLabelText('Current password'), 'anything')
+    await user.type(screen.getByLabelText('New password'), 'masr-parts-9')
+    await user.type(screen.getByLabelText('Type it again'), 'masr-parts-9')
+    await user.click(screen.getByRole('button', { name: 'Change password' }))
+    expect(await screen.findByText('Password changed. Use it next time you sign in.')).toBeInTheDocument()
+  })
+
+  it('lets staff change their own details but not their role', async () => {
+    const user = renderApp('/staff/settings', { as: SEED.staff })
+    expect(await screen.findByText('Operations, day shift')).toBeInTheDocument()
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Language')).not.toBeInTheDocument()
+    const phone = screen.getByLabelText('Phone number')
+    await user.clear(phone)
+    await user.type(phone, '010 0000 0099')
+    await user.click(screen.getByRole('button', { name: 'Save details' }))
+    expect(await screen.findByText('Your details are saved.')).toBeInTheDocument()
+  })
+
+  it('keeps PUT /me closed to companies', async () => {
+    session.set(`mock.${SEED.companyBoth}`)
+    await expect(api('/me', { method: 'PUT', body: { first_name: 'Hany' } })).rejects.toMatchObject({ status: 403 })
   })
 })

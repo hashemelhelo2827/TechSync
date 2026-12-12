@@ -1,3 +1,4 @@
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import JobTrack from '../../components/domain/JobTrack.jsx'
@@ -94,7 +95,7 @@ export default function JobDetail() {
             <h3 id="details-title" className="mb-4 text-[15px] font-semibold">Details</h3>
             <RequestFacts request={r} />
             <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-line pt-4 text-sm sm:grid-cols-2">
-              <div><dt className="text-xs text-muted">Customer</dt><dd className="mt-0.5">{fullName(r.customer)}</dd></div>
+              <div><dt className="text-xs text-muted">Customer</dt><dd className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">{fullName(r.customer)}<MessageLink person={r.customer} /></dd></div>
               {myBid && <div><dt className="text-xs text-muted">Your price</dt><dd className="mt-0.5">{money(myBid.proposed_price)}, about {duration(myBid.estimated_minutes)}</dd></div>}
             </dl>
           </section>

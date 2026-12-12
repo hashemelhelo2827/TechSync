@@ -43,3 +43,13 @@ export const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2
 
 // "in_progress" -> "In progress" (status values, report §3.12.2)
 export const statusLabel = (value) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ')
+// "14:05"
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+export const time = (iso) => clock.format(new Date(iso))
+// A day heading in a conversation: "Today", "Yesterday", else "9 Dec" (dateShort).
+export const dayLabel = (iso) => {
+  const d = new Date(iso)
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((start(new Date()) - start(d)) / 86_400_000)
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : dateShort(iso)
+}

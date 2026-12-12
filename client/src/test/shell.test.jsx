@@ -67,12 +67,11 @@ describe('company pages follow company_type', () => {
 })
 
 describe('app shell', () => {
-  it('marks the current page, titles it and says what it will cover', async () => {
-    renderApp('/technician/messages', { as: SEED.technician })
-    expect(await screen.findByRole('heading', { name: 'Messages', level: 1 })).toBeInTheDocument()
-    expect(within(sidebar()).getByRole('link', { name: 'Messages' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByText(/Chat \(report §2\.1\)/)).toBeInTheDocument()
-    expect(document.title).toBe('Messages | TechSync')
+  it('marks the current page and titles it', async () => {
+    renderApp('/company/settings', { as: SEED.companyBoth })
+    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
+    expect(within(sidebar()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+    expect(document.title).toBe('Settings | TechSync')
   })
 
   it('moves between pages from the sidebar', async () => {

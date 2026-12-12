@@ -61,7 +61,7 @@ Rule of thumb: a page lives in its role's folder. A page two roles share goes in
   parent sidebar item stays highlighted while one is open.
 - **Guards** (`layout/guards.jsx`): `RequireArea` sends a signed-out visitor to
   sign in and someone in the wrong area to their own. `RequireItem` enforces
-  `show`. `SignedOutOnly` wraps `/login` and `/register`.
+  `show`. `SignedOutOnly` wraps `/login` and `/register`; `/` redirects to `/register`, the front page (D-077).
 
 **To add a page:** add or confirm the `nav.js` item, create
 `pages/<role>/X.jsx`, register it in `PAGES` or `SUBPAGES`, add its mock handler,
@@ -125,7 +125,8 @@ call `setData` with the returned row or `reload()`, and report the outcome in
 
 - **Shell** (`AppLayout.jsx`): one rounded, translucent "glass" window
   (`--panel`, `shadow-window`) over a fixed night-blue→mint gradient with the
-  animated hex `GlyphField`. A solid blue **rail tab** flares out of the window's
+  animated hex `GlyphField` (it keeps its glyphs between updates and moves only those that
+  end up under content, D-076). A solid blue **rail tab** flares out of the window's
   left edge (S-curve `RailCap`) with icon tooltips. Below `lg` it becomes a Menu
   dialog. The top bar holds the page title, a Light/Dark pill and an account chip
   that opens the Sign out menu.
@@ -180,7 +181,7 @@ call `setData` with the returned row or `reload()`, and report the outcome in
 | Component | Use it for |
 |---|---|
 | `Table` | data lists; `columns[{key, header, cell, sort?, align?}]`, sortable with `aria-sort` |
-| `*Shape` + `ShapeStat` | one figure + label + note inside a workshop object (`components/ui/Shapes.jsx`); `attention` adds a warning dot. `StatCard` is the plain fallback, unused by pages now |
+| `*Shape` + `ShapeStat` | one figure + label + note inside a workshop object (`components/ui/Shapes.jsx`); `attention` replaces the note with what needs action, in words only (no dot, D-074). `StatCard` is the plain fallback, unused by pages now |
 | `ChartCard` + `BarChart` | a chart with a "Show table" toggle (no value is reachable only by hovering) |
 | `StatusBadge` | a §3.12.2 status as dot + word; status maps to a tone |
 | `Tag` | soft pill for categories/skills (not for statuses) |
@@ -191,6 +192,8 @@ call `setData` with the returned row or `reload()`, and report the outcome in
 | `Loading`, `LoadError`, `Notice`, `BackLink` | page states, action results, sub-page back links |
 | `JobTrack`, `RequestFacts` | the job loop as hex steps; a request's key facts |
 | `BadgeMedal` | a badge as a hex medallion in its rung's metal; `earned={false}` draws it colourless (D-068) |
+| `Rewards` (in `pages/shared/Points.jsx`) | what points buy: each usable reward with "Get it" or the points still needed, then ready and used rewards (D-075) |
+| `MessageLink` | "Message" on any page that shows another person: opens Messages at the open conversation with them, else a new one (D-072) |
 | `HexNutShape`, `WrenchShape`, `ParcelShape`, `TruckShape`, `CogShape`, `ClipboardShape` | summary cards drawn as workshop objects; content is a flexbox inside the shape (D-050) |
 | `CogLineChart` | a line chart whose points are cogs holding their values; use inside `ChartCard` |
 
@@ -219,17 +222,16 @@ unhandled request, fakes reduced motion, and uses a 4 s async timeout (lazy
 pages compile on first visit). The suites are `auth`, `shell`, `company`,
 `jobs`, `account` and `App`.
 
-## 10. Status (as of D-071)
+## 10. Status (as of D-076)
 
 | Area | Built | Still to build |
 |---|---|---|
 | Auth | Login, Register (story + 2-step form), demo accounts | — |
-| Customer | Overview, Find technician → profile → book, New request, My requests → detail → checkout → review, Orders, Payments, Points and badges, leaderboard, challenges (D-068, D-069), Settings | Messages |
-| Technician | Overview, Open requests, My jobs → detail → invoice, Availability, Parts (cart split per company), Orders, Points and badges, leaderboard, challenges (D-068, D-069), Profile, Settings | Messages |
-| Company | Overview, Inventory, Orders, Sales, Technicians, Reviews, Points and badges, leaderboard, challenges (D-068, D-069), Profile | Settings, Messages, Leaderboard and challenges |
-| Staff (`/staff`, admin + support) | Overview (meshed CogShape tower, D-067), Tickets, Service requests (D-064), Disputes, Payments (D-066), Users, Staff accounts (D-063), Reports (8 managerial + 3 detailed, D-060), Points rules (rules, badges, challenges with previews, D-070) | Messages, Settings (no audit log, D-059) |
+| Customer | Overview, Find technician → profile → book, New request, My requests → detail → checkout (with a reward, D-075) → review, Orders, Payments, Points and badges with rewards (D-068, D-075), leaderboard, challenges (D-069), Messages (D-072), Settings | — |
+| Technician | Overview, Open requests, My jobs → detail → invoice, Availability, Parts (cart split per company, a reward on the largest order, D-075), Orders, Points and badges with rewards (D-068, D-075), leaderboard, challenges (D-069), Messages (D-072), Profile, Settings | — |
+| Company | Overview, Inventory, Orders, Sales, Technicians, Reviews, Points and badges with payout bonuses (D-075, D-076), leaderboard, challenges (D-068, D-069), Messages (D-072), Profile, Settings (D-073) | — |
+| Staff (`/staff`, admin + support) | Overview (meshed CogShape tower, D-067), Tickets, Service requests (D-064), Disputes, Payments (D-066), Users, Staff accounts (D-063), Reports (8 managerial + 3 detailed, D-060), Points rules (rewards, badges, challenges with previews, D-070, D-075), Messages (D-072), Settings (D-073) | — (no audit log, D-059) |
 
-Open items that touch the frontend: Q-004 (`/companies/me/dashboard` is not in
-§4), Q-009 (the `staff_manages_user.action` values) and Q-005 (who reviews the frontend
-PRs and writes their tests). Everything the server must match is gathered for the
+Open items that touch the frontend: Q-005 (who reviews the frontend PRs and writes their tests). Q-004 and
+Q-008–Q-013 were closed by D-075. Everything the server must match is gathered for the
 backend team in `docs/api/BACKEND_HANDOFF.md` (D-071); keep it current when an endpoint or rule changes.

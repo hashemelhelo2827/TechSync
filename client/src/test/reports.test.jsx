@@ -46,7 +46,7 @@ describe('reports', () => {
     const report = await screen.findByRole('region', { name: 'Points ledger' })
     await user.click(await within(report).findByLabelText('By account'))
     const delta = (await within(report).findByRole('cell', { name: 'Delta Auto Care' })).closest('tr')
-    expect(within(delta).getByText('+970')).toBeInTheDocument() // 570 from orders and reviews, 400 from two badges (D-068)
+    expect(within(delta).getByText('+400')).toBeInTheDocument() // two badges, the only source of points (D-075)
   })
 
   it('keeps reports to staff', async () => {

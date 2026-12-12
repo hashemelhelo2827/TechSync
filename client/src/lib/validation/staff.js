@@ -14,14 +14,18 @@ export const adminSchema = z.object({
   confirm: z.string(),
 }).refine((v) => v.confirm === v.password, { path: ['confirm'], message: 'The two passwords don’t match.' })
 
-// The points rule builder (D-070); field names: report §3.12 rows 28, 30 and 33. Numbers arrive from the
+// The points rule builder (D-070, D-075); field names: report §3.12 rows 28, 33 and 35. Numbers arrive from the
 // inputs as strings, so each is coerced; the server checks again (mocks/handlers/staffPoints.js).
 const wholeIn = (min, max, message) => z.coerce.number({ message }).int(message).min(min, message).max(max, message)
 
-export const ruleSchema = z.object({
-  base_points: wholeIn(1, 10_000, 'Enter whole points from 1 to 10,000.'),
-  daily_cap: z.union([z.literal(''), wholeIn(1, 100, 'Enter a whole number from 1 to 100, or leave it empty for no limit.')]),
-  applies_to_role: z.enum(['', 'customer', 'technician', 'company']),
+// A reward (report §3.12 row 35, D-075): what it costs in points and what it takes off at checkout.
+export const rewardSchema = z.object({
+  name: text.min(1, 'Give the reward a name.').max(60, 'Keep the name to 60 characters.'),
+  point_cost: wholeIn(1, 10_000, 'Enter whole points from 1 to 10,000.'),
+  discount_egp: z.coerce.number({ message: 'Enter an amount in pounds above 0.' }).gt(0, 'Enter an amount in pounds above 0.').max(100_000, 'Keep it to EGP 100,000 or less.')
+    .refine((v) => Math.round(v * 100) === v * 100, 'Use at most two decimals.'),
+  applies_to: z.enum(['services', 'orders', 'payouts'], { message: 'Pick where it can be used.' }),
+  stock: wholeIn(0, 100_000, 'Enter a whole number from 0.'),
 })
 
 export const badgeSchema = z.object({

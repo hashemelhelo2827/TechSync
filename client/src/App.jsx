@@ -12,6 +12,7 @@ import NotFound from './pages/shared/NotFound.jsx'
 
 // Built pages, by area and nav.js path. Each loads on first visit, so one area's code never slows another.
 // Any path not listed here shows <NotBuilt />.
+const messages = lazy(() => import('./pages/shared/Messages.jsx'))
 const PAGES = {
   customer: {
     '': lazy(() => import('./pages/customer/Overview.jsx')),
@@ -19,6 +20,7 @@ const PAGES = {
     requests: lazy(() => import('./pages/customer/MyRequests.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
+    messages,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
@@ -29,6 +31,7 @@ const PAGES = {
     availability: lazy(() => import('./pages/technician/Availability.jsx')),
     parts: lazy(() => import('./pages/technician/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
+    messages,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/technician/Profile.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
@@ -40,8 +43,10 @@ const PAGES = {
     sales: lazy(() => import('./pages/company/Sales.jsx')),
     technicians: lazy(() => import('./pages/company/Technicians.jsx')),
     reviews: lazy(() => import('./pages/company/Reviews.jsx')),
+    messages,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/company/Profile.jsx')),
+    settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
   admin: {
     '': lazy(() => import('./pages/staff/Overview.jsx')),
@@ -53,6 +58,8 @@ const PAGES = {
     admins: lazy(() => import('./pages/staff/Admins.jsx')),
     reports: lazy(() => import('./pages/staff/Reports.jsx')),
     rules: lazy(() => import('./pages/staff/RuleBuilder.jsx')),
+    messages,
+    settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
 }
 
@@ -84,7 +91,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/register" replace />} /> {/* the sign-up story is the front page (D-077) */}
         <Route element={<SignedOutOnly />}>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

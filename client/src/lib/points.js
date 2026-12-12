@@ -2,25 +2,6 @@ import { number } from './format.js'
 
 // Royal Points wording shared by the points pages (PLAN.md §5, DECISIONS D-068).
 
-// tiers.privileges (report §3.12 row 32) in plain words. A key not listed here is shown as it is stored.
-const PRIVILEGE = {
-  parts_discount_percent: (v) => `${v}% off every parts order`,
-  priority_support: () => 'Priority support: your tickets are answered first',
-  featured_profile: () => 'Featured at the top of search results',
-}
-
-export function perks(privileges = {}) {
-  return Object.entries(privileges)
-    .filter(([, v]) => v)
-    .map(([k, v]) => (PRIVILEGE[k] ? PRIVILEGE[k](v) : `${k.replaceAll('_', ' ')}: ${v}`))
-}
-
-// The perks a tier adds over the one below it.
-export function newPerks(tier, below) {
-  const have = new Set(perks(below?.privileges))
-  return perks(tier?.privileges).filter((p) => !have.has(p))
-}
-
 // How a badge's progress reads ("3 of 10 jobs"). badges.metric values are D-068's sample set (Q-010).
 const UNIT = {
   first_completion: ['service or order', 'services or orders'],
@@ -62,21 +43,6 @@ export function challengeProgress(c, progress) {
   const [, one, many] = goalWords(c.metric)
   return `${number(progress)} of ${number(c.target_value)} ${c.target_value === 1 ? one : many}`
 }
-
-// The rule builder's words (staff, D-070). point_rules.action values are PLAN.md §5's list.
-export const RULE_LABEL = {
-  job_completed: 'Job completed',
-  order_delivered: 'Parts order delivered',
-  line_fulfilled: 'Order line fulfilled',
-  review_5star_received: 'Five-star review received',
-  review_written: 'Review written',
-  request_on_time: 'Job finished on the booked day',
-  referral_first_job: 'Referred account’s first job',
-  dispute_lost: 'Dispute lost',
-  late_completion: 'Job finished late',
-  cancellation_after_accept: 'Cancelled after accepting',
-}
-export const ruleLabel = (action) => RULE_LABEL[action] ?? action.replaceAll('_', ' ')
 
 // What a badge or challenge metric counts, for the editors' pickers.
 export const METRIC_LABEL = {

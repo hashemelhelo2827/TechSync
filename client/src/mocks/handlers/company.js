@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
+import { bonusOf, payBonus, returnRedemption } from '../rewards.js'
 
 // Fake Company endpoints (PLAN.md §4 "Company"). Shapes: docs/api/CONTRACT.md "Company".
 
@@ -36,6 +37,8 @@ const inventoryItem = (t, cp) => {
 
 const orderView = (t, o) => ({
   ...o,
+  // a payout bonus TechSync added to this order's payment (D-076), or 0
+  bonus: (() => { const p = t.payments.find((x) => x.order_id === o.order_id); return p ? bonusOf(t, p) : 0 })(),
   placed_by: person(t, o.placed_by_user_id),
   items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
     part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
@@ -200,8 +203,8 @@ export const companyHandlers = [
     order.status = status
     // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047).
     const payment = t.payments.find((p) => p.order_id === order.order_id && p.status === 'held')
-    if (payment && status === 'delivered') payment.status = 'released'
-    if (payment && status === 'cancelled') payment.status = 'refunded'
+    if (payment && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
+    if (payment && status === 'cancelled') { payment.status = 'refunded'; returnRedemption(t, payment) }
     // sp_place_order took the stock when the order was placed; a cancelled order puts it back.
     if (status === 'cancelled') {
       for (const line of t.order_items.filter((i) => i.order_id === order.order_id)) {

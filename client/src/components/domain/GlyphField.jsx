@@ -6,8 +6,8 @@ import { prefersReducedMotion } from '../../lib/theme.js'
 // Animated background: spinning nuts and wrenches, trucks with turning wheels, scattered at random
 // over the whole page. Anything marked data-keepout (and the header) stays clear of them.
 // `fixed` (the signed-in pages): the shapes fill the screen, not the page, and stay put while content
-// scrolls over them; they are only re-scattered when the window changes size, so typing, filtering or
-// paging never makes them jump.
+// scrolls over them. Nothing is ever re-scattered: when the page changes, only glyphs that now overlap
+// content are moved (D-076), so typing, pressing a button or switching a form step never makes them jump.
 // Built imperatively (as in the approved prototype): hundreds of tiny SVGs don't need React state.
 const SVGNS = 'http://www.w3.org/2000/svg'
 const rand = (min, max) => min + Math.random() * (max - min)
@@ -78,13 +78,14 @@ export default function GlyphField({ fixed = false }) {
   useEffect(() => {
     const field = ref.current
     const reduce = prefersReducedMotion()
-    let running = []
+    // The layout is kept between updates: each glyph's place, size, element and animations. An update
+    // only takes away the glyphs that now sit under content (or past the page's edge) and fills the free
+    // space with new ones, so a button press that shows an error or a new step leaves the rest where they are.
+    let placed = []
 
-    function layout() {
-      running.forEach((a) => a.stop())
-      running = []
-      field.replaceChildren()
+    const drop = (p) => { p.anims.forEach((a) => a.stop()); p.box.remove() }
 
+    function measure() {
       // the field spans the whole page (or, fixed, the screen); measure it collapsed so it can shrink too
       const W = document.documentElement.clientWidth
       let H = window.innerHeight
@@ -102,41 +103,49 @@ export default function GlyphField({ fixed = false }) {
       })
       const header = document.querySelector('header')
       keepOut.push({ x0: -Infinity, y0: -Infinity, x1: Infinity, y1: header ? header.offsetHeight : 72 })
+      return { W, H, keepOut }
+    }
+
+    function update() {
+      const { W, H, keepOut } = measure()
+      const blocked = (x, y, size) => keepOut.some((k) => x + size > k.x0 && x < k.x1 && y + size > k.y0 && y < k.y1)
+      const outside = (x, y, size) => x > W - size * 0.7 || y > H - size * 0.7
+
+      placed = placed.filter((p) => {
+        if (!blocked(p.x, p.y, p.size) && !outside(p.x, p.y, p.size)) return true
+        drop(p)
+        return false
+      })
 
       // about 43 on one 1440x900 screen; capped so a long page stays light
       const target = Math.min(140, Math.round((W * H) / 30000))
-      const placed = []
       for (let tries = 0; placed.length < target && tries < target * 80; tries++) {
         const size = rand(34, 92)
         const x = rand(-size * 0.3, W - size * 0.7)
         const y = rand(0, H - size * 0.7)
         const cx = x + size / 2
         const cy = y + size / 2
-        const blocked = keepOut.some((k) => x + size > k.x0 && x < k.x1 && y + size > k.y0 && y < k.y1)
-        const crowded = placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < (p.size + size) * 0.62 + 14)
-        if (blocked || crowded) continue
-        placed.push({ x, y, cx, cy, size })
-      }
+        if (blocked(x, y, size)) continue
+        if (placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < (p.size + size) * 0.62 + 14)) continue
 
-      for (const p of placed) {
         const glyph = pick(MAKERS)()
         const box = document.createElement('div')
         box.className = 'glyph'
-        Object.assign(box.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.size}px`, height: `${p.size}px` })
+        Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` })
         // same on-screen line weight at every size, so big and small glyphs read as one set
-        const k = 24 / p.size
+        const k = 24 / size
         glyph.svg.setAttribute('stroke-width', (2.6 * k).toFixed(3))
         glyph.svg.querySelectorAll('line').forEach((l) => l.setAttribute('stroke-width', (2 * k).toFixed(3)))
         box.append(glyph.svg)
         field.append(box)
-        if (!reduce) running.push(...glyph.play())
+        placed.push({ x, y, cx, cy, size, box, anims: reduce ? [] : glyph.play() })
       }
     }
 
-    // Re-place the shapes whenever the page or anything they avoid changes size or appears:
+    // Update whenever the page or anything the glyphs avoid changes size or appears:
     // window resizes, a scrollbar appearing, the sign-up card switching steps.
     let timer
-    const relayout = () => { clearTimeout(timer); timer = setTimeout(layout, 150) }
+    const relayout = () => { clearTimeout(timer); timer = setTimeout(update, 150) }
     const sizes = new ResizeObserver(relayout)
     const watchKeepOuts = () => {
       sizes.disconnect()
@@ -151,14 +160,14 @@ export default function GlyphField({ fixed = false }) {
     if (!fixed) changes.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true })
     watchKeepOuts()
     window.addEventListener('resize', relayout)
-    layout()
+    update()
 
     return () => {
       clearTimeout(timer)
       sizes.disconnect()
       changes.disconnect()
       window.removeEventListener('resize', relayout)
-      running.forEach((a) => a.stop())
+      placed.forEach(drop)
     }
   }, [fixed])
 

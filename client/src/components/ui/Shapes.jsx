@@ -221,10 +221,7 @@ export function ShapeStat({ label, value, note, attention, className = '' }) {
       {label && <p className="shape-label">{label}</p>}
       <p className="shape-figure mt-1">{value}</p>
       {(note || attention) && (
-        <p className="shape-note mt-1 inline-flex items-center gap-1.5">
-          {attention && <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />}
-          {attention ?? note}
-        </p>
+        <p className="shape-note mt-1">{attention ?? note}</p>
       )}
     </div>
   )
@@ -266,11 +263,11 @@ export function CaliperShape({ label, tone = 'accent', tint = { light: 'shore', 
   )
 }
 
-// Safety hard hat: dome with a crest and side clips on a brim. Content centred in the dome.
+// Safety hard hat: dome with a crest on a brim. Content centred in the dome, spread across its full width (D-074).
 export function HardHatShape({ label, tone = 'brass', tint = { light: 'winterneva', dark: 'royal' }, className, children }) {
   return (
     <Shape
-      label={label} tone={tone} tint={tint} className={className} viewBox="0 0 260 190" body={[64, 60, 196, 146]}
+      label={label} tone={tone} tint={tint} className={className} viewBox="0 0 260 190" body={[42, 54, 218, 140]}
       solid={(
         <>
           <path d="M28 150 C28 74 76 22 130 22 C184 22 232 74 232 150 Z" />
@@ -281,12 +278,10 @@ export function HardHatShape({ label, tone = 'brass', tint = { light: 'winternev
         <>
           <path d="M6 146 H254" />
           <path d="M114 25 V54 Q130 59 146 54 V25" />
-          <rect className="solid" x="40" y="118" width="20" height="24" rx="3" />
-          <rect className="solid" x="200" y="118" width="20" height="24" rx="3" />
         </>
       )}
     >
-      <div className="flex size-full flex-col items-center justify-center text-center">{children}</div>
+      <div className="flex size-full flex-col items-center justify-center gap-1 text-center leading-snug">{children}</div>
     </Shape>
   )
 }

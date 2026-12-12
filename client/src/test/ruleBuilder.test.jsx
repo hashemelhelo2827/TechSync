@@ -1,27 +1,35 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { api, session } from '../lib/api.js'
+import { db } from '../mocks/db.js'
 import { renderApp, SEED } from './utils.jsx'
 
-// The staff points rule builder (PLAN.md §5 item 8, DECISIONS D-070) against the fake API's seed.
-
-const editor = (name) => screen.getByRole('form', { name })
+// The staff points rule builder (PLAN.md §5 item 8, DECISIONS D-070, D-075): rewards, badges and challenges.
 
 describe('points rule builder', () => {
-  it('previews a rule change on the last 30 days, then saves it', async () => {
-    const user = renderApp('/staff/rules', { as: SEED.staff })
-    await user.click(await screen.findByRole('button', { name: 'Review written' }))
-    const form = editor('Review written')
-    // two reviews in the last 30 days at 10 points each
-    expect(within(form).getByText('It happened 2 times for 2 accounts, giving 20 points in all.')).toBeInTheDocument()
-    const points = within(form).getByLabelText('Points given')
-    await user.clear(points)
-    await user.type(points, '25')
-    expect(within(form).getByText('+50')).toBeInTheDocument()
-    expect(within(form).getByText('+30 more')).toBeInTheDocument()
-    await user.click(within(form).getByRole('button', { name: 'Save rule' }))
-    expect(await screen.findByText('Review written now gives 25 points.')).toBeInTheDocument()
-    const row = within(screen.getByRole('table', { name: 'Point rules' })).getByRole('button', { name: 'Review written' }).closest('tr')
-    expect(within(row).getByText('+25')).toBeInTheDocument()
+  it('adds a reward that accounts can buy straight away', async () => {
+    const user = renderApp('/staff/rules?item=new', { as: SEED.staff })
+    const form = await screen.findByRole('form', { name: 'New reward' })
+    await user.type(within(form).getByLabelText('Name'), 'EGP 100 off a service')
+    await user.selectOptions(within(form).getByLabelText('Used on'), 'services')
+    await user.type(within(form).getByLabelText('Points it costs'), '90')
+    await user.type(within(form).getByLabelText('Worth (EGP)'), '100')
+    await user.type(within(form).getByLabelText('How many are left'), '30')
+    await user.click(within(form).getByRole('button', { name: 'Add reward' }))
+    expect(await screen.findByText('EGP 100 off a service added. Accounts can get it now.')).toBeInTheDocument()
+
+    session.set(`mock.${SEED.customer}`)
+    expect((await api('/rewards')).rewards.map((r) => r.name)).toContain('EGP 100 off a service')
+  })
+
+  it('keeps a bought reward’s value and refuses to delete it', async () => {
+    db().redemptions.push({ redemption_id: 1, user_id: SEED.customer, reward_id: 2, status: 'pending', redeemed_at: new Date().toISOString(), payment_id: null })
+    renderApp('/staff/rules?item=2', { as: SEED.staff })
+    const form = await screen.findByRole('form', { name: 'EGP 150 off a service' })
+    expect(within(form).queryByLabelText('Worth (EGP)')).not.toBeInTheDocument()
+    expect(within(form).queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument()
+    session.set(`mock.${SEED.staff}`)
+    await expect(api('/staff/rewards/2', { method: 'DELETE' })).rejects.toMatchObject({ status: 409 })
   })
 
   it('adds a badge that accounts who already qualify receive', async () => {

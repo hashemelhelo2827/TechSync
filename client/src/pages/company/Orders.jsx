@@ -42,7 +42,7 @@ export default function Orders() {
     try {
       const { order: saved } = await api(`/companies/me/orders/${order.order_id}`, { method: 'PATCH', body: { status } })
       setData((d) => ({ orders: d.orders.map((o) => (o.order_id === saved.order_id ? saved : o)) }))
-      setNotice({ text: `Order ${order.order_id} ${ACTION_DONE[status]}.`, failed: false })
+      setNotice({ text: `Order ${order.order_id} ${ACTION_DONE[status]}.${saved.bonus > 0 ? ` Your ${money(saved.bonus)} payout bonus was added to its payment.` : ''}`, failed: false })
     } catch (e) {
       setNotice({ text: e.message, failed: true })
     } finally {

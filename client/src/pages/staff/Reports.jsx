@@ -25,8 +25,9 @@ const hours = (v) => (v === null ? 'None' : `${number(v)} hours`)
 const pts = (v) => `${v > 0 ? '+' : ''}${number(v)}`
 const or = (v, f) => (v === null || v === undefined ? 'None' : f(v))
 const ratio = (part, whole, label) => ({ value: part, max: whole, label })
-// A ledger row with no rule is a badge's points (rule_id null, source_type 'user_badges', D-068).
-const RULE = (action) => (action ? statusLabel(action).replace('5star', 'five-star') : 'Badges')
+// Where a ledger row's points came from or went (points_ledger.source_type, D-075).
+const SOURCE = { user_badges: 'Badges', user_challenges: 'Challenges', redemptions: 'Rewards bought' }
+const sourceLabel = (s) => SOURCE[s] ?? statusLabel(s ?? 'other')
 const ROLE = { customer: 'Customers', technician: 'Technicians', company: 'Companies', staff: 'Staff' }
 
 const REPORTS = [
@@ -114,15 +115,15 @@ const REPORTS = [
   },
   {
     key: 'points', kind: 'managerial', title: 'Royal Points',
-    about: 'Points awarded and taken away, by rule and by account type, and the top earners.',
+    about: 'Points earned from badges and challenges, points spent on rewards, and the top earners.',
     headline: (d) => [number(d.issued), 'points awarded'],
     ratio: (d) => ratio(d.users, d.all_users, 'of accounts hold points'),
-    figures: (d) => [['Awarded', number(d.issued)], ['Taken away', number(Math.abs(d.penalties))], ['Ledger entries', number(d.entries)], ['Accounts with points', number(d.users)], ['Average per account', or(d.avg_per_user, number)]],
+    figures: (d) => [['Awarded', number(d.issued)], ['Spent on rewards', number(Math.abs(d.spent))], ['Ledger entries', number(d.entries)], ['Accounts with points', number(d.users)], ['Average per account', or(d.avg_per_user, number)]],
     charts: (d) => [
       {
-        title: 'Points awarded by rule', caveat: 'Penalties are listed in the table.', rows: d.by_rule.filter((r) => r.points > 0), category: 'action', value: 'points', format: number, formatCategory: RULE, layout: 'bars',
-        tableRows: d.by_rule,
-        columns: [['Rule', (r) => RULE(r.action)], ['Entries', (r) => number(r.count), 'right'], ['Points', (r) => pts(r.points), 'right']], rowKey: (r) => r.action ?? 'badges',
+        title: 'Points awarded, by source', caveat: 'Points spent on rewards are listed in the table.', rows: d.by_source.filter((r) => r.points > 0), category: 'source_type', value: 'points', format: number, formatCategory: sourceLabel, layout: 'bars',
+        tableRows: d.by_source,
+        columns: [['Source', (r) => sourceLabel(r.source_type)], ['Entries', (r) => number(r.count), 'right'], ['Points', (r) => pts(r.points), 'right']], rowKey: (r) => r.source_type,
       },
       {
         title: 'Top earners', rows: d.top, category: 'name', value: 'points', format: number, layout: 'bars',
@@ -187,18 +188,18 @@ const REPORTS = [
   },
   {
     key: 'points_ledger', kind: 'detailed', title: 'Points ledger',
-    about: 'Every points entry with its rule, the event behind it, and the account’s running balance.',
+    about: 'Every points entry, where it came from, and the account’s running balance.',
     headline: (d) => [number(d.rows), 'entries'],
-    ratio: (d) => ratio(d.awards, d.rows, 'awards, the rest penalties'),
+    ratio: (d) => ratio(d.awards, d.rows, 'awards, the rest rewards bought'),
     measure: ['Points', pts],
-    groups: [['user', 'Account'], ['rule', 'Rule'], ['source', 'Event type']],
-    groupLabel: { rule: RULE, source: statusLabel },
+    groups: [['user', 'Account'], ['source', 'Source']],
+    groupLabel: { source: sourceLabel },
     rowKey: (r) => r.ledger_id,
     initialSort: { key: 'date', dir: 'desc' },
     columns: [
       ['date', 'Date', (r) => date(r.created_at), (r) => `${r.created_at}${String(r.ledger_id).padStart(5, '0')}`],
       ['user', 'Account', (r) => r.user, (r) => r.user],
-      ['rule', 'Rule', (r) => RULE(r.action), (r) => r.action],
+      ['source', 'Source', (r) => sourceLabel(r.source_type), (r) => r.source_type],
       ['reason', 'What happened', (r) => r.reason],
       ['delta', 'Points', (r) => pts(r.delta), (r) => r.delta, 'right'],
       ['balance', 'Balance', (r) => number(r.balance), (r) => r.balance, 'right'],

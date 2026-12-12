@@ -1,3 +1,4 @@
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Search } from 'lucide-react'
@@ -188,6 +189,7 @@ function Account({ id, onChange, onClose }) {
             onClick={() => change({ is_active: !u.is_active }, u.is_active ? `${name} can no longer sign in.` : `${name} can sign in again.`)}>
             {u.is_active ? 'Disable account' : 'Reopen account'}
           </button>
+          {u.is_active && <MessageLink person={u} />}
         </div>
       )}
       <Notice text={notice.text} failed={notice.failed} className="mt-2" />

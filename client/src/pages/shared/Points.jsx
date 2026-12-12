@@ -1,5 +1,6 @@
-import { useId } from 'react'
-import { Check, Lock } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Link } from 'react-router'
+import { Check, Lock, TicketPercent } from 'lucide-react'
 import BadgeMedal from '../../components/domain/BadgeMedal.jsx'
 import PointsTabs from '../../components/domain/PointsTabs.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
@@ -9,25 +10,30 @@ import { HexNutShape, ShapeStat } from '../../components/ui/Shapes.jsx'
 import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
+import { button } from '../../components/ui/button.js'
 import { frame } from '../../components/ui/frame.js'
-import { date, dateShort, number } from '../../lib/format.js'
-import { newPerks, progressLabel } from '../../lib/points.js'
+import { api } from '../../lib/api.js'
+import { useAuth } from '../../lib/auth/context.js'
+import { date, dateShort, money, number } from '../../lib/format.js'
+import { progressLabel } from '../../lib/points.js'
 import { useApi } from '../../lib/useApi.js'
 
-// Royal Points and badges for customers, technicians and companies (report §1, §2.1; PLAN.md §5; DECISIONS D-068).
-// Earning a badge adds its points; lifetime points set the tier, and the tier's privileges are the account's
-// benefits. Badges the account hasn't earned are drawn without colour. GET /me/points, GET /me/badges.
+// Royal Points and badges for customers, technicians and companies (report §1, §2.1; PLAN.md §5; DECISIONS D-068,
+// D-075). Each badge earned adds its points (challenges add some too); points buy rewards, discounts used at checkout.
+// Lifetime points set the tier, which is standing only. Badges not yet earned are drawn without colour.
+// GET /me/points, GET /me/badges, GET /rewards, POST /rewards/:id/redeem.
 
 const plural = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`
 
 export default function Points() {
   const points = useApi('/me/points')
   const badges = useApi('/me/badges')
-  const failed = [points, badges].find((p) => p.error && !p.data)
-  if (failed) return <LoadError error={failed.error} onRetry={() => { points.reload(); badges.reload() }} />
-  if (!points.data || !badges.data) return <Loading label="Loading your points…" />
+  const rewards = useApi('/rewards')
+  const failed = [points, badges, rewards].find((p) => p.error && !p.data)
+  if (failed) return <LoadError error={failed.error} onRetry={() => { points.reload(); badges.reload(); rewards.reload() }} />
+  if (!points.data || !badges.data || !rewards.data) return <Loading label="Loading your points…" />
 
-  const { balance, lifetime, tier, next_tier: next, tiers, ledger } = points.data
+  const { balance, lifetime, tier, next_tier: next, ledger } = points.data
   const all = badges.data.badges
   const earned = all.filter((b) => b.earned)
   // Both requests check for new badges and whichever answers first awards them, so take the news from both.
@@ -46,7 +52,9 @@ export default function Points() {
 
   return (
     <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-      <div className="flex min-w-0 flex-col gap-8">
+      {/* Below xl the column dissolves into the page grid, so Rewards (last in the markup) can sit under the tier:
+          the badges and the history are pushed after it with order. */}
+      <div className="contents min-w-0 xl:flex xl:flex-col xl:gap-8">
         <PointsTabs />
         <Notice className="font-medium text-ink" text={[
           earnedNow.length ? `New badge: ${earnedNow.map((b) => `${b.name} (+${number(b.points_value)} points)`).join(', ')}.` : '',
@@ -61,7 +69,7 @@ export default function Points() {
             <p className="text-sm text-muted">Your tier</p>
             <p className="text-[34px] leading-tight font-semibold tracking-tight">{tier.tier_name}</p>
             <p className="mt-1 max-w-prose text-[15px]">
-              {next ? <>{plural(toNext, 'point', 'points')} to {next.tier_name}. Badges and finished work both count.</> : 'You are on the top tier.'}
+              {next ? <>{plural(toNext, 'point', 'points')} to {next.tier_name}. Every badge you earn counts, and spending points never lowers your tier.</> : 'You are on the top tier. Spending points never lowers it.'}
             </p>
             {next && (
               <div className="mt-3 max-w-md" role="img" aria-label={`${number(lifetime)} of ${number(next.min_lifetime_points)} lifetime points`}>
@@ -74,18 +82,18 @@ export default function Points() {
           </div>
         </div>
 
-        <section aria-labelledby="badges-title" className={frame.track}>
+        <section aria-labelledby="badges-title" className={`${frame.track} max-xl:order-1`}>
           <FrameArt kind="track" />
-          <TileHeader id="badges-title" title="Badges" note={`${earned.length} of ${all.length} earned. Each one adds its points the moment you earn it.`} />
+          <TileHeader id="badges-title" title="Badges" note={`${earned.length} of ${all.length} earned. Each one adds its points the moment you earn it, to spend on rewards.`} />
           <ul className="grid grid-cols-1 gap-3 px-4 pb-5 sm:grid-cols-2 2xl:grid-cols-3">
             {[...all].sort((a, b) => Boolean(b.earned) - Boolean(a.earned) || a.badge_id - b.badge_id).map((b) => <BadgeCard key={b.badge_id} badge={b} />)}
           </ul>
         </section>
 
-        <Table caption="Points history" columns={columns} rows={ledger} rowKey={(l) => l.ledger_id} initialSort={{ key: 'when', dir: 'desc' }} empty="No points yet. Finish a job or an order to earn your first." />
+        <Table caption="Points history" columns={columns} rows={ledger} rowKey={(l) => l.ledger_id} initialSort={{ key: 'when', dir: 'desc' }} empty="No points yet. Earn a badge to get your first." className="max-xl:order-1" />
       </div>
 
-      <TierBolt tiers={tiers} current={tier} lifetime={lifetime} />
+      <Rewards data={rewards.data} onBought={() => { rewards.reload(); points.reload() }} />
     </div>
   )
 }
@@ -120,48 +128,92 @@ function BadgeCard({ badge: b }) {
   )
 }
 
-// The tiers down a bolt's shank, lowest first: each with what it takes and what it gives (tiers.privileges).
-function TierBolt({ tiers, current, lifetime }) {
-  const at = tiers.findIndex((x) => x.tier_name === current.tier_name)
+// What points buy (D-075): each reward this account can use, with a button to get it, then the ones already got.
+function Rewards({ data, onBought }) {
+  const { user } = useAuth()
+  const [notice, setNotice] = useState({ text: '', failed: false })
+  const [busy, setBusy] = useState(null)
+  const { balance, rewards, redemptions } = data
+  const ready = redemptions.filter((r) => r.status === 'pending')
+  const used = redemptions.filter((r) => r.status === 'fulfilled')
+  const kind = user.user_type
+  // where a reward is used: at checkout for buyers; a company's is added to its next released payment (D-076)
+  const where = { customer: 'when you pay for a service', technician: 'when you order parts', company: 'on the next payment released to you' }[kind]
+  const checkout = { customer: '/customer/requests', technician: '/technician/parts' }[kind]
+
+  const buy = async (r) => {
+    setBusy(r.reward_id)
+    setNotice({ text: '', failed: false })
+    try {
+      await api(`/rewards/${r.reward_id}/redeem`, { method: 'POST' })
+      setNotice({ text: kind === 'company' ? `${r.name} is yours. TechSync adds it ${where}.` : `${r.name} is yours. Use it ${where}.`, failed: false })
+      onBought()
+    } catch (e) {
+      setNotice({ text: e.message, failed: true })
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
-    <section aria-labelledby="tiers-title" className={`${frame.bolt} flex flex-col xl:sticky xl:top-4`}>
-      <FrameArt kind="bolt" />
-      {/* the hex head: 58px tall (FrameArt bolt) */}
-      <div className="flex h-[54px] items-center px-6">
-        <h2 id="tiers-title" className="text-[15px] font-semibold">Tiers and benefits</h2>
-      </div>
-      <ol className="flex flex-col gap-5 px-8 pt-5 pb-8">
-        {tiers.map((x, i) => {
-          const reached = i <= at
-          const added = newPerks(x, tiers[i - 1])
-          return (
-            <li key={x.tier_name} className="flex gap-3" aria-current={i === at ? 'step' : undefined}>
-              <BadgeMedal badge={{ tier_label: x.tier_name, icon_url: '/badges/tier.svg' }} earned={reached} className="mt-0.5 w-9 shrink-0" />
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span className="font-semibold">{x.tier_name}</span>
-                  <span className="text-xs text-muted tabular-nums">from {number(x.min_lifetime_points)} points</span>
-                  {i === at && <Tag tone="accent">You are here</Tag>}
-                </p>
-                {!added.length ? <p className="mt-1 text-[13px] text-muted">{i === 0 ? 'Where everyone starts.' : `The same as ${tiers[i - 1].tier_name}.`}</p> : (
-                  <>
-                    {i > 1 && <p className="mt-1 text-xs text-muted">Everything in {tiers[i - 1].tier_name}, plus:</p>}
-                    <ul className="mt-1 flex flex-col gap-0.5 text-[13px]">
-                      {added.map((p) => (
-                        <li key={p} className={`flex items-start gap-1.5 ${reached ? '' : 'text-muted'}`}>
-                          {reached ? <Check className="mt-0.5 size-3.5 shrink-0 text-good" aria-hidden="true" /> : <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />}
-                          <span>{p}{reached ? '' : <span className="sr-only"> (locked)</span>}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {!reached && i === at + 1 && <p className="mt-1 text-xs text-muted tabular-nums">{plural(x.min_lifetime_points - lifetime, 'point', 'points')} to go</p>}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+    <section aria-labelledby="rewards-title" className={`${frame.toolbox} flex flex-col p-6 xl:sticky xl:top-4`}>
+      <FrameArt kind="toolbox" tint={{ light: 'meadow', dark: 'frost' }} />
+      <h2 id="rewards-title" className="flex items-center gap-2 text-[15px] font-semibold"><TicketPercent className="size-4.5 text-accent-text" aria-hidden="true" />Rewards</h2>
+      {!rewards.length ? (
+        <p className="mt-2 text-[13px] text-muted">No rewards are on offer right now. Your points still count toward your tier and your place on the leaderboard.</p>
+      ) : (
+        <>
+          <p className="mt-1 text-[13px] text-muted">{kind === 'company' ? `Spend points on a payout bonus: TechSync adds it ${where}, a delivered order or a job one of your technicians finishes.` : `Spend points on a discount, then use it ${where}.`} You have {plural(balance, 'point', 'points')}.</p>
+          <ul className="mt-4 flex flex-col gap-2">
+            {rewards.map((r) => {
+              const short = r.point_cost - balance
+              return (
+                <li key={r.reward_id} className="flex items-center gap-3 rounded-[14px] bg-card px-3.5 py-3 shadow-tile dark:shadow-none dark:ring-1 dark:ring-line">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{r.name}</p>
+                    <p className="text-xs text-muted tabular-nums">
+                      {plural(r.point_cost, 'point', 'points')}
+                      {r.stock === 0 ? ', none left' : r.stock <= 5 ? `, ${number(r.stock)} left` : ''}
+                    </p>
+                  </div>
+                  {short > 0 ? <span className="shrink-0 text-xs text-muted tabular-nums">{number(short)} more needed</span> : (
+                    <button type="button" disabled={busy !== null || r.stock === 0} onClick={() => buy(r)} className={button.smallAccent} aria-label={`Get ${r.name} for ${number(r.point_cost)} points`}>
+                      {busy === r.reward_id ? 'Getting…' : 'Get it'}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <Notice {...notice} className="mt-3" />
+
+          <h3 className="mt-6 text-[13px] font-semibold">Ready to use</h3>
+          {!ready.length ? <p className="mt-1 text-[13px] text-muted">None yet.</p> : (
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {ready.map((r) => (
+                <li key={r.redemption_id} className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span className="font-medium">{r.reward.name}</span>
+                  <span className="shrink-0 text-xs text-muted">got {dateShort(r.redeemed_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ready.length > 0 && checkout && <Link to={checkout} className="mt-2 text-[13px] font-medium text-accent-text underline-offset-2 hover:underline">{user.user_type === 'customer' ? 'Go to your requests' : 'Go to the parts catalog'}</Link>}
+          {used.length > 0 && (
+            <>
+              <h3 className="mt-5 text-[13px] font-semibold">Used</h3>
+              <ul className="mt-1.5 flex flex-col gap-1.5">
+                {used.map((r) => (
+                  <li key={r.redemption_id} className="flex items-baseline justify-between gap-3 text-[13px] text-muted">
+                    <span>{r.reward.applies_to === 'payouts' ? `${money(r.reward.discount_egp)} bonus` : `${money(Math.min(r.reward.discount_egp, r.payment.amount))} off`}</span>
+                    <span className="shrink-0 text-xs">{r.payment.order_id ? `order #${r.payment.order_id}` : `request #${r.payment.service_request_id}`}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
     </section>
   )
 }

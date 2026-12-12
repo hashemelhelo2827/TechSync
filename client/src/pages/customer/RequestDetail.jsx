@@ -1,3 +1,4 @@
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ArrowDownWideNarrow, BadgeCheck, Clock, Star, X } from 'lucide-react'
@@ -148,6 +149,8 @@ export default function RequestDetail() {
                 <p className="mt-5 border-t border-line pt-4 text-sm">
                   Technician: <Link to={`/customer/technicians/${r.technician.user_id}`} className="font-semibold underline underline-offset-2 hover:no-underline">{fullName(r.technician)}</Link>
                   {r.accepted_price && <span className="text-muted">, agreed at {money(r.accepted_price)}</span>}
+                  {r.payment?.discount > 0 && <span className="text-muted">, you paid {money(r.accepted_price - r.payment.discount)} with a reward</span>}
+                  <MessageLink person={{ ...r.technician, user_type: 'technician' }} className={`${button.small} ml-3 align-middle`} />
                 </p>
               )}
             </div>

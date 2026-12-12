@@ -16,7 +16,8 @@ import { frame } from '../../components/ui/frame.js'
 // and the invoice behind a job's payment. A technician also sees the money paid to them. GET /payments/mine.
 // Held = in escrow until the job is confirmed or the parts arrive (D-047).
 
-const sum = (list) => list.reduce((s, p) => s + p.amount, 0)
+// What the person moved: a buyer pays the amount less any reward (D-075); a technician is paid the full amount.
+const sum = (list) => list.reduce((s, p) => s + p.amount - (p.direction === 'out' ? p.discount ?? 0 : 0), 0)
 
 export default function MyPayments() {
   const { user } = useAuth()
@@ -58,7 +59,9 @@ export default function MyPayments() {
         ? <button type="button" onClick={() => setShown(p.payment_id)} className="inline-flex cursor-pointer items-center gap-1 text-[13px] font-medium text-accent-text hover:underline" aria-label={`Invoice for ${p.subject.name}`}><FileText className="size-3.5" aria-hidden="true" />View</button>
         : <span className="text-xs text-muted">None</span>,
     },
-    { key: 'amount', header: 'Amount', align: 'right', sort: (p) => p.amount, cell: (p) => <span className="font-semibold">{p.direction === 'in' ? '+' : ''}{money(p.amount)}</span> },
+    { key: 'amount', header: 'Amount', align: 'right', sort: (p) => p.amount, cell: (p) => p.direction === 'out' && p.discount > 0
+      ? <span className="flex flex-col items-end"><span className="font-semibold">{money(p.amount - p.discount)}</span><span className="text-xs text-muted">{money(p.discount)} off with a reward</span></span>
+      : <span className="font-semibold">{p.direction === 'in' ? '+' : ''}{money(p.amount)}</span> },
   ]
 
   return (
@@ -103,6 +106,7 @@ function InvoiceCard({ payment: p, onClose }) {
         <dt className="text-muted">Sent</dt><dd className="text-right">{dateShort(i.submitted_at)}</dd>
         <dt className="text-muted">Technician</dt><dd className="text-right">{p.subject.counterpart ? fullName(p.subject.counterpart) : ''}</dd>
         <dt className="text-muted">Paid by</dt><dd className="text-right">{statusLabel(p.method)}</dd>
+        {p.discount > 0 && <><dt className="text-muted">Reward</dt><dd className="text-right tabular-nums">−{money(p.discount)}</dd></>}
         <dt className="border-t border-dashed border-line pt-3 font-semibold">Total</dt><dd className="border-t border-dashed border-line pt-3 text-right text-lg font-semibold tabular-nums">{money(i.amount)}</dd>
       </dl>
       <button type="button" onClick={onClose} className="mt-5 cursor-pointer text-[13px] font-medium text-accent-text hover:underline">Close invoice</button>

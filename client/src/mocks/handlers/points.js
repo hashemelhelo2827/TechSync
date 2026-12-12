@@ -1,13 +1,14 @@
 import { delay, http, HttpResponse } from 'msw'
-import { db, save } from '../db.js'
+import { db, nextId, save } from '../db.js'
 import { awardBadges, progressOf } from '../badges.js'
 import { openTo, refreshChallenges } from '../challenges.js'
+import { canUse } from '../rewards.js'
 import { currentUserId, fail } from './http.js'
 import { person } from './staff.js'
 
 // Fake Royal Points and badges endpoints (PLAN.md §4 "Common", §5; DECISIONS D-068): GET /me/points and
-// GET /me/badges, GET /leaderboard, GET /challenges and POST /challenges/:id/join (D-069), for customer,
-// technician and company accounts. Shapes: docs/api/CONTRACT.md "Points and badges".
+// GET /me/badges, GET /leaderboard, GET /challenges and POST /challenges/:id/join (D-069), GET /rewards and
+// POST /rewards/:id/redeem (D-075), for customer, technician and company accounts. Shapes: docs/api/CONTRACT.md "Points and badges".
 
 const EARNERS = ['customer', 'technician', 'company']
 
@@ -42,6 +43,14 @@ function challengeView(t, c, userId, now) {
 }
 
 const ladder = (t) => [...t.tiers].sort((a, b) => a.min_lifetime_points - b.min_lifetime_points)
+const balanceOf = (t, id) => t.points_ledger.filter((l) => l.user_id === id).reduce((s, l) => s + l.delta, 0)
+
+// A redemption as its owner sees it: the reward, and the payment it was used on.
+function redemptionView(t, r) {
+  const reward = t.rewards.find((x) => x.reward_id === r.reward_id)
+  const p = r.payment_id ? t.payments.find((x) => x.payment_id === r.payment_id) : null
+  return { ...r, reward, payment: p && { payment_id: p.payment_id, order_id: p.order_id, service_request_id: p.service_request_id, amount: p.amount } }
+}
 
 export const pointHandlers = [
   http.get('*/me/points', async ({ request }) => {
@@ -120,6 +129,41 @@ export const pointHandlers = [
     const challenges = t.challenges.filter((c) => openTo(c, user.user_type)).map((c) => challengeView(t, c, user.user_id, now))
       .sort((a, b) => order[a.state] - order[b.state] || a.ends_at.localeCompare(b.ends_at))
     return HttpResponse.json({ challenges, paid_now: paidNow.map((c) => c.challenge_id) })
+  }),
+
+  // What points buy (D-075): the rewards this account can use, and the ones it has redeemed, newest first.
+  http.get('*/rewards', async ({ request }) => {
+    await delay()
+    const { t, user, error } = earner(request)
+    if (error) return error
+    const balance = balanceOf(t, user.user_id)
+    const rewards = t.rewards.filter((r) => canUse(r, user.user_type)).sort((a, b) => a.point_cost - b.point_cost)
+    const redemptions = t.redemptions.filter((r) => r.user_id === user.user_id)
+      .sort((a, b) => b.redeemed_at.localeCompare(a.redeemed_at) || b.redemption_id - a.redemption_id).map((r) => redemptionView(t, r))
+    return HttpResponse.json({ balance, rewards, redemptions })
+  }),
+
+  // Spend points on a reward: a pending redemption to use at checkout, a negative ledger row, one off the stock.
+  http.post('*/rewards/:id/redeem', async ({ request, params }) => {
+    await delay()
+    const { t, user, error } = earner(request)
+    if (error) return error
+    const reward = t.rewards.find((r) => r.reward_id === Number(params.id))
+    if (!reward) return fail(404, 'There is no reward with that number.')
+    if (!canUse(reward, user.user_type)) return fail(403, reward.applies_to === 'services' ? 'Only customers pay for services, so only they can use this reward.' : 'Only technicians order parts, so only they can use this reward.')
+    if (reward.stock < 1) return fail(409, 'This reward has run out.')
+    const balance = balanceOf(t, user.user_id)
+    if (balance < reward.point_cost) return fail(422, `You need ${reward.point_cost - balance} more points for this reward.`)
+    const now = new Date().toISOString()
+    const redemption = { redemption_id: nextId(t.redemptions, 'redemption_id'), user_id: user.user_id, reward_id: reward.reward_id, redeemed_at: now, status: 'pending', payment_id: null }
+    t.redemptions.push(redemption)
+    t.points_ledger.push({
+      ledger_id: nextId(t.points_ledger, 'ledger_id'), user_id: user.user_id, delta: -reward.point_cost, reason: `Reward: ${reward.name}`,
+      rule_id: null, source_type: 'redemptions', source_id: redemption.redemption_id, created_at: now, expires_at: null,
+    })
+    reward.stock -= 1
+    save()
+    return HttpResponse.json({ redemption: redemptionView(t, redemption), balance: balance - reward.point_cost }, { status: 201 })
   }),
 
   // Enrol in a running or upcoming challenge (user_challenges, report §3.12 row 34). Progress counts from now.

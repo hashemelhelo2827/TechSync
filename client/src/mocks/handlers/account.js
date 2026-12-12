@@ -2,10 +2,11 @@ import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, publicUser, save } from '../db.js'
 import { blank, clean, currentUserId, fail, hash } from './http.js'
 import { serviceOf } from './jobs.js'
+import { discountOf } from '../rewards.js'
 
-// Fake endpoints every customer and technician uses (PLAN.md §4 Auth, Customer and Common; DECISIONS D-047):
-// the profile and password (PUT /me, PUT /me/password), payments and orders history (GET /payments/mine,
-// GET /orders/mine). Shapes: docs/api/CONTRACT.md "Account".
+// Fake account endpoints (PLAN.md §4 Auth, Customer and Common; DECISIONS D-047, D-073): the profile of customers,
+// technicians and staff (PUT /me), everyone's password (PUT /me/password), and for customers and technicians their
+// payments and orders history (GET /payments/mine, GET /orders/mine). Shapes: docs/api/CONTRACT.md "Account".
 
 const PROFILE_FIELDS = ['first_name', 'last_name', 'phone_number', 'address_governorate', 'address_district', 'address_city', 'address_street', 'bio']
 const LANGUAGES = ['en', 'ar']
@@ -31,17 +32,18 @@ export function buyerOrder(t, o) {
     items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
       part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
     })),
-    payment: payment ? { payment_id: payment.payment_id, method: payment.method, status: payment.status } : null,
+    payment: payment ? { payment_id: payment.payment_id, method: payment.method, status: payment.status, discount: discountOf(t, payment) } : null,
   }
 }
 
 export const accountHandlers = [
-  // Customer functionality 10, Technician 11: the person's own details (users row). Email stays as signed up.
+  // Customer functionality 10, Technician 11, Admin 1, Support 8 (D-073): the person's own details (users row).
+  // Email stays as signed up. Companies edit the same columns with PUT /companies/me.
   http.put('*/me', async ({ request }) => {
     await delay()
     const { error, t, id, user } = me(request)
     if (error) return error
-    if (!['customer', 'technician'].includes(user.user_type)) return fail(403, 'Company and staff accounts change their details elsewhere.')
+    if (user.user_type === 'company') return fail(403, 'Company accounts change their details on the company profile.')
     const body = await request.json()
     const fields = {}
     for (const key of ['first_name', 'last_name', 'phone_number']) if (key in body && blank(body[key])) fields[key] = 'Required.'
@@ -91,6 +93,7 @@ export const accountHandlers = [
         const invoice = r ? t.invoices.find((i) => i.request_id === r.service_request_id) ?? null : null
         return {
           ...p,
+          discount: discountOf(t, p),
           direction: p.payer_user_id === id ? 'out' : 'in',
           subject: r
             ? { type: 'request', id: r.service_request_id, name: serviceOf(t, r.service_id).name, counterpart: person(t, p.payer_user_id === id ? p.payee_technician_id : p.payer_user_id) }

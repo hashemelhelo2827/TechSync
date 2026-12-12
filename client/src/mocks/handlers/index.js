@@ -1,5 +1,6 @@
 import { accountHandlers } from './account.js'
 import { authHandlers } from './auth.js'
+import { chatHandlers } from './chats.js'
 import { companyHandlers } from './company.js'
 import { jobHandlers } from './jobs.js'
 import { pointHandlers } from './points.js'
@@ -12,4 +13,4 @@ import { technicianHandlers } from './technician.js'
 // Company comes first: `*/technicians` and `*/me` would also match `/companies/me/technicians` and `/companies/me`.
 // The staff point rules come before pointHandlers: `*/challenges` would also match `/staff/challenges`.
 // The technician's own routes (`/technicians/me/slots`) come before the job loop's `/technicians/:id`.
-export const handlers = [...authHandlers, ...companyHandlers, ...technicianHandlers, ...accountHandlers, ...jobHandlers, ...reportHandlers, ...staffHandlers, ...staffPointHandlers, ...pointHandlers]
+export const handlers = [...authHandlers, ...companyHandlers, ...technicianHandlers, ...accountHandlers, ...jobHandlers, ...reportHandlers, ...staffHandlers, ...staffPointHandlers, ...pointHandlers, ...chatHandlers]

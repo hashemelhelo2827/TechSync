@@ -4,8 +4,8 @@
 // The metric names are sample values, like the tier thresholds (open question Q-010).
 //
 // Earning a badge writes a `user_badges` row with its points snapshot and a ledger row for the same points
-// (`source_type` 'user_badges'), so a badge raises the balance and the lifetime total, and so the tier and its
-// privileges (report §5 item 19). No other module is imported, so the seed and the handlers can both use this file.
+// (`source_type` 'user_badges'). Badges are the only source of points besides challenge rewards (D-075): the balance
+// buys rewards (mocks/rewards.js), and lifetime points set the tier, which is standing only. No other module is imported, so the seed and the handlers can both use this file.
 
 // [badge_id, name, slug, category, tier_label, metric, threshold, points_value, criteria]. `threshold` is an int
 // (§3.12 row 28), so Trusted Partner's 4.8 rating is stored as 48.
@@ -15,19 +15,19 @@ const ROWS = [
   [3, 'Fair Reviewer', 'fair-reviewer', 'customer', 'Silver', 'reviews_written', 5, 100, 'Write 5 verified reviews.'],
   [4, 'Asset Guardian', 'asset-guardian', 'customer', 'Silver', 'assets_serviced', 3, 150, 'Register and service 3 or more assets.'],
   [5, 'Trusted Client', 'trusted-client', 'customer', 'Gold', 'jobs_paid', 15, 500, 'Pay on time for 15 or more jobs.'],
-  [6, 'Royal Champion', 'royal-champion', 'customer', 'Royal', 'lifetime_points', 2000, 1000, 'Reach 2,000 lifetime points.'],
+  [6, 'Royal Champion', 'royal-champion', 'customer', 'Royal', 'lifetime_points', 1000, 1000, 'Reach 1,000 lifetime points: every other customer badge.'],
   [7, 'Verified Pro', 'verified-pro', 'technician', 'Bronze', 'verified', 1, 100, 'Have your skills, credentials and background verified.'],
   [8, 'Master Fixer', 'master-fixer', 'technician', 'Silver', 'jobs_completed', 25, 300, 'Complete 25 or more jobs.'],
   [9, 'On-Time Champ', 'on-time-champ', 'technician', 'Silver', 'on_time_percent', 95, 200, 'Finish 95% or more of your jobs on the booked day.'],
   [10, 'Versatile Hand', 'versatile-hand', 'technician', 'Silver', 'service_categories', 5, 250, 'Complete jobs in 5 different service categories.'],
   [11, '5-Star Expert', 'five-star-expert', 'technician', 'Gold', 'five_star_streak', 15, 600, 'Get 15 five-star reviews in a row.'],
-  [12, 'Legendary Tech', 'legendary-tech', 'technician', 'Royal', 'lifetime_points', 2500, 1500, 'Reach 2,500 lifetime points.'],
+  [12, 'Legendary Tech', 'legendary-tech', 'technician', 'Royal', 'lifetime_points', 1450, 1500, 'Reach 1,450 lifetime points: every other technician badge.'],
   [13, 'Certified Vendor', 'certified-vendor', 'company', 'Bronze', 'verified', 1, 150, 'Have your business, tax status and credentials verified.'],
   [14, 'Rapid Dispatch', 'rapid-dispatch', 'company', 'Silver', 'dispatch_24h_percent', 95, 250, 'Ship 95% or more of your orders within 24 hours.'],
   [15, 'Inventory Titan', 'inventory-titan', 'company', 'Silver', 'active_listings', 50, 200, 'Keep 50 or more parts listed in your catalog.'],
   [16, 'Bulk Fulfiller', 'bulk-fulfiller', 'company', 'Gold', 'orders_fulfilled', 100, 750, 'Deliver 100 or more part orders.'],
   [17, 'Trusted Partner', 'trusted-partner', 'company', 'Gold', 'partner_rating', 48, 600, 'Keep a 4.8 rating over 50 or more orders, with no disputes lost.'],
-  [18, 'Supply Tycoon', 'supply-tycoon', 'company', 'Royal', 'lifetime_points', 3000, 2000, 'Reach 3,000 lifetime points.'],
+  [18, 'Supply Tycoon', 'supply-tycoon', 'company', 'Royal', 'lifetime_points', 1950, 2000, 'Reach 1,950 lifetime points: every other company badge.'],
 ]
 
 export const badgeRows = () => ROWS.map(([badge_id, name, slug, category, tier_label, metric, threshold, points_value, criteria]) => ({
@@ -56,13 +56,9 @@ const METRICS = {
   jobs_paid: (t, id) => t.payments.filter((p) => p.payer_user_id === id && p.service_request_id && p.status === 'released').length,
   lifetime_points: (t, id) => lifetimeOf(t, id),
   verified: (t, id, user) => (user.is_verified ? 1 : 0),
-  on_time_percent: (t, id) => {
-    const rule = (action) => t.point_rules.find((r) => r.action === action)?.rule_id
-    const mine = t.points_ledger.filter((l) => l.user_id === id)
-    const onTime = mine.filter((l) => l.rule_id === rule('request_on_time')).length
-    const late = mine.filter((l) => l.rule_id === rule('late_completion')).length
-    return onTime + late ? Math.round((onTime / (onTime + late)) * 100) : 0
-  },
+  // No column records whether a job finished on the booked day, so staff grant this one (D-075; it was read from
+  // point-rule ledger rows, which no longer exist).
+  on_time_percent: () => null,
   service_categories: (t, id) => new Set(t.service_requests.filter((r) => r.status === 'completed' && technicianOf(t, r) === id)
     .map((r) => t.services.find((s) => s.service_id === r.service_id).category_id)).size,
   five_star_streak: (t, id) => {
@@ -77,11 +73,11 @@ const METRICS = {
 }
 
 // Who each metric can be a badge for, for the staff badge editor (D-070). Metrics no check can measure
-// (dispatch_24h_percent, partner_rating) are left out: a new badge on them could never be earned.
+// (dispatch_24h_percent, partner_rating, on_time_percent) are left out: a new badge on them could never be earned.
 export const BADGE_METRICS = {
   first_completion: ['customer'], jobs_completed: ['customer', 'technician'], reviews_written: ['customer', 'technician', 'company'],
   assets_serviced: ['customer'], jobs_paid: ['customer'], lifetime_points: ['customer', 'technician', 'company'],
-  verified: ['technician', 'company'], on_time_percent: ['technician'], service_categories: ['technician'],
+  verified: ['technician', 'company'], service_categories: ['technician'],
   five_star_streak: ['technician'], active_listings: ['company'], orders_fulfilled: ['company'],
 }
 

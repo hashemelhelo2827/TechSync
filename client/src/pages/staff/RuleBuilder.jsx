@@ -13,26 +13,27 @@ import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
-import Tag from '../../components/ui/Tag.jsx'
 import { button } from '../../components/ui/button.js'
 import { frame } from '../../components/ui/frame.js'
 import { api } from '../../lib/api.js'
-import { date, dateShort, number, statusLabel } from '../../lib/format.js'
-import { ACCOUNT_LABEL, audience, challengeGoal, metricLabel, ruleLabel } from '../../lib/points.js'
-import { badgeSchema, challengeSchema, ruleSchema } from '../../lib/validation/staff.js'
+import { date, dateShort, money, number, statusLabel } from '../../lib/format.js'
+import { ACCOUNT_LABEL, audience, challengeGoal, metricLabel } from '../../lib/points.js'
+import { badgeSchema, challengeSchema, rewardSchema } from '../../lib/validation/staff.js'
 import { useApi } from '../../lib/useApi.js'
 
-// The points rule builder (PLAN.md §5 item 8; DECISIONS D-070): staff change what each action is worth, and add,
-// change or retire badges and challenges, each with a preview of what the change does before it is saved.
-// GET/PATCH /staff/point-rules, CRUD /staff/badges and /staff/challenges (docs/api/CONTRACT.md "Staff: points rules").
-// The list sits on the track; the editor is a toolbox (a form, frame.js). ?tab= picks the list, ?item= the row
-// open in the editor ('new' for a new badge or challenge).
+// The points rule builder (PLAN.md §5 item 8; DECISIONS D-070, D-075): staff add, change or retire the rewards
+// points buy, the badges that give points and the challenges that give more, each with a preview before it is saved.
+// CRUD /staff/rewards, /staff/badges and /staff/challenges (docs/api/CONTRACT.md "Staff: points rules"). The list
+// sits on the track; the editor is a toolbox (a form, frame.js). ?tab= picks the list, ?item= the row open in the
+// editor ('new' for a new one).
 
-const TABS = [['rules', 'Point rules'], ['badges', 'Badges'], ['challenges', 'Challenges']]
+const TABS = [['rewards', 'Rewards'], ['badges', 'Badges'], ['challenges', 'Challenges']]
+const WHERE = { services: 'Services (customers)', orders: 'Parts orders (technicians)', payouts: 'Payouts (companies)' }
+// how a reward of each kind reads to the account that holds it
+const WORTH = { services: (m) => `${m} off a service`, orders: (m) => `${m} off a parts order`, payouts: (m) => `a ${m} payout bonus` }
 const ROLES = ['customer', 'technician', 'company']
 const RUNGS = ['Bronze', 'Silver', 'Gold', 'Royal']
 
-const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${number(Math.abs(n))}`
 const today = (plus = 0) => new Date(Date.now() + plus * 86_400_000).toISOString().slice(0, 10)
 
 // Server field messages in place, anything else above the button (as Admins.jsx).
@@ -44,7 +45,7 @@ function serverErrors(error, setError) {
 
 export default function RuleBuilder() {
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'rules'
+  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'rewards'
   const item = params.get('item')
   const [notice, setNotice] = useState('')
   const open = (id) => setParams((p) => {
@@ -53,17 +54,17 @@ export default function RuleBuilder() {
     else next.set('item', String(id))
     return next
   }, { replace: true })
-  const pick = (k) => { setNotice(''); setParams(k === 'rules' ? {} : { tab: k }, { replace: true }) }
+  const pick = (k) => { setNotice(''); setParams(k === 'rewards' ? {} : { tab: k }, { replace: true }) }
 
   const props = { item, open, setNotice }
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[44rem] text-sm text-muted">What each action is worth, the badges accounts can earn and the challenges they can join. A change applies from now on: points already given stay as they are.</p>
+        <p className="max-w-[44rem] text-sm text-muted">Badges give points and challenges give more; points buy rewards, discounts used at checkout. A change applies from now on: points already given and rewards already bought stay as they are.</p>
         <Segmented label="Show" value={tab} onChange={pick} options={TABS.map(([value, label]) => ({ value, label }))} />
       </div>
       <Notice text={notice} />
-      {tab === 'rules' && <Rules {...props} />}
+      {tab === 'rewards' && <Rewards {...props} />}
       {tab === 'badges' && <Badges {...props} />}
       {tab === 'challenges' && <Challenges {...props} />}
     </div>
@@ -144,93 +145,109 @@ function DeleteButton({ what, blocked, onDelete }) {
   )
 }
 
-// ---- Point rules ----
+// ---- Rewards ----
 
-function Rules({ item, open, setNotice }) {
-  const res = useApi('/staff/point-rules')
+function Rewards({ item, open, setNotice }) {
+  const res = useApi('/staff/rewards')
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
-  if (!res.data) return <Loading label="Loading point rules…" />
-  const rules = res.data.rules
-  const current = rules.find((r) => String(r.rule_id) === item)
+  if (!res.data) return <Loading label="Loading rewards…" />
+  const rewards = res.data.rewards
+  const current = item === 'new' ? null : rewards.find((r) => String(r.reward_id) === item)
 
-  const saved = (rule) => {
-    res.setData((d) => ({ rules: d.rules.map((r) => (r.rule_id === rule.rule_id ? rule : r)) }))
-    setNotice(`${ruleLabel(rule.action)} now ${rule.is_penalty ? 'takes' : 'gives'} ${number(rule.base_points)} points.`)
+  const saved = (reward, isNew) => {
+    res.setData((d) => ({ rewards: isNew ? [...d.rewards, reward] : d.rewards.map((r) => (r.reward_id === reward.reward_id ? reward : r)) }))
+    setNotice(isNew ? `${reward.name} added. Accounts can get it now.` : `${reward.name} saved.`)
+    if (isNew) open(reward.reward_id)
+  }
+  const removed = (reward) => {
+    res.setData((d) => ({ rewards: d.rewards.filter((r) => r.reward_id !== reward.reward_id) }))
+    setNotice(`${reward.name} deleted.`)
+    open(null)
   }
 
   const columns = [
     {
-      key: 'action', header: 'When', sort: (r) => ruleLabel(r.action),
+      key: 'name', header: 'Reward', sort: (r) => r.name,
       cell: (r) => (
-        <button type="button" onClick={() => open(r.rule_id)} aria-current={current?.rule_id === r.rule_id || undefined} className="text-left font-medium underline-offset-2 hover:underline aria-[current]:underline">
-          {ruleLabel(r.action)}
+        <button type="button" onClick={() => open(r.reward_id)} aria-current={current?.reward_id === r.reward_id || undefined} className="text-left font-medium underline-offset-2 hover:underline aria-[current]:underline">
+          {r.name}
         </button>
       ),
     },
-    { key: 'who', header: 'For', sort: (r) => r.applies_to_role ?? '', cell: (r) => (r.applies_to_role ? ACCOUNT_LABEL[r.applies_to_role] : 'Everyone') },
-    { key: 'points', header: 'Points', align: 'right', sort: (r) => (r.is_penalty ? -r.base_points : r.base_points), cell: (r) => <span className={`tabular-nums font-semibold ${r.is_penalty ? 'text-danger' : ''}`}>{signed(r.is_penalty ? -r.base_points : r.base_points)}</span> },
-    { key: 'cap', header: 'Daily limit', align: 'right', sort: (r) => r.daily_cap ?? Infinity, cell: (r) => (r.daily_cap ? `${r.daily_cap} a day` : <span className="text-muted">None</span>) },
-    { key: 'used', header: 'Last 30 days', align: 'right', sort: (r) => r.usage.entries_30d, cell: (r) => <span className="tabular-nums">{number(r.usage.entries_30d)}</span> },
+    { key: 'where', header: 'Used on', sort: (r) => r.applies_to, cell: (r) => WHERE[r.applies_to] },
+    { key: 'cost', header: 'Points', align: 'right', sort: (r) => r.point_cost, cell: (r) => <span className="font-semibold tabular-nums">{number(r.point_cost)}</span> },
+    { key: 'off', header: 'Worth', align: 'right', sort: (r) => Number(r.discount_egp), cell: (r) => <span className="tabular-nums">{money(r.discount_egp)}</span> },
+    { key: 'stock', header: 'Left', align: 'right', sort: (r) => r.stock, cell: (r) => <span className="tabular-nums">{number(r.stock)}</span> },
+    { key: 'bought', header: 'Bought', align: 'right', sort: (r) => r.redeemed, cell: (r) => <span className="tabular-nums">{number(r.redeemed)}</span> },
   ]
 
   return (
     <Split
-      list={<Table caption="Point rules" columns={columns} rows={rules} rowKey={(r) => r.rule_id} initialSort={{ key: 'points', dir: 'desc' }} />}
-      editor={current ? <RuleEditor key={current.rule_id} rule={current} onSaved={saved} onClose={() => open(null)} /> : <Placeholder text="Pick a rule to change what it’s worth." />}
+      list={(
+        <>
+          <AddTile onClick={() => open('new')} title="New reward" note="A discount on services or parts orders, bought with points." className="self-start" />
+          <Table caption="Rewards" columns={columns} rows={rewards} rowKey={(r) => r.reward_id} initialSort={{ key: 'cost', dir: 'asc' }} />
+        </>
+      )}
+      editor={item === 'new' || current
+        ? <RewardEditor key={item} reward={current} onSaved={saved} onDeleted={removed} onClose={() => open(null)} />
+        : <Placeholder text="Pick a reward to change it, or add a new one." />}
     />
   )
 }
 
-function RuleEditor({ rule, onSaved, onClose }) {
-  const defaults = { base_points: String(rule.base_points), daily_cap: rule.daily_cap ? String(rule.daily_cap) : '', applies_to_role: rule.applies_to_role ?? '' }
-  const { register, handleSubmit, setError, control, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(ruleSchema), defaultValues: defaults })
+function RewardEditor({ reward, onSaved, onDeleted, onClose }) {
+  const isNew = !reward
+  const bought = Boolean(reward?.redeemed)
+  const toForm = (r) => ({ name: r.name, point_cost: String(r.point_cost), discount_egp: String(r.discount_egp), applies_to: r.applies_to, stock: String(r.stock) })
+  const defaults = reward ? toForm(reward) : { name: '', point_cost: '', discount_egp: '', applies_to: 'services', stock: '100' }
+  const { register, handleSubmit, setError, control, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(rewardSchema), defaultValues: defaults })
   const err = (n) => errors[n]?.message
-  const base = useWatch({ control, name: 'base_points' })
+  const v = useWatch({ control })
 
   const onSubmit = async (values) => {
     try {
-      const { rule: next } = await api(`/staff/point-rules/${rule.rule_id}`, { method: 'PATCH', body: { ...values, daily_cap: values.daily_cap === '' ? null : values.daily_cap, applies_to_role: values.applies_to_role || null } })
-      reset({ base_points: String(next.base_points), daily_cap: next.daily_cap ? String(next.daily_cap) : '', applies_to_role: next.applies_to_role ?? '' })
-      onSaved(next)
+      const { reward: next } = await api(isNew ? '/staff/rewards' : `/staff/rewards/${reward.reward_id}`, { method: isNew ? 'POST' : 'PATCH', body: values })
+      if (!isNew) reset(toForm(next))
+      onSaved(next, isNew)
     } catch (error) { serverErrors(error, setError) }
   }
+  const lockReason = `${number(reward?.redeemed ?? 0)} ${reward?.redeemed === 1 ? 'account has' : 'accounts have'} bought this reward, so its value and where it applies stay the same.`
+  const cost = Number(v.point_cost)
+  const off = Number(v.discount_egp)
 
   return (
     <Editor
-      title={ruleLabel(rule.action)}
-      about={rule.is_penalty ? 'A penalty: these points come off the balance.' : 'Points added to the balance each time it happens.'}
-      onSubmit={handleSubmit(onSubmit)} errors={errors} submitting={isSubmitting} submitLabel="Save rule" onClose={onClose}
-      preview={<RulePreview rule={rule} points={Number(base)} />}
+      title={isNew ? 'New reward' : reward.name}
+      about={isNew ? 'Accounts that can use it see it on their points page at once.' : `${number(reward.waiting)} bought and not used yet.`}
+      onSubmit={handleSubmit(onSubmit)} errors={errors} submitting={isSubmitting} submitLabel={isNew ? 'Add reward' : 'Save reward'} onClose={onClose}
+      preview={(
+        <div className="rounded-[14px] bg-select px-4 py-3.5" aria-live="polite">
+          <p className="text-[13px] text-muted">How accounts see it</p>
+          <p className="mt-1 text-[15px] font-semibold">{v.name || 'Unnamed reward'}</p>
+          <p className="text-[13px] text-muted">
+            {cost > 0 ? `${number(cost)} points` : 'Set a cost'}{off > 0 ? ` for ${WORTH[v.applies_to](money(off))}` : ''}
+            {cost > 0 && off > 0 ? `, ${money(off / cost)} a point` : ''}
+          </p>
+        </div>
+      )}
+      footer={!isNew && (
+        <DeleteButton what={reward.name} blocked={bought ? 'People have bought this reward, so it can’t be deleted. Set what’s left to 0 to stop selling it.' : null}
+          onDelete={async () => { await api(`/staff/rewards/${reward.reward_id}`, { method: 'DELETE' }); onDeleted(reward) }} />
+      )}
     >
-      <Field label={rule.is_penalty ? 'Points taken' : 'Points given'} type="number" inputMode="numeric" min="1" error={err('base_points')} {...register('base_points')} />
-      <Field label="Daily limit (optional)" type="number" inputMode="numeric" min="1" hint="How many times a day one account can get it. Empty means no limit." error={err('daily_cap')} {...register('daily_cap')} />
-      <SelectField label="For" options={ROLES.map((r) => ({ value: r, label: ACCOUNT_LABEL[r] }))} placeholder="Everyone" error={err('applies_to_role')} {...register('applies_to_role')} />
+      <Field label="Name" error={err('name')} {...register('name')} />
+      {bought ? <Fixed label="Used on" value={WHERE[reward.applies_to]} reason={lockReason} /> : (
+        <SelectField label="Used on" options={Object.entries(WHERE).map(([value, label]) => ({ value, label }))} error={err('applies_to')} {...register('applies_to')} />
+      )}
+      <div className="grid grid-cols-2 gap-x-3">
+        <Field label="Points it costs" type="number" inputMode="numeric" min="1" error={err('point_cost')} {...register('point_cost')} />
+        {bought ? <Fixed label="Worth" value={money(reward.discount_egp)} reason="Fixed once bought." /> : (
+          <Field label="Worth (EGP)" hint="Taken off a service or parts order, or added to a company's payout." type="number" inputMode="decimal" min="0" step="0.01" error={err('discount_egp')} {...register('discount_egp')} />
+        )}
+      </div>
+      <Field label="How many are left" type="number" inputMode="numeric" min="0" hint="0 stops selling it; people keep the ones they bought." error={err('stock')} {...register('stock')} />
     </Editor>
-  )
-}
-
-// What the last 30 days would have looked like at the new value.
-function RulePreview({ rule, points }) {
-  const { entries_30d: n, users_30d: users } = rule.usage
-  const sign = rule.is_penalty ? -1 : 1
-  const was = sign * rule.base_points * n
-  const valid = Number.isInteger(points) && points > 0
-  const would = valid ? sign * points * n : was
-  const diff = would - was
-  return (
-    <div className="rounded-[14px] bg-select px-4 py-3.5" aria-live="polite">
-      <p className="text-[13px] text-muted">Last 30 days, at the new value</p>
-      <p className="mt-1 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums">{signed(would)}</span>
-        <span className="text-sm text-muted">points</span>
-        {diff !== 0 && <Tag tone={diff * sign > 0 ? 'good' : 'critical'} className="ml-auto">{signed(diff)} {diff * sign > 0 ? 'more' : 'less'}</Tag>}
-      </p>
-      <p className="mt-1.5 text-[13px] leading-snug text-muted">
-        {n
-          ? `It happened ${number(n)} ${n === 1 ? 'time' : 'times'} for ${number(users)} ${users === 1 ? 'account' : 'accounts'}, ${rule.is_penalty ? 'taking' : 'giving'} ${number(Math.abs(was))} points in all.`
-          : 'It hasn’t happened in the last 30 days.'}
-      </p>
-    </div>
   )
 }
 

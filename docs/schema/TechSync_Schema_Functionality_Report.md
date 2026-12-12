@@ -53,7 +53,7 @@ This project proposes a specialized digital platform that bridges the gap betwee
 
 Beyond service matching, the ecosystem connects technicians directly with companies that supply replacement parts and professional tools on demand, while empowering those companies with inventory tracking to monitor stock availability in real time. Operating strictly as a trusted intermediary, the platform focuses on trust, quality assurance, and financial security rather than direct logistics or physical repairs. It provides a secure escrow and payment guarantee system that protects all parties, ensuring technicians are compensated fairly upon successful service delivery while giving customers peace of mind.
 
-Finally, the platform rewards participation. Users accumulate **Royal Points** for completed jobs, fulfilled orders, well-rated work, and other verified actions, and exchange that record for **badges** and **tiers**. Every award is written to an append-only ledger and derived from a data-driven rule table, so no bonus is granted by hard-coded logic and every point can be traced back to the event that produced it.
+Finally, the platform rewards participation. Users earn **badges** for completed jobs, fulfilled orders, well-rated work, and other verified milestones, and every badge is worth **Royal Points**; time-bound challenges pay points too. Points set a user's **tier** and are spent on **rewards**: discounts taken off a service payment or a parts order at checkout, or, for a company, a bonus added to the next payment it receives. Badge criteria, point values and rewards are data, so no bonus is granted by hard-coded logic, and every award and every spend is written to an append-only ledger that traces each point back to the badge, challenge or reward behind it.
 
 By streamlining discovery, professional verification, payment security, and recognition across the entire maintenance service chain, the platform creates a transparent, highly efficient marketplace for local technical labor and supply.
 
@@ -94,7 +94,7 @@ Every user has a unique ID, a unique email and a unique phone number, and logs i
 In addition to the functionalities listed for each role below, **all users** can:
 
 - Start chat sessions with other users and exchange messages. Each session records **who started it**, so the interface can show the initiator and the receiver of every conversation.
-- View the badges they have earned and the points balance that produced them.
+- View the badges they have earned and the points balance they produced, and spend points on rewards: discounts used when paying for a service (customers) or ordering parts (technicians), or a bonus on the next payment a company receives (companies).
 - Change their password and manage their account settings.
 - View notifications generated for them by bids, awards, releases, and tier changes.
 
@@ -388,13 +388,15 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `earned_date` | Simple | E | When it was earned. |
 | | `points_awarded` | Simple | N | Snapshot of the points granted, so later rule changes never rewrite history. |
 | | `source_type`, `source_id` | Simple | N | The event that triggered the award. |
-| `point_rule` | `action`, `base_points`, `daily_cap`, `applies_to_role`, `is_penalty` | — | N | Rule table behind the points; changing a row changes future awards without touching code. |
+| `point_rule` | `action`, `base_points`, `daily_cap`, `applies_to_role`, `is_penalty` | — | N | Kept for per-action awards, but holds no rows: points come only from badges and challenges (revision note 24), so nothing fires a rule and `points_ledger.rule_id` stays null. |
 | `points_ledger` | `ledger_id`, `user_id`, `delta`, `reason`, `rule_id`, `source_type`, `source_id`, `created_at`, `expires_at` | — | N | Append-only. A balance is the sum of the rows; a correction is a new row. |
-| `tier` | `tier_name`, `min_lifetime_points`, `privileges` | — | N | Bronze, Silver, Gold, Royal; a user's tier is derived and never decreases. |
+| `tier` | `tier_name`, `min_lifetime_points`, `privileges` | — | N | Bronze, Silver, Gold, Royal; a user's tier is derived and never decreases. A tier is standing only: `privileges` is left `{}`, since the benefits are rewards bought with points. |
 | `challenge` | `challenge_id`, `title`, `metric`, `target_value`, `reward_points`, `starts_at`, `ends_at` | — | N | Time-bound quests. |
 | `user_challenge` | `user_id`, `challenge_id`, `progress`, `joined_at`, `completed_at` | — | N | Participation and progress. |
-| `reward` | `reward_id`, `name`, `point_cost`, `stock` | — | N | Optional; gives earned points somewhere to go. |
-| `redemption` | `redemption_id`, `user_id`, `reward_id`, `redeemed_at`, `status` | — | N | Optional; records points spent. |
+| `reward` | `reward_id`, `name`, `point_cost`, `stock` | — | N | What points buy: a discount (revision note 24). |
+| | `discount_egp`, `applies_to` | Simple | N | The reward's worth in pounds, and where it is used: `services` (taken off a customer's escrow payment for a job), `orders` (taken off a technician's parts order) or `payouts` (added to the next payment released to a company: a delivered order it sold, or a job one of its technicians finished). |
+| `redemption` | `redemption_id`, `user_id`, `reward_id`, `redeemed_at`, `status` | — | N | Points spent on a reward: `pending` until used, `fulfilled` once used, `cancelled` if voided. |
+| | `payment_id` | FK → `Transaction` | N | The payment the reward was used on; null until used. A payment takes at most one reward per account: the buyer's discount and the paid company's bonus can share it. |
 
 ### 3.9 Support and governance
 
@@ -501,8 +503,8 @@ The report keeps the original names; the code uses these table names.
 | 32 | `tiers` | `tier_name` text PK · `min_lifetime_points` int NOT NULL UNIQUE · `privileges` jsonb NOT NULL DEFAULT '{}' |
 | 33 | `challenges` | `challenge_id` bigint identity PK · `title` text NOT NULL · `metric` text NOT NULL · `target_value` int NOT NULL · `reward_points` int NOT NULL · `starts_at`, `ends_at` timestamptz NOT NULL |
 | 34 | `user_challenges` | `user_id` bigint → users · `challenge_id` bigint → challenges · `progress` int NOT NULL DEFAULT 0 · `joined_at` timestamptz NOT NULL DEFAULT now() · `completed_at` timestamptz NULL · PK (`user_id`, `challenge_id`) |
-| 35 | `rewards` | `reward_id` bigint identity PK · `name` text NOT NULL · `point_cost` int NOT NULL · `stock` int NOT NULL DEFAULT 0 |
-| 36 | `redemptions` | `redemption_id` bigint identity PK · `user_id` bigint NOT NULL → users · `reward_id` bigint NOT NULL → rewards · `redeemed_at` timestamptz NOT NULL DEFAULT now() · `status` text NOT NULL DEFAULT 'pending' |
+| 35 | `rewards` | `reward_id` bigint identity PK · `name` text NOT NULL · `point_cost` int NOT NULL · `discount_egp` numeric(12,2) NOT NULL · `applies_to` text NOT NULL · `stock` int NOT NULL DEFAULT 0 |
+| 36 | `redemptions` | `redemption_id` bigint identity PK · `user_id` bigint NOT NULL → users · `reward_id` bigint NOT NULL → rewards · `redeemed_at` timestamptz NOT NULL DEFAULT now() · `status` text NOT NULL DEFAULT 'pending' · `payment_id` bigint NULL → payments · UNIQUE (`payment_id`, `user_id`) |
 | 37 | `support_tickets` | `ticket_id` bigint identity PK · `author_user_id` bigint NOT NULL → users · `assigned_staff_id` bigint NULL → staff · `ticket_kind` text NOT NULL · `subject` text NOT NULL · `body` text NOT NULL · `status` text NOT NULL DEFAULT 'open' · `is_escalated` boolean NOT NULL DEFAULT false · `created_at` timestamptz NOT NULL DEFAULT now() · `closed_at` timestamptz NULL |
 | 38 | `disputes` | `dispute_id` bigint identity PK · `payment_id` bigint NULL → payments · `request_id` bigint NULL → service_requests · `raised_by` bigint NOT NULL → users · `status` text NOT NULL DEFAULT 'open' · `resolution` text · `resolved_at` timestamptz NULL |
 | 39 | `audit_logs` | `log_id` bigint identity PK · `actor_user_id` bigint NULL → users · `action` text NOT NULL · `entity_name` text NOT NULL · `entity_id` bigint NULL · `before`, `after` jsonb · `created_at` timestamptz NOT NULL DEFAULT now() |
@@ -546,6 +548,14 @@ The report keeps the original names; the code uses these table names.
 | `support_tickets.status` | open, in_progress, resolved, closed |
 | `disputes.status` | open, investigating, resolved, rejected |
 | `redemptions.status` | pending, fulfilled, cancelled |
+| `rewards.applies_to` | services, orders, payouts |
+| `points_ledger.source_type` | user_badges, user_challenges, redemptions (the table of the row behind the entry) |
+| `tiers` (rows) | Bronze 0, Silver 300, Gold 800, Royal 1500 (`min_lifetime_points`) |
+| `staff_manages_user.action` | verified, unverified, deactivated, reactivated |
+| `badges.category` | customer, technician, company (the account type the badge is for) |
+| `badges.tier_label` | Bronze, Silver, Gold, Royal |
+| `badges.metric` | first_completion, jobs_completed, reviews_written, assets_serviced, jobs_paid, lifetime_points, verified, on_time_percent, service_categories, five_star_streak, dispatch_24h_percent, active_listings, orders_fulfilled, partner_rating |
+| `challenges.metric` | jobs_completed (technicians), reviews_written (everyone), orders_delivered (buyers), orders_fulfilled (companies); the metric decides who a challenge is open to |
 | `messages.sender_role` | i, r |
 
 ---
@@ -592,11 +602,12 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | seller | `company` 1 : N `Order` | The company that fulfils the order. An order is placed with exactly one company; a customer buying from two companies places two orders. |
 | order_item | `Order` M : N `Part` — Attributes: `quantity`, `unit_price_at_order` | Lists the parts in an order. Every line belongs to the order's company, pinned by `order_item.company_id`, so an order can never pull stock from a second seller. |
 | from inventory | `order_item` N : 1 `Supplies` | Ties an order line to the exact inventory listing that was sold, so stock, price, and company are consistent. Because the order already names one company, the composite key makes the two agree by construction. |
-| awarded by | `point_rule` 1 : N `points_ledger` | Every ledger entry names the rule and the source event that produced it, which makes each award auditable and idempotent. |
+| awarded by | `point_rule` 1 : N `points_ledger` | Optional: an entry may name a rule. None does, because points come from badges and challenges; every entry names its source row (`source_type`, `source_id`), which keeps each award auditable and idempotent. |
 | holds points | `user` 1 : N `points_ledger` | A user's balance is the sum of their ledger entries. The ledger is append-only; corrections are new rows, never edits. |
 | reaches tier | `user` N : 1 `tier` | A user's tier is derived from lifetime points and only moves upward. |
 | joins | `user` N : M `challenge` | Records which users joined which challenges, with progress and completion dates. |
-| redeems (optional) | `user` N : M `reward` | Records points spent on rewards, with the date and status of each redemption. |
+| redeems | `user` N : M `reward` | Records points spent on rewards, with the date and status of each redemption. |
+| used on | `redemption` N : 0..1 `Transaction` | A used reward names the payment it was used on; a payment takes at most one per account (the buyer's discount, the paid company's bonus). |
 | raises | `user` 1 : N `support_ticket` | A user can raise many tickets; each ticket has one author and at most one assigned staff member. |
 | handles | `Staff` 1 : N `support_ticket` | Support staff take ownership of tickets and can escalate them to an administrator. |
 | disputes | `Transaction` 1 : N `dispute`, `service_request` 1 : N `dispute` | A dispute concerns a payment, the job behind it, or both, and carries its status and resolution. |
@@ -637,8 +648,9 @@ The following assumptions and restrictions were made in designing the schema:
 16. A review targets exactly one of five subjects — customer, technician, company, part, or service — and carries the author plus an optional request or order context.
 17. The amount charged is not stored on the request. It lives in the payment record, so the escrow lifecycle is visible in one place, and the amount is checked against the accepted bid or the order total.
 18. An order's total is a stored copy of the sum of its lines, kept correct by a trigger and by a unit-price snapshot on every line, so it can never drift from the lines that make it up.
-19. Points are recorded in an append-only ledger. A balance is the sum of its entries, a tier is derived from lifetime points and never decreases, and each badge is awarded at most once per user.
-20. Point values, daily caps, badge thresholds, and challenge targets are stored as data in rule tables, so awards can be tuned without changing application logic.
+19. Points are recorded in an append-only ledger. A balance is the sum of its entries, a tier is derived from lifetime points (the sum of positive entries) and never decreases, and each badge is awarded at most once per user. Spending points lowers the balance but not the tier.
+20. Badge thresholds and points, challenge targets and rewards, and reward prices are stored as data, so awards and rewards can be tuned without changing application logic. Points come only from badges and challenges.
+28. A reward is a fixed discount in pounds on one service payment or one parts order. The payment's `amount` stays the full accepted bid or order total, so item 17 and T2 still hold and the payee is paid in full; the buyer pays `amount` less the discount and the platform covers the difference. If the payment is refunded, the redemption returns to `pending` and can be used again. A company's reward (`payouts`) is a bonus instead: when a payment to the company is released (a delivered order it sold, or a completed job by a technician it employs), its oldest pending bonus is used on that payment and the platform pays the company `amount` plus the bonus.
 21. Audit logging is optional in the requirements, so it is implemented as a light read-only trail of sensitive actions rather than a full versioning system.
 22. Administrator and support accounts are the same entity. Distinguishing them is a matter of the role attribute and the privileges attached to it.
 23. The first administrator account is created by the system during setup. All later administrator accounts are created by an existing administrator. No password is written into source code; every password is hashed before it is stored.
@@ -678,6 +690,7 @@ This revision folds the review feedback and the implementation decisions into th
 | 21 | **One order, one company** | §3.5 `Order.company_id` and `payee_company_id`, §4 "seller" and "order_item", §5 item 27 |
 | 22 | **Companies have a name** | §3.1 `company.company_name`, §3.12 row 5, §7.1 C06 |
 | 23 | **A technician asks to join a company; the company accepts** | §3.1 `TECHNICIAN.pending_company_id`, §3.12 row 4, §4 "asks to join" |
+| 24 | **Points come from badges and buy discounts** | §1; §2.1; §3.8 `point_rule`, `tier`, `reward.discount_egp`/`applies_to`, `redemption.payment_id`; §3.12 rows 35–36; §3.12.2; §4 "awarded by", "used on"; §5 items 19, 20, 28; §7.1 C31–C32 (company payout bonuses: D-076) |
 
 This document contains no drawing; every entity, relationship and cardinality is stated in the tables above.
 
@@ -721,6 +734,8 @@ This document contains no drawing; every entity, relationship and cardinality is
 | C28 | `family_links` | CHECK | `customer_a_id < customer_b_id`, so the same pair cannot be stored twice in either order. |
 | C29 | `disputes` | CHECK | `num_nonnulls(payment_id, request_id) >= 1` — a dispute concerns money, a job, or both. |
 | C30 | `points_ledger` | RULE | Append-only: `UPDATE` and `DELETE` are revoked from the application role, and T7 rejects them even for the owner. |
+| C31 | `rewards` | CHECK | `point_cost > 0`, `discount_egp > 0`, `stock >= 0`; `applies_to` in (`services`, `orders`, `payouts`). |
+| C32 | `redemptions` | UNIQUE + CHECK | `(payment_id, user_id)` unique (one reward per account per payment); `(payment_id IS NOT NULL) = (status = 'fulfilled')`. |
 
 Each constraint is named `ck_<table>_<rule>`, `uq_<table>_<columns>` or `fk_<table>_<target>` so an error message identifies the rule that rejected the row.
 
@@ -759,6 +774,7 @@ Deletes are decided per relation rather than by one global rule. `ON UPDATE CASC
 | `chat_sessions.initiator_id`, `receiver_id` | `users` | RESTRICT | A conversation is evidence of contact. |
 | `messages.session_id` | `chat_sessions` | CASCADE | Messages belong to their session. |
 | `points_ledger.user_id` | `users` | RESTRICT | The ledger is the source of every balance and tier. |
+| `redemptions.payment_id` | `payments` | RESTRICT | Money is never deleted; a used reward stays tied to its payment. |
 | `audit_logs.actor_user_id` | `users` | SET NULL | The log survives even if the actor row is replaced during a reset. |
 
 The practical result: no delete can remove a user who has ever placed an order, completed a job or earned a point. The only cascade paths are pure child rows, which is exactly where a cascade is safe.

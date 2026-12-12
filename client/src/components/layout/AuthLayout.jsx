@@ -22,7 +22,7 @@ export default function AuthLayout({ nav, children }) {
           scrolled ? 'border-line bg-bg' : 'border-transparent'
         }`}
       >
-        <Link to="/login" aria-label="TechSync home" className="text-ink">
+        <Link to="/" aria-label="TechSync home" className="text-ink">
           <Logo className="h-7 sm:h-[30px]" />
         </Link>
         <nav className="flex items-center gap-4 sm:gap-5">

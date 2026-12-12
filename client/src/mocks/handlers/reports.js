@@ -128,22 +128,22 @@ function points(t, inRange) {
   const type = (id) => t.users.find((u) => u.user_id === id).user_type
   return {
     issued: sum(rows.filter((l) => l.delta > 0).map((l) => l.delta)),
-    penalties: sum(rows.filter((l) => l.delta < 0).map((l) => l.delta)),
+    spent: sum(rows.filter((l) => l.delta < 0).map((l) => l.delta)),
     entries: rows.length,
     users: holders.length,
     all_users: t.users.length,
     avg_per_user: round(avg(holders.map(net)), 1),
-    // badge awards have no rule (D-068): they are counted under action null
-    by_rule: [...t.point_rules, { rule_id: null, action: null }].map((r) => {
-      const ds = rows.filter((l) => (l.rule_id ?? null) === r.rule_id).map((l) => l.delta)
-      return { action: r.action, count: ds.length, points: sum(ds) }
+    // where points come from and go (D-075): badges and challenge rewards add them, rewards bought spend them
+    by_source: ['user_badges', 'user_challenges', 'redemptions'].map((source_type) => {
+      const ds = rows.filter((l) => l.source_type === source_type).map((l) => l.delta)
+      return { source_type, count: ds.length, points: sum(ds) }
     }).filter((r) => r.count),
     by_role: ['customer', 'technician', 'company'].map((user_type) => ({ user_type, points: sum(rows.filter((l) => type(l.user_id) === user_type).map((l) => l.delta)) })),
     top: holders.map((id) => ({ user_id: id, name: name(t, id), user_type: type(id), points: net(id) })).sort((a, b) => b.points - a.points).slice(0, 5),
   }
 }
 
-// A tier comes from lifetime points (awards only; penalties never take a tier away, report §5 item 19).
+// A tier comes from lifetime points (awards only; spending points never takes a tier away, report §5 item 19).
 function tiers(t, inRange) {
   const rows = t.points_ledger.filter((l) => inRange(l.created_at) && l.delta > 0)
   const holders = [...new Set(rows.map((l) => l.user_id))]
@@ -195,7 +195,6 @@ function ledger(t, inRange) {
     return {
       ledger_id: l.ledger_id, created_at: l.created_at, user: name(t, l.user_id),
       user_type: t.users.find((u) => u.user_id === l.user_id).user_type,
-      action: t.point_rules.find((r) => r.rule_id === l.rule_id)?.action ?? null,
       delta: l.delta, reason: l.reason, source_type: l.source_type, source_id: l.source_id, balance: balance[l.user_id],
     }
   }).filter((r) => inRange(r.created_at))
@@ -207,7 +206,7 @@ const MANAGERIAL = { revenue, jobs, ratings, bids, users, escrow, points, tiers 
 const DETAILED = {
   order_lines: { rows: orderLines, groups: { company: 'company', part: 'part', status: 'status' }, measure: 'line_total' },
   service_jobs: { rows: serviceJobs, groups: { category: 'category', governorate: 'governorate', status: 'status', technician: 'technician' }, measure: 'amount' },
-  points_ledger: { rows: ledger, groups: { user: 'user', rule: 'action', source: 'source_type' }, measure: 'delta' },
+  points_ledger: { rows: ledger, groups: { user: 'user', source: 'source_type' }, measure: 'delta' },
 }
 
 function grouped(rows, column, measure) {

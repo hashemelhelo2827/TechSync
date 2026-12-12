@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
+import { discountOf, payBonus, returnRedemption, spendRedemption, usableRedemption } from '../rewards.js'
 
 // Fake job-loop endpoints (PLAN.md §4 "Customer" and "Technician", DECISIONS D-044): search technicians,
 // post or book a request, bid, accept a bid, pay into escrow, run the job, invoice, review.
@@ -116,7 +117,7 @@ function requestDetail(t, r, viewerId, { staff = false } = {}) {
     bids: t.bids
       .filter((b) => b.request_id === r.service_request_id && (seesAll || b.technician_id === viewerId))
       .map((b) => bidView(t, b)),
-    payment: payment && { payment_id: payment.payment_id, amount: payment.amount, method: payment.method, status: payment.status, created_at: payment.created_at },
+    payment: payment && { payment_id: payment.payment_id, amount: payment.amount, discount: discountOf(t, payment), method: payment.method, status: payment.status, created_at: payment.created_at },
     invoice: invoiceOf(t, r),
     review: review ? { review_id: review.review_id, rating: review.rating, comment: review.comment, review_date: review.review_date } : null,
   }
@@ -279,7 +280,7 @@ export const jobHandlers = [
     if (!['open', 'assigned'].includes(r.status)) return fail(422, 'Work has started, so this request can no longer be cancelled. Contact support.')
     for (const b of t.bids) if (b.request_id === r.service_request_id && b.status === 'pending') b.status = 'rejected'
     const payment = paymentOf(t, r)
-    if (payment?.status === 'held') payment.status = 'refunded'
+    if (payment?.status === 'held') { payment.status = 'refunded'; returnRedemption(t, payment) }
     r.slot_id = null
     r.status = 'cancelled'
     addEvent(t, r, 'cancelled', id)
@@ -340,11 +341,16 @@ export const jobHandlers = [
     if (r.status !== 'assigned') return fail(422, 'You can pay once a technician is assigned.')
     const body = await request.json()
     if (!ESCROW_METHODS.includes(body.method)) return fail(422, 'Choose card or wallet.', { method: 'Choose card or wallet.' })
-    t.payments.push({
+    // A reward (D-075) lowers what the customer pays; the escrow amount stays the accepted bid, paid in full.
+    const { redemption, message } = usableRedemption(t, id, body.redemption_id, 'services')
+    if (message) return fail(422, message, { redemption_id: message })
+    const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id: null, service_request_id: r.service_request_id, payer_user_id: id,
       payee_technician_id: technicianIdOf(t, r), payee_company_id: null, amount: acceptedBid(t, r).proposed_price,
       method: body.method, status: 'held', created_at: now(),
-    })
+    }
+    t.payments.push(payment)
+    spendRedemption(redemption, payment)
     save()
     return HttpResponse.json({ request: requestDetail(t, r, id) }, { status: 201 })
   }),
@@ -403,6 +409,7 @@ export const jobHandlers = [
       if (r.status !== 'in_progress') return fail(422, 'Only a job in progress can be completed.')
       if (!invoiceOf(t, r)) return fail(422, 'Submit your invoice before completing the job.')
       payment.status = 'released'
+      payBonus(t, payment) // the technician's company, if they have one, gets a waiting payout bonus (D-076)
       invoiceOf(t, r).status = 'paid'
     } else {
       return fail(422, 'Choose in_progress or completed.', { status: 'Not a step a technician can take.' })

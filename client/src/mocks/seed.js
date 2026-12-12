@@ -1,12 +1,13 @@
 import { awardBadges, badgeRows, grant } from './badges.js'
 import { challengeRows, refreshChallenges } from './challenges.js'
+import { rewardRows } from './rewards.js'
 
 // Fake data for the fake API (DECISIONS D-033). Tables and columns follow report §3.11 / §3.12 and
 // values follow §3.12.2, so swapping in the real server changes where data comes from, not its shape.
 // Seed accounts have no password: the fake API lets them sign in with any password (see DemoAccounts).
 
 // Bump when the seed's shape changes, so browsers drop fake data saved by an older version.
-export const SEED_VERSION = 9
+export const SEED_VERSION = 12
 
 const at = '2026-11-02T09:00:00.000Z'
 const user = (user_id, user_type, first_name, last_name, email, phone_number, address_governorate, extra = {}) => ({
@@ -80,7 +81,7 @@ export function seed() {
     ...flow,
     payments: [...flow.payments, ...orderPayments(shop.orders, flow.payments.length)],
   }
-  const all = { ...tables, ...pointsAndDisputes(tables), ...support() }
+  const all = { ...tables, ...pointsAndDisputes(tables), ...support(), ...chats() }
   return withChallenges(withBadges(all))
 }
 
@@ -327,20 +328,13 @@ function serviceFlow() {
 // tier thresholds and privileges are sample values (DECISIONS D-060). Ledger rows are derived from the seed's
 // own events, so every point traces back to a job, an order, a review or a dispute (report §5 item 19).
 function pointsAndDisputes(t) {
-  // [rule_id, action, base_points, daily_cap, applies_to_role, is_penalty]
-  const point_rules = [
-    [1, 'job_completed', 100, null, 'technician', false], [2, 'order_delivered', 40, null, null, false],
-    [3, 'line_fulfilled', 60, null, 'company', false], [4, 'review_5star_received', 25, null, null, false],
-    [5, 'review_written', 10, 3, null, false], [6, 'request_on_time', 30, null, 'technician', false],
-    [7, 'referral_first_job', 150, null, null, false], [8, 'dispute_lost', 200, null, null, true],
-    [9, 'late_completion', 30, null, 'technician', true], [10, 'cancellation_after_accept', 50, null, null, true],
-  ].map(([rule_id, action, base_points, daily_cap, applies_to_role, is_penalty]) => ({ rule_id, action, base_points, daily_cap, applies_to_role, is_penalty }))
+  // Points come only from badges and challenge rewards (DECISIONS D-075): no point rule pays points, so
+  // `point_rules` has no rows and the ledger starts empty; withBadges() and withChallenges() fill it.
+  const point_rules = []
 
-  const tiers = [
-    ['Bronze', 0, {}], ['Silver', 500, { parts_discount_percent: 2 }],
-    ['Gold', 1000, { parts_discount_percent: 5, priority_support: true }],
-    ['Royal', 2000, { parts_discount_percent: 10, priority_support: true, featured_profile: true }],
-  ].map(([tier_name, min_lifetime_points, privileges]) => ({ tier_name, min_lifetime_points, privileges }))
+  // Tiers are standing only (D-075): benefits are rewards bought with points, so no tier carries privileges.
+  const tiers = [['Bronze', 0], ['Silver', 300], ['Gold', 800], ['Royal', 1500]]
+    .map(([tier_name, min_lifetime_points]) => ({ tier_name, min_lifetime_points, privileges: {} }))
 
   const paymentFor = (key, id) => t.payments.find((p) => p[key] === id).payment_id
   // [dispute, payment, request, raised_by, status, resolution, resolved_at]
@@ -351,36 +345,8 @@ function pointsAndDisputes(t) {
     [4, paymentFor('service_request_id', 11), 11, 4, 'rejected', 'The second visit was agreed before the job started and is part of it.', '2026-10-03T09:30:00Z'],
   ].map(([dispute_id, payment_id, request_id, raised_by, status, resolution, resolved_at]) => ({ dispute_id, payment_id, request_id, raised_by, status, resolution, resolved_at }))
 
-  const rule = Object.fromEntries(point_rules.map((r) => [r.action, r]))
-  const rows = []
-  const award = (user_id, action, reason, source_type, source_id, created_at) => {
-    const r = rule[action]
-    rows.push({ user_id, delta: r.is_penalty ? -r.base_points : r.base_points, reason, rule_id: r.rule_id, source_type, source_id, created_at, expires_at: null })
-  }
-
-  for (const req of t.service_requests.filter((r) => r.status === 'completed')) {
-    const tech = t.bids.find((b) => b.request_id === req.service_request_id && b.status === 'accepted').technician_id
-    const done = t.request_events.find((e) => e.request_id === req.service_request_id && e.status === 'completed').happened_at
-    award(tech, 'job_completed', `Job #${req.service_request_id} completed`, 'service_requests', req.service_request_id, done)
-    if (req.service_request_id === 11) award(tech, 'late_completion', `Job #11 needed a second visit`, 'service_requests', 11, done)
-    else award(tech, 'request_on_time', `Job #${req.service_request_id} finished on the booked day`, 'service_requests', req.service_request_id, done)
-  }
-  for (const o of t.orders.filter((x) => x.status === 'delivered')) {
-    award(o.placed_by_user_id, 'order_delivered', `Order #${o.order_id} delivered`, 'orders', o.order_id, o.order_date)
-    award(o.company_id, 'line_fulfilled', `Order #${o.order_id} fulfilled`, 'orders', o.order_id, o.order_date)
-  }
-  for (const rv of t.reviews) {
-    award(rv.reviewer_id, 'review_written', `Review #${rv.review_id} written`, 'reviews', rv.review_id, rv.review_date)
-    const subject = rv.technician_id ?? rv.company_id
-    if (rv.rating === 5 && subject) award(subject, 'review_5star_received', `Five-star review #${rv.review_id}`, 'reviews', rv.review_id, rv.review_date)
-  }
-  award(14, 'referral_first_job', 'Referred Khaled Shawky, who placed his first order', 'users', 15, '2026-09-14T12:20:00Z')
-  award(7, 'dispute_lost', 'Dispute #3 resolved against the company', 'disputes', 3, '2026-09-02T12:00:00Z')
-
-  const points_ledger = rows
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((r, i) => ({ ledger_id: i + 1, ...r }))
-  return { point_rules, tiers, points_ledger, disputes }
+  // Rewards bought with points (D-075); nobody has redeemed one yet.
+  return { point_rules, tiers, points_ledger: [], disputes, rewards: rewardRows(), redemptions: [] }
 }
 
 // Support tickets and the staff action log (report §3.12 rows 9 and 37; ticket_kind and status from §3.12.2).
@@ -403,6 +369,91 @@ function support() {
     { staff_id: 1, user_id: 6, action: 'verified', changed_at: '2026-07-04T09:30:00Z' },
   ]
   return { support_tickets, staff_manages_user }
+}
+
+// Chats (report §3.12 rows 26–27, DECISIONS D-072): 12 sessions and 40 messages (PLAN.md §5's demo seed) between people
+// who dealt with each other above: bids, jobs, orders, a join request, a ticket. `sender_role` 'i' is the initiator.
+function chats() {
+  // [session, initiator, receiver, status, [[role, minutes after the first message, text], ...], first message at]
+  const raw = [
+    [1, 3, 5, 'open', '2026-12-10T09:10:00Z', [
+      ['i', 0, 'Hi Ahmed, does your bid on my AC repair include refilling the gas?'],
+      ['r', 25, 'Yes. The 950 covers the refill and a pressure test, so you know it holds.'],
+      ['i', 40, 'Great. Could you come on Saturday morning?'],
+      ['r', 55, 'Saturday at 9 works for me. Accept the bid and it is booked.'],
+      ['i', 1460, 'I will accept it tonight, thanks!'],
+    ]],
+    [2, 3, 6, 'open', '2026-12-07T11:00:00Z', [
+      ['i', 0, 'Hello Youssef, the car still won’t start in the cold. Should I leave it unlocked for you?'],
+      ['r', 30, 'Please do, and leave the key with the doorman. I’ll check the starter first.'],
+      ['i', 34, 'Done. The doorman is Am Saber.'],
+    ]],
+    [3, 5, 14, 'open', '2026-12-08T08:30:00Z', [
+      ['i', 0, 'Good morning Laila, I’m on my way with the indoor unit. About 30 minutes.'],
+      ['r', 10, 'Thank you, the building gate is open.'],
+      ['i', 2900, 'The outdoor bracket needs a stronger wall plug. I’ll bring it tomorrow and finish then.'],
+      ['r', 2950, 'It has been four days now. When will it be done?'],
+    ]],
+    [4, 7, 5, 'open', '2026-11-16T14:00:00Z', [
+      ['i', 0, 'Ahmed, your Varta battery and air filters are out for delivery today.'],
+      ['r', 20, 'Thanks Hany. Can the driver call me 10 minutes before?'],
+      ['i', 26, 'Sure, I added a note to the order.'],
+    ]],
+    [5, 3, 7, 'closed', '2026-07-21T10:00:00Z', [
+      ['i', 0, 'Does the 70 Ah battery I bought come with a warranty?'],
+      ['r', 45, 'Yes, 18 months from the delivery date. Keep the invoice from your order page.'],
+      ['i', 60, 'Perfect, thank you.'],
+    ]],
+    [6, 1, 14, 'open', '2026-12-09T10:00:00Z', [
+      ['i', 0, 'Hello Laila, I’m following up on your ticket about the AC installation. I’ve asked Ahmed for a finish date.'],
+      ['r', 35, 'Thank you. I just want to know it will be done this week.'],
+      ['i', 1500, 'He confirmed he will finish on Saturday. Your payment stays in escrow until you confirm the job is done.'],
+    ]],
+    [7, 10, 7, 'open', '2026-12-08T12:00:00Z', [
+      ['i', 0, 'Hello, I asked to join Delta Auto Care when I signed up. Is there anything else you need from me?'],
+      ['r', 180, 'Hi Mahmoud, we’ll review it once TechSync verifies your account.'],
+      ['i', 200, 'Understood, thank you.'],
+    ]],
+    [8, 4, 5, 'archived', '2026-09-20T12:00:00Z', [
+      ['i', 0, 'Hi Ahmed, can you look at my AC before the weekend?'],
+      ['r', 50, 'I can come Thursday at 4.'],
+      ['i', 65, 'Thursday is fine.'],
+    ]],
+    [9, 6, 1, 'open', '2026-12-09T11:30:00Z', [
+      ['i', 0, 'I sent a ticket about my payout on request #4. Is anyone looking at it?'],
+      ['r', 40, 'Hi Youssef, the payment is in escrow. It is released to you when the job is completed.'],
+      ['i', 55, 'Ah, I see. So once I finish the job it shows up?'],
+    ]],
+    [10, 7, 6, 'open', '2026-12-11T07:45:00Z', [
+      ['i', 0, 'Youssef, can you cover the brake job at the workshop on Sunday?'],
+      ['r', 15, 'Yes, I’ll be there from 10.'],
+      ['i', 20, 'Great, thanks.'],
+      ['r', 900, 'Should I bring my own brake bleeding kit?'],
+    ]],
+    [11, 15, 5, 'open', '2026-12-10T21:05:00Z', [
+      ['i', 0, 'I booked your Thursday slot for the washing machine. It leaks from the door.'],
+      ['r', 30, 'Thanks Khaled. It is likely the door seal. I’ll bring one in case.'],
+      ['i', 42, 'Thank you!'],
+    ]],
+    [12, 9, 7, 'closed', '2026-10-01T09:00:00Z', [
+      ['i', 0, 'Hello Hany, would Delta stock our washer parts at the workshop?'],
+      ['r', 120, 'Not this quarter, we only do car parts for now.'],
+      ['i', 130, 'Understood. We’ll ask again next year.'],
+    ]],
+  ]
+  const plus = (iso, min) => new Date(new Date(iso).getTime() + min * 60_000).toISOString()
+  const chat_sessions = []
+  const messages = []
+  for (const [session_id, initiator_id, receiver_id, status, start, lines] of raw) {
+    // Everything has been read except the newest unanswered message, so a few chats show as unread.
+    lines.forEach(([sender_role, min, content], i) => {
+      const at = plus(start, min)
+      const is_read = status !== 'open' || i < lines.length - 1
+      messages.push({ session_id, message_id: i + 1, sender_role, content, is_read, created_at: at, updated_at: at })
+    })
+    chat_sessions.push({ session_id, initiator_id, receiver_id, status, created_at: start, updated_at: plus(start, lines.at(-1)[1]) })
+  }
+  return { chat_sessions, messages }
 }
 
 // One sign-in per area for the demo panel on the sign-in page.

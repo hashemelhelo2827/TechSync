@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { KeyRound, UserRound } from 'lucide-react'
+import { Building2, KeyRound, UserRound } from 'lucide-react'
+import { Link } from 'react-router'
 import Field, { SelectField } from '../../components/ui/Field.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { button } from '../../components/ui/button.js'
@@ -12,15 +13,22 @@ import { accountSchema, passwordSchema } from '../../lib/validation/account.js'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import { frame } from '../../components/ui/frame.js'
 
-// Customer functionalities 1 and 10, Technician functionality 11 (report §2.2, §2.3): the person's own details
-// (PUT /me) and password (PUT /me/password, sp_change_password). The email stays as signed up (D-047).
+// Account settings in every area (report §2.2–§2.7): Customer functionalities 1 and 10, Technician 11, Company 8 and
+// C5, Admin 1 and 7, Support 1 and 8. Everyone changes their password here (PUT /me/password, sp_change_password).
+// Customers, technicians and staff change their own details here too (PUT /me, D-047, D-073); a company's details
+// live on its Company profile page (PUT /companies/me), so its settings point there. Email stays as signed up.
 
 const LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'العربية (Arabic)' }]
 
+const ROLE = { admin: 'Admin', support: 'Support' }
+// The settings forms are blue in dark mode (D-074): Frost, navy into cobalt, instead of the toolbox's default Aurora.
+const TINT = { light: 'meadow', dark: 'frost' }
+
 export default function Settings() {
+  const { user } = useAuth()
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-      <DetailsForm />
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+      {user.user_type === 'company' ? <CompanyAccount user={user} /> : <DetailsForm />}
       <PasswordForm />
     </div>
   )
@@ -66,8 +74,9 @@ function DetailsForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="details-title" className={`${frame.toolbox} p-6 sm:p-8`}>
-      <FrameArt kind="toolbox" />
+      <FrameArt kind="toolbox" tint={TINT} />
       <Heading Icon={UserRound} id="details-title" title="Your details" note={`Signed in as ${user.email}. Your email can’t be changed here.`} />
+      {user.user_type === 'staff' && <StaffFacts user={user} />}
       <div className="grid gap-x-4 sm:grid-cols-2">
         <Field label="First name" autoComplete="given-name" error={err('first_name')} {...register('first_name')} />
         <Field label="Last name" autoComplete="family-name" error={err('last_name')} {...register('last_name')} />
@@ -86,6 +95,45 @@ function DetailsForm() {
         <Notice {...saved} />
       </div>
     </form>
+  )
+}
+
+// What a staff account is allowed to do (`staff` row, report §3.12 row 2). Read-only: it is set when the account is made.
+function StaffFacts({ user }) {
+  return (
+    <div className="mb-6 rounded-[14px] bg-select px-4 py-3">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+        <div><dt className="text-xs text-muted">Role</dt><dd className="mt-0.5 font-medium">{ROLE[user.role] ?? user.role}</dd></div>
+        <div><dt className="text-xs text-muted">Access level</dt><dd className="mt-0.5 font-medium">{user.privilege ? user.privilege.charAt(0).toUpperCase() + user.privilege.slice(1) : 'Standard'}</dd></div>
+        <div><dt className="text-xs text-muted">Department or shift</dt><dd className="mt-0.5 font-medium">{user.department_shift || 'Not set'}</dd></div>
+      </dl>
+      <p className="mt-2 text-xs text-muted">These are set when a staff account is made. You can’t change them here.</p>
+    </div>
+  )
+}
+
+// A company's account: who signs in and how to reach them. Everything but the email is edited on the Company profile.
+function CompanyAccount({ user }) {
+  const rows = [
+    ['Company', user.company_name],
+    ['Signs in with', user.email],
+    ['Account holder', `${user.first_name} ${user.last_name}`],
+    ['Phone number', user.phone_number],
+  ]
+  return (
+    <section aria-labelledby="details-title" className={`${frame.toolbox} p-6 sm:p-8`}>
+      <FrameArt kind="toolbox" tint={TINT} />
+      <Heading Icon={Building2} id="details-title" title="Your account" note="The email you sign in with can’t be changed here." />
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className="mt-0.5 truncate font-medium">{value || '—'}</dd></div>
+        ))}
+      </dl>
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-5">
+        <Link to="/company/profile" className={`${button.accent} rounded-full`}>Edit company profile</Link>
+        <p className="text-[13px] text-muted">Names, phone, address and the company’s registration details are all edited there.</p>
+      </div>
+    </section>
   )
 }
 
@@ -111,7 +159,7 @@ function PasswordForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="password-title" className={`${frame.toolbox} p-6 sm:p-8`}>
-      <FrameArt kind="toolbox" />
+      <FrameArt kind="toolbox" tint={TINT} />
       <Heading Icon={KeyRound} id="password-title" title="Password" note="At least 8 characters." />
       <Field label="Current password" type="password" autoComplete="current-password" error={err('current_password')} {...register('current_password')} />
       <Field label="New password" type="password" autoComplete="new-password" error={err('new_password')} {...register('new_password')} />

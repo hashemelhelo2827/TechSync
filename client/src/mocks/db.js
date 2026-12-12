@@ -36,7 +36,10 @@ export function publicUser(id) {
   if (!u) return null
   const { hashed_password: _hidden, ...out } = u
   if (u.user_type === 'staff') {
-    out.role = t.staff.find((s) => s.user_id === id).role
+    const s = t.staff.find((row) => row.user_id === id)
+    out.role = s.role
+    out.privilege = s.privilege
+    out.department_shift = s.department_shift
   } else if (u.user_type === 'company') {
     const c = t.companies.find((row) => row.user_id === id)
     out.company_name = c.company_name

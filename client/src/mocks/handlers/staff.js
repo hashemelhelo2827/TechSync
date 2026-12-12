@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, nextId, publicUser, save } from '../db.js'
 import { blank, clean, currentUserId, fail, hash } from './http.js'
 import { requestSummary } from './jobs.js'
+import { bonusOf, discountOf } from '../rewards.js'
 
 // Fake Staff and Support endpoints (PLAN.md §4 "Staff", "Support"; one staff account does both, D-059).
 // Shapes: docs/api/CONTRACT.md "Staff". Statuses: report §3.12.2.
@@ -111,6 +112,8 @@ function paymentView(t, p) {
   const d = t.disputes.filter((x) => x.payment_id === p.payment_id || (req && x.request_id === req.service_request_id)).at(-1)
   return {
     ...p,
+    discount: discountOf(t, p),
+    bonus: bonusOf(t, p),
     payer: person(t, p.payer_user_id),
     payee: person(t, p.payee_technician_id ?? p.payee_company_id),
     request: req && { service_request_id: req.service_request_id, status: req.status, service: t.services.find((s) => s.service_id === req.service_id).name },

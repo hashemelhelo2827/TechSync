@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
 import { buyerOrder } from './account.js'
+import { spendRedemption, usableRedemption } from '../rewards.js'
 import { serviceOf, technicianIdOf } from './jobs.js'
 
 // Fake Technician endpoints beyond the job loop (PLAN.md §4 "Technician"; DECISIONS D-047): availability
@@ -212,6 +213,9 @@ export const technicianHandlers = [
     if (blank(body.location_governorate)) fields.location_governorate = 'Choose the governorate.'
     if (blank(body.location_street)) fields.location_street = 'Enter the street and building.'
     if (!METHODS.includes(body.method)) fields.method = 'Choose how to pay.'
+    // A reward (D-075) lowers what the buyer pays for this order; the company is paid the full total.
+    const { redemption, message } = usableRedemption(t, id, body.redemption_id, 'orders')
+    if (message) fields.redemption_id = message
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
     const rows = []
     for (const line of lines) {
@@ -234,10 +238,12 @@ export const technicianHandlers = [
     rows.forEach(({ row, qty }) => { row.stock_qty -= qty })
     t.orders.push(order)
     t.order_items.push(...items)
-    t.payments.push({
+    const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id, service_request_id: null, payer_user_id: id,
       payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method, status: 'held', created_at: order.order_date,
-    })
+    }
+    t.payments.push(payment)
+    spendRedemption(redemption, payment)
     save()
     return HttpResponse.json({ order: buyerOrder(t, order) }, { status: 201 })
   }),

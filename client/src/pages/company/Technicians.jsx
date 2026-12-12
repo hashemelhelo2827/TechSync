@@ -1,3 +1,4 @@
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -54,6 +55,12 @@ export default function Technicians() {
           <p className="font-medium">{fullName(t)}</p>
           <p className="text-xs text-muted">{t.phone_number}</p>
         </div>
+      ),
+    },
+    {
+      key: 'message', header: <span className="sr-only">Message</span>,
+      cell: (t) => (
+        <MessageLink person={{ ...t, user_type: 'technician' }} />
       ),
     },
     { key: 'skills', header: 'Skills', cell: (t) => <span className="text-[13px]">{t.skills.join(', ') || '—'}</span> },
