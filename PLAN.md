@@ -127,7 +127,7 @@ Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth
 | Group | Endpoints |
 |---|---|
 | Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` (with `slot_id` = direct booking, D-044) · `GET /requests/mine` (technicians: their jobs, D-044) · `GET /requests/:id` (with its status events, D-044; staff read any request, D-064) · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` (optional `redemption_id`, D-075) · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
-| Technician | `GET/PUT /me/technician` (D-047) · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` (customers too, D-047) · `POST /orders` (payment held until delivery, D-047; optional `redemption_id`, D-075) · `GET /me/stats` |
+| Technician | `GET/PUT /me/technician` (D-047) · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` (customers too, D-047) · `POST /orders` (payment held until delivery, D-047; optional `redemption_id`, D-075; customers too, D-078) · `GET /me/stats` |
 | Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
 | Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` (D-066) · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/rewards` (D-075) · `CRUD /staff/badges`, `/staff/challenges` (D-070; server notes: `docs/api/BACKEND_HANDOFF.md`, D-071) |
 | Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` (D-064) · `GET /support/users/:id` (served to the one staff account with the Staff rows, D-059; shapes in `docs/api/CONTRACT.md` "Staff", D-063) |
@@ -166,6 +166,7 @@ Legend: `R` = route, `P` = page, `S` = SQL object.
 7 escrow payment → `POST /requests/:id/pay` (with a reward, D-075) · Checkout · `sp_accept_bid`/`payments`
 8 review technician → `POST /reviews` · WriteReview · `reviews` XOR
 9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · MyPayments, MyOrders (shared, D-048)
+(beyond the 10) order parts → `GET /parts`, `POST /orders` · Parts (shared with technicians, D-078) · `sp_place_order`
 10 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
 
 **Technician (12)**

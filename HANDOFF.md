@@ -1,16 +1,16 @@
-# HANDOFF — TechSync frontend (as of D-077, 2026-12-12)
+# HANDOFF — TechSync frontend (as of D-078, 2026-12-12)
 
 ## 1. Goal
 Build the full TechSync React frontend (Customer, Technician, Company, Staff areas) against an MSW fake API, following `PLAN.md`, the schema report and `docs/api/CONTRACT.md`. Moaz owns both frontend lanes, and the scope is **frontend only**: the fake API stands in for the server.
 
 ## 2. State
-- **Pushed** to GitHub, branch `feat/moaz` (last commit `f89ebbb`, "Front end design, almost finished…"). The working tree is clean apart from the untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`, `Vertical flexboxes 3.jpeg`), which were left out of the commit on purpose.
-- **Not committed**: D-072 (Messages), D-073 (Settings), D-074 (visual fixes), D-075 (badges → points → rewards) and D-076 (company payout bonuses, steady sign-up background) are in the working tree only; commit when Moaz says so.
-- **Tests and lint**: 108/108 tests pass (`npx vitest run`), and `npx oxlint src` is clean. `SEED_VERSION = 12`.
+- **Merged**: D-072 to D-077 ("FrontEnd completed") are on `main` as PR #4, squash-merged (`646266b`). **Pushed, not merged**: D-078 (customers order parts) on branch `feat/customer-parts`, one commit on top of `main`; open a PR into `main` and squash-merge it (AGENTS.md: agents don't merge). The remote `feat/moaz` holds old pre-squash history and can be deleted. The untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`, `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
+- **Not committed**: nothing.
+- **Tests and lint**: 109/109 tests pass (`npx vitest run`), and `npx oxlint src` is clean. `SEED_VERSION = 12`.
 - **Built**: every sidebar page in all four areas. Settings for Company and Staff is D-073.
   - **Messages** in all four areas (D-072): `pages/shared/Messages.jsx`, `mocks/handlers/chats.js`, `components/domain/MessageLink.jsx`, CONTRACT "Chats".
   - **Customer and Technician**: everything, including Points and badges, the leaderboard and challenges (D-068, D-069).
-  - **Rewards** (D-075): points come only from badges and challenges and are spent on discounts (`mocks/rewards.js`, `GET /rewards`, `POST /rewards/:id/redeem`), used at customer Checkout and in the technician parts cart (`redemption_id`). Companies buy payout bonuses, added to their next released payment (D-076).
+  - **Rewards** (D-075): points come only from badges and challenges and are spent on discounts (`mocks/rewards.js`, `GET /rewards`, `POST /rewards/:id/redeem`), used at customer Checkout and in the parts cart (`redemption_id`). Customers order parts too, from the shared `pages/shared/Parts.jsx` (D-078). Companies buy payout bonuses, added to their next released payment (D-076).
   - **Company**: everything.
   - **Staff** (`/staff`): Overview, Tickets, Service requests, Disputes, Payments, Users, Staff accounts, Reports and Points rules (rewards, badges, challenges; D-070, D-075, `pages/staff/RuleBuilder.jsx`).
 - **Backend handoff**: `docs/api/BACKEND_HANDOFF.md` (D-071) lists everything the server must match. **Update it whenever an endpoint, a server rule or a sample value changes.**
@@ -21,7 +21,7 @@ Build the full TechSync React frontend (Customer, Technician, Company, Staff are
 2a. ~~Badge points buy rewards~~: done (D-075); companies' payout bonuses are D-076.
 3. **For each item**:
    - a handler, a CONTRACT section and a PLAN §4 note if needed;
-   - a DECISIONS row (**next is D-078**);
+   - a DECISIONS row (**next is D-079**);
    - tests;
    - screenshots in light, dark and at 390px;
    - an update to the status table in `handout.md` (§10) and to `BACKEND_HANDOFF.md`.

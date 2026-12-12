@@ -48,6 +48,7 @@ It doesn't define any shapes itself: when it disagrees with `CONTRACT.md`, `CONT
 | D-075 | **Rewards.** Added: `GET /rewards`, `POST /rewards/:id/redeem`, `CRUD /staff/rewards`; `POST /requests/:id/pay` and `POST /orders` take an optional `redemption_id`; payments in `GET /payments/mine`, `GET /orders/mine`, `GET /requests/:id` and `GET /staff/payments` carry `discount`. **Removed:** `GET`/`PATCH /staff/point-rules` (no rules fire any more). Reports: `points` has `spent` and `by_source`; the ledger report drops `action` and its `rule` grouping. *Needs a schema migration* (§5). | `points.js`, `staffPoints.js`, `jobs.js`, `technician.js`, `account.js`, `staff.js`, `reports.js`, `mocks/rewards.js` |
 | D-075 (Q-012) | Added: `PATCH /chats/:id` `{ status }`, either participant: open → closed or archived, closed → archived. | `chats.js` |
 | D-076 | Company rewards: `rewards.applies_to` gains `payouts`; `GET /rewards` lists them to companies. `GET /companies/me/orders` adds `bonus`; `GET /staff/payments` adds `bonus`. No new endpoint. Also in D-076, frontend only: the sign-up page drops its "Staff accounts are created by an administrator" line (staff accounts still come only from `POST /staff/admins`) and its background no longer re-scatters. | `mocks/rewards.js` (`payBonus`, `bonusOf`), `company.js`, `jobs.js`, `staff.js`, `staffPoints.js` |
+| D-078 | Customers order parts: the customer area gets the parts catalog, so `POST /orders` is called by customers as well as technicians (already allowed by T3 and report §5 item 24; the route guard must accept both). `orders` rewards are usable by customers too (`GET /rewards` lists them; `redemption_id` on their `POST /orders`). No new endpoint or column. | `technician.js` (`me(request, 'buyer')`), `mocks/rewards.js` (`USABLE_BY`) |
 
 `/companies/me/dashboard` is dropped from PLAN.md §6 (Q-004 closed by D-075): the company Overview page is built from `GET /companies/me/orders`, `/inventory`, `/sales` and `/technicians`.
 
@@ -96,7 +97,7 @@ Q-011 rows wrongly named them, and D-071 corrects this.
 6. **Joining a challenge** is a single INSERT into `user_challenges`: `409` if the user has already joined, `422` once
    the challenge has ended.
 7. **Rewards (D-075).** `POST /rewards/:id/redeem`, in one transaction: check the account type may use it
-   (`services` → customers, `orders` → technicians, `payouts` → companies), `stock > 0` (`409`) and the balance (`422`); insert the
+   (`services` → customers, `orders` → technicians and customers, `payouts` → companies), `stock > 0` (`409`) and the balance (`422`); insert the
    `redemptions` row (`pending`, `payment_id NULL`); write a ledger row `delta = -point_cost, rule_id NULL,
    source_type 'redemptions', source_id redemption_id`; `stock - 1`.
 8. **Using a reward.** `sp_accept_bid`'s pay step and `sp_place_order` take an optional `redemption_id`: it must be the

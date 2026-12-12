@@ -423,7 +423,7 @@ Technician functionality 7. Query `q` (matches name, brand, model number or comp
 
 ### `POST /orders`
 
-Technician functionality 8, `sp_place_order`. One company per order (D-006). Body `{ company_id,
+Technician functionality 8, and customers too (report §5 item 24, D-078), `sp_place_order`. One company per order (D-006). Body `{ company_id,
 items: [{ part_id, qty }], location_governorate, location_district, location_city, location_street,
 method: "card" | "wallet" | "cash", redemption_id? }`. Every line must be listed by that company (`422`) with enough stock
 (`409`). Takes the stock, stores `unit_price_at_order`, sets `total_price`, `status = placed`, and creates a
@@ -484,7 +484,7 @@ challenge the account can't take part in, `409` when already joined, `422` once 
 ### `GET /rewards`
 
 D-075. `{ balance, rewards, redemptions }`. `rewards`: the `rewards` rows the caller's account type can use, cheapest first:
-`services` for customers, `orders` for technicians, `payouts` for companies (D-076: a bonus on the next payment released to
+`services` and `orders` for customers (D-078), `orders` for technicians, `payouts` for companies (D-076: a bonus on the next payment released to
 the company, used automatically, so it never appears in a checkout body).
 `redemptions`: the caller's, newest first, each the `redemptions` row plus `reward` (the row) and `payment`
 (`{ payment_id, order_id, service_request_id, amount }` once used, else `null`).
