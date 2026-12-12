@@ -14,7 +14,8 @@ import { GOVERNORATES } from '../../lib/validation/company.js'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import { frame } from '../../components/ui/frame.js'
 
-// Technician functionalities 7 and 8 (report §2.3): browse parts that companies list, and order them.
+// Technician functionalities 7 and 8 (report §2.3), and customers too (report §5 item 24, D-078): browse parts that
+// companies list, and order them.
 // GET /parts?q=, POST /orders (sp_place_order). An order is with one company (D-006), so the cart is split by
 // company and checking out places one order per company. The payment is held until delivery (D-047).
 // A reward bought with points (GET /rewards, D-075) takes its discount off one order: the biggest, when the cart is
@@ -155,7 +156,7 @@ function Cart({ lines, setQty, placed, onPlaced }) {
       {placed && lines.length === 0 && (
         <div className="mx-4 mb-4 rounded-[14px] bg-accent-soft px-4 py-3 text-sm">
           <p role="status" className="font-semibold">{placed.length === 1 ? `Order ${placed[0].order_id} placed.` : `Orders ${placed.map((o) => o.order_id).join(' and ')} placed.`}</p>
-          <p className="text-[13px] text-muted">Your payment is held until the parts arrive. <Link to="/technician/orders" className="font-medium text-accent-text underline-offset-2 hover:underline">Track your orders</Link></p>
+          <p className="text-[13px] text-muted">Your payment is held until the parts arrive. <Link to={`/${user.user_type}/orders`} className="font-medium text-accent-text underline-offset-2 hover:underline">Track your orders</Link></p>
         </div>
       )}
       {lines.length === 0 ? (
