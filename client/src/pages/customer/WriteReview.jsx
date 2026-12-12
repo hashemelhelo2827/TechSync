@@ -4,11 +4,13 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Star } from 'lucide-react'
 import BackLink from '../../components/ui/BackLink.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName } from '../../lib/format.js'
 import { useApi } from '../../lib/useApi.js'
 import { reviewSchema } from '../../lib/validation/jobs.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 8 (report §2.2): rate and review the technician after a completed job. The review's
 // one subject is the technician, with the request as its context (report §5 item 16). POST /reviews.
@@ -36,7 +38,8 @@ function ReviewForm({ request: r }) {
     return (
       <div className="flex flex-col gap-5">
         <BackLink to={back}>Request #{r.service_request_id}</BackLink>
-        <section className={`${tile} max-w-xl p-6 text-sm`}>
+        <section className={`${frame.clipboard} max-w-xl p-6 text-sm`}>
+          <FrameArt kind="clipboard" />
           <p className="font-semibold">{r.review ? 'You already reviewed this job.' : 'You can review once the job is completed.'}</p>
           <Link to={back} className={`${button.secondary} mt-4`}>Back to the request</Link>
         </section>
@@ -56,7 +59,8 @@ function ReviewForm({ request: r }) {
   return (
     <div className="flex flex-col gap-5">
       <BackLink to={back}>Request #{r.service_request_id}</BackLink>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className={`${tile} max-w-xl p-6 sm:p-8`}>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className={`${frame.toolbox} max-w-xl p-6 sm:p-8`}>
+        <FrameArt kind="toolbox" />
         <h2 className="text-xl font-semibold tracking-tight">How did {fullName(r.technician)} do?</h2>
         <p className="mt-1 text-sm text-muted">{r.service.name}, request #{r.service_request_id}. Your review appears on {r.technician.first_name}'s profile.</p>
 

@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import BackLink from '../../components/ui/BackLink.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { date, fullName, money } from '../../lib/format.js'
 import { fullAddress } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionality 9 (report §2.3): bill the customer for a job in progress. The amount is the
 // price agreed and held in escrow, so the invoice and the payment always match (DECISIONS D-044).
@@ -38,7 +40,8 @@ export default function SubmitInvoice() {
   return (
     <div className="flex flex-col gap-5">
       <BackLink to={back}>Job #{r.service_request_id}</BackLink>
-      <section aria-labelledby="invoice-title" className={`${tile} max-w-xl p-6 sm:p-8`}>
+      <section aria-labelledby="invoice-title" className={`${frame.clipboard} max-w-xl p-6 sm:p-8`}>
+        <FrameArt kind="clipboard" />
         <h2 id="invoice-title" className="text-xl font-semibold tracking-tight">Invoice</h2>
         <p className="mt-1 text-sm text-muted">For {fullName(r.customer)}, {fullAddress(r)}</p>
         <table className="mt-6 w-full text-sm">

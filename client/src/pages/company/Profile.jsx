@@ -8,6 +8,8 @@ import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { useApi } from '../../lib/useApi.js'
 import { GOVERNORATES, profileSchema } from '../../lib/validation/company.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Company functionalities 2 and C1 (report §2.4, §2.7): the company's details, owner, contact person and
 // address. GET/PUT /companies/me. Email changes and passwords belong to Settings.
@@ -64,7 +66,8 @@ function ProfileForm({ company }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="rounded-[20px] bg-card shadow-tile dark:shadow-none dark:ring-1 dark:ring-line p-6 sm:p-9">
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className={`${frame.toolbox} is-deep p-6 sm:p-9`}>
+      <FrameArt kind="toolbox" />
       <Section title="Company" note="Shown on your parts, orders and reviews.">
         <Field label="Company name" autoComplete="organization" error={err('company_name')} {...register('company_name')} />
         <SelectField label="What your company does" options={COMPANY_TYPES} error={err('company_type')}

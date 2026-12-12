@@ -3,11 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { CreditCard, ShieldCheck, Wallet } from 'lucide-react'
 import BackLink from '../../components/ui/BackLink.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName, money } from '../../lib/format.js'
 import { slotLabel } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 7 (report §2.2): pay the agreed price into escrow. TechSync holds it until the
 // technician completes the job, then releases it (report §5 items 2 and 17). Only the method is stored,
@@ -47,7 +49,8 @@ export default function Checkout() {
     <div className="flex flex-col gap-5">
       <BackLink to={back}>Request #{r.service_request_id}</BackLink>
       <div className="grid max-w-4xl gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start">
-        <section aria-labelledby="summary-title" className={`${tile} p-6`}>
+        <section aria-labelledby="summary-title" className={`${frame.clipboard} p-6`}>
+          <FrameArt kind="clipboard" />
           <h2 id="summary-title" className="text-[15px] font-semibold">You're paying for</h2>
           <dl className="mt-4 flex flex-col gap-3 text-sm">
             <div className="flex justify-between gap-4"><dt className="text-muted">Service</dt><dd className="text-right">{r.service.name}</dd></div>
@@ -62,7 +65,8 @@ export default function Checkout() {
         </section>
 
         {payable ? (
-          <form onSubmit={pay} className={`${tile} p-6`}>
+          <form onSubmit={pay} className={`${frame.toolbox} p-6`}>
+            <FrameArt kind="toolbox" />
             <fieldset>
               <legend className="text-[15px] font-semibold">Pay with</legend>
               <div className="mt-4 flex flex-col gap-2.5">
@@ -84,7 +88,8 @@ export default function Checkout() {
             </button>
           </form>
         ) : (
-          <section className={`${tile} p-6 text-sm`}>
+          <section className={`${frame.track} p-6 text-sm`}>
+            <FrameArt kind="track" />
             <p className="font-semibold">{r.payment ? 'This request is already paid.' : 'There is nothing to pay yet.'}</p>
             <p className="mt-1 text-muted">{r.payment ? `${money(r.payment.amount)} is ${r.payment.status === 'held' ? 'held in escrow' : r.payment.status}.` : 'You pay once you accept a bid, or the technician accepts your booking.'}</p>
             <Link to={back} className={`${button.secondary} mt-4`}>Back to the request</Link>

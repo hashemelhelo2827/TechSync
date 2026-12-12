@@ -82,7 +82,7 @@ const bidView = (t, b) => {
 }
 
 // A request in a list. `forOutsider` hides the street from a technician who isn't on the job yet.
-function requestSummary(t, r, { forOutsider = false } = {}) {
+export function requestSummary(t, r, { forOutsider = false } = {}) {
   const payment = paymentOf(t, r)
   const slot = slotOf(t, r)
   const out = {
@@ -101,20 +101,20 @@ function requestSummary(t, r, { forOutsider = false } = {}) {
   return out
 }
 
-// One request with its history. The customer sees every bid; a technician sees only their own.
-function requestDetail(t, r, viewerId) {
-  const isCustomer = viewerId === r.customer_id
+// One request with its history. The customer and staff see every bid; a technician sees only their own.
+function requestDetail(t, r, viewerId, { staff = false } = {}) {
+  const seesAll = viewerId === r.customer_id || staff
   const onJob = technicianIdOf(t, r) === viewerId
   const review = t.reviews.find((v) => v.service_request_id === r.service_request_id && v.reviewer_id === r.customer_id)
   const payment = paymentOf(t, r)
   return {
-    ...requestSummary(t, r, { forOutsider: !isCustomer && !onJob }),
+    ...requestSummary(t, r, { forOutsider: !seesAll && !onJob }),
     events: t.request_events
       .filter((e) => e.request_id === r.service_request_id)
       .sort((a, b) => a.happened_at.localeCompare(b.happened_at) || a.event_id - b.event_id)
       .map((e) => ({ event_id: e.event_id, status: e.status, happened_at: e.happened_at, actor: person(t, e.actor_user_id) })),
     bids: t.bids
-      .filter((b) => b.request_id === r.service_request_id && (isCustomer || b.technician_id === viewerId))
+      .filter((b) => b.request_id === r.service_request_id && (seesAll || b.technician_id === viewerId))
       .map((b) => bidView(t, b)),
     payment: payment && { payment_id: payment.payment_id, amount: payment.amount, method: payment.method, status: payment.status, created_at: payment.created_at },
     invoice: invoiceOf(t, r),
@@ -261,8 +261,10 @@ export const jobHandlers = [
     if (error) return error
     const r = findRequest(t, params)
     const biddable = r && r.status === 'open' && r.request_type === 'posted' && t.technicians.some((x) => x.user_id === id)
-    if (!r || (r.customer_id !== id && technicianIdOf(t, r) !== id && !biddable)) return fail(404, 'No request with that number.')
-    return HttpResponse.json({ request: requestDetail(t, r, id) })
+    // Staff read any request in full to monitor it (Support functionality 3, DECISIONS D-064).
+    const staff = t.staff.some((s) => s.user_id === id)
+    if (!r || (r.customer_id !== id && technicianIdOf(t, r) !== id && !biddable && !staff)) return fail(404, 'No request with that number.')
+    return HttpResponse.json({ request: requestDetail(t, r, id, { staff }) })
   }),
 
   // The customer cancels a request that hasn't started. A held payment is refunded and the slot freed.

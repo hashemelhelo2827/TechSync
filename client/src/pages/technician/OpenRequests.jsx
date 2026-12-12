@@ -8,12 +8,14 @@ import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Tag from '../../components/ui/Tag.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { dateShort, money, number } from '../../lib/format.js'
 import { bidPrice, duration, where } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 import { bidSchema } from '../../lib/validation/jobs.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionality 4 (report §2.3): requests customers posted for bids, and a bid on one.
 // GET /requests/open, POST /requests/:id/bids. The street stays hidden until the technician is on the job.
@@ -63,7 +65,8 @@ export default function OpenRequests() {
       ) : (
         <ul className="grid gap-4 xl:grid-cols-2">
           {visible.map((r) => (
-            <li key={r.service_request_id} className={`${tile} flex flex-col gap-4 p-5`}>
+            <li key={r.service_request_id} className={`${frame.clipboard} flex flex-col gap-4 p-5`}>
+              <FrameArt kind="clipboard" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-[17px] font-semibold tracking-tight">{r.service.name}</h2>

@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowDownLeft, ArrowUpRight, FileText } from 'lucide-react'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import StatCard from '../../components/ui/StatCard.jsx'
+import { CogShape, DroneShape, HexNutShape, ParcelShape, ShapeStat } from '../../components/ui/Shapes.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import { useAuth } from '../../lib/auth/context.js'
 import { dateShort, fullName, money, statusLabel } from '../../lib/format.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionalities 7 and 9 (report §2.2): every payment the person made, for a job or a parts order,
 // and the invoice behind a job's payment. A technician also sees the money paid to them. GET /payments/mine.
@@ -61,12 +63,23 @@ export default function MyPayments() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Paid" value={money(sum(out.filter((p) => p.status === 'released')))} note="Jobs confirmed and parts delivered" />
-        <StatCard label="In escrow" value={money(sum(out.filter((p) => p.status === 'held')))} note="Released when the work or parts arrive" />
-        {area === 'technician'
-          ? <StatCard label="Paid to you" value={money(sum(incoming.filter((p) => p.status === 'released')))} note={`${money(sum(incoming.filter((p) => p.status === 'held')))} still in escrow`} />
-          : <StatCard label="Refunded" value={money(sum(out.filter((p) => p.status === 'refunded')))} note="Cancelled orders and jobs" />}
+      {/* Paid money turns the cog, escrow holds the nut, refunds go back in the parcel, pay comes in by drone (D-055). */}
+      <div className="grid items-center gap-x-6 gap-y-8 sm:grid-cols-3">
+        <CogShape label="Paid" className="mx-auto max-w-[15rem]">
+          <ShapeStat label="Paid" value={money(sum(out.filter((p) => p.status === 'released')))} note="Jobs confirmed and parts delivered" />
+        </CogShape>
+        <HexNutShape label="In escrow" className="mx-auto max-w-[15rem]">
+          <ShapeStat label="In escrow" value={money(sum(out.filter((p) => p.status === 'held')))} note="Released when the work or parts arrive" />
+        </HexNutShape>
+        {area === 'technician' ? (
+          <DroneShape label="Paid to you" className="mx-auto max-w-[17rem]" cargo={<p className="shape-note leading-tight">{money(sum(incoming.filter((p) => p.status === 'held')))} in escrow</p>}>
+            <ShapeStat label="Paid to you" value={money(sum(incoming.filter((p) => p.status === 'released')))} />
+          </DroneShape>
+        ) : (
+          <ParcelShape label="Refunded" className="mx-auto max-w-[14rem]">
+            <ShapeStat label="Refunded" value={money(sum(out.filter((p) => p.status === 'refunded')))} note="Cancelled orders and jobs" />
+          </ParcelShape>
+        )}
       </div>
       <Table caption="Your payments" columns={columns} rows={payments} rowKey={(p) => p.payment_id} initialSort={{ key: 'date', dir: 'desc' }} empty="No payments yet. They show up here once you pay for a job or an order." />
       {invoice && <InvoiceCard payment={invoice} onClose={() => setShown(null)} />}
@@ -77,8 +90,8 @@ export default function MyPayments() {
 function InvoiceCard({ payment: p, onClose }) {
   const i = p.invoice
   return (
-    <section aria-labelledby="invoice-title" className="relative overflow-hidden rounded-[20px] bg-card p-6 shadow-float ring-1 ring-accent/25 sm:ml-auto sm:w-[420px]">
-      <span className="absolute inset-y-0 left-0 w-1.5 bg-accent" aria-hidden="true" />
+    <section aria-labelledby="invoice-title" className={`${frame.clipboard} relative p-6 sm:ml-auto sm:w-[420px]`}>
+      <FrameArt kind="clipboard" />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="invoice-title" className="text-[15px] font-semibold">Invoice {i.invoice_id}</h2>

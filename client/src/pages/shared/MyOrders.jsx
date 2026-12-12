@@ -5,11 +5,12 @@ import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { tile } from '../../components/ui/button.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { dateShort, money, number, statusLabel } from '../../lib/format.js'
 import { fullAddress } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 9, Technician functionality 8 (report §2.2, §2.3): the spare-parts orders this person
 // placed, each with its company, lines and payment. GET /orders/mine. The company moves an order from placed to
@@ -37,7 +38,8 @@ export default function MyOrders() {
   return (
     <div className="flex flex-col gap-5">
       {technician && <AddTile to="/technician/parts" title="Order parts" note="Browse what companies have in stock" className="self-start" />}
-      <section aria-labelledby="orders-title" className={tile}>
+      <section aria-labelledby="orders-title" className={frame.conveyor}>
+        <FrameArt kind="conveyor" />
         <TileHeader id="orders-title" title="Your orders" count={shown.length} note={orders.length ? `${number(orders.length)} in all, ${money(orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.total_price, 0))} spent` : undefined}>
           <div role="radiogroup" aria-label="Show" className="flex gap-1">
             {FILTERS.map((f) => (

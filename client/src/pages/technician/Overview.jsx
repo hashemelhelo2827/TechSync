@@ -3,16 +3,17 @@ import RoleArt from '../../components/domain/RoleArt.jsx'
 import BarChart from '../../components/ui/BarChart.jsx'
 import ChartCard from '../../components/ui/ChartCard.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import ProgressRing from '../../components/ui/ProgressRing.jsx'
 import Spotlight from '../../components/ui/Spotlight.jsx'
-import StatCard from '../../components/ui/StatCard.jsx'
+import { CaliperShape, HardHatShape, HexNutShape, ShapeStat, ToolboxShape } from '../../components/ui/Shapes.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { fullName, money, moneyWhole, month, monthShort, number } from '../../lib/format.js'
 import { slotLabel, technicianNext, waitingFor, where } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionalities 6 and 12 (report §2.3): what needs the technician today, and how their work is going.
 // GET /me/stats (figures and six months of earnings) and GET /requests/mine (jobs and bookings).
@@ -45,26 +46,21 @@ export default function Overview() {
             {todo.length || bookings.length ? `You have ${todo.length} ${todo.length === 1 ? 'job' : 'jobs'} on and ${bookings.length} ${bookings.length === 1 ? 'booking' : 'bookings'} to answer.` : 'Nothing is waiting on you. Find new work in open requests.'}
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard label="Earned" value={moneyWhole(s.earned)} note={`${money(s.in_escrow)} still in escrow`} />
-          <StatCard label="Jobs completed" value={number(s.completed_jobs)} note={`${number(s.active_jobs)} on now`} />
-          <div className={`${tile} flex items-center gap-4 p-5`}>
-            <ProgressRing value={s.bids_won} max={s.bids_sent} label={`${s.bids_won} of ${s.bids_sent} bids won`} size={60} />
-            <div>
-              <p className="text-[13px] text-muted">Bids won</p>
-              <p className="mt-1 text-[22px] leading-none font-semibold">{s.bids_won} <span className="text-sm font-normal text-muted">of {s.bids_sent}</span></p>
-              <p className="mt-1.5 text-xs text-muted">{s.bids_pending} waiting for an answer</p>
-            </div>
-          </div>
-          <div className={`${tile} flex items-center gap-4 p-5`}>
-            {s.rating_cache != null
-              ? <ProgressRing value={s.rating_cache} max={5} tone="brass" label={`Rated ${Number(s.rating_cache).toFixed(1)} out of 5`} size={60}>{Number(s.rating_cache).toFixed(1)}</ProgressRing>
-              : <Tag tone="brass">New</Tag>}
-            <div>
-              <p className="text-[13px] text-muted">Your rating</p>
-              <Link to="/technician/profile" className="mt-1 block text-[13px] font-medium text-accent-text hover:underline">See your reviews</Link>
-            </div>
-          </div>
+        <div className="grid items-center gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+          <HexNutShape label="Earned" className="mx-auto max-w-[15rem]">
+            <ShapeStat label="Earned" value={moneyWhole(s.earned)} note={`${money(s.in_escrow)} still in escrow`} />
+          </HexNutShape>
+          <ToolboxShape label="Jobs completed" tint={{ light: 'tide', dark: 'oceanic' }} className="mx-auto max-w-[15rem]" lid={<p className="shape-label leading-tight">Jobs completed</p>}>
+            <ShapeStat value={number(s.completed_jobs)} note={`${number(s.active_jobs)} on now`} />
+            <p className="shape-note"><Link to="/technician/jobs">My jobs</Link></p>
+          </ToolboxShape>
+          <HardHatShape label="Your rating" tint={{ light: 'winterneva', dark: 'oceanic' }} className="mx-auto max-w-[15rem] sm:col-span-2 xl:col-span-1">
+            <ShapeStat label="Your rating" value={s.rating_cache != null ? `${Number(s.rating_cache).toFixed(1)} of 5` : 'New'} />
+            <p className="shape-note mt-1"><Link to="/technician/profile">See your reviews</Link></p>
+          </HardHatShape>
+          <CaliperShape label="Bids won" className="mx-auto w-full max-w-[26rem] sm:col-span-2 xl:col-span-3" reading={<p className="shape-note">{number(s.bids_pending)} waiting for an answer</p>}>
+            <ShapeStat label="Bids won" value={`${number(s.bids_won)} of ${number(s.bids_sent)}`} />
+          </CaliperShape>
         </div>
       </div>
 
@@ -91,7 +87,8 @@ export default function Overview() {
           <BarChart data={s.months} category="month" value="earned" formatValue={money} formatLabel={moneyWhole} formatCategory={monthShort} valueName="earned" height={240} />
         </ChartCard>
 
-        <section aria-labelledby="todo-title" className={tile}>
+        <section aria-labelledby="todo-title" className={frame.bolt}>
+          <FrameArt kind="bolt" />
           <TileHeader id="todo-title" title="Needs you" count={bookings.length + todo.length}>
             <Link to="/technician/jobs" className={button.chip}>All jobs</Link>
           </TileHeader>

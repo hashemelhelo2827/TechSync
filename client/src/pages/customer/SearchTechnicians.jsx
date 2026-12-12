@@ -10,6 +10,8 @@ import { fullName, initialsOf, number } from '../../lib/format.js'
 import { when } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 import { GOVERNORATES } from '../../lib/validation/company.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 2 (report §2.2): search technicians by skill, location, rating and availability.
 // GET /technicians. A card opens the profile (functionality 4), where a free slot can be booked (5).
@@ -39,7 +41,8 @@ export default function SearchTechnicians() {
 
   return (
     <div className="flex flex-col gap-5">
-      <form role="search" aria-label="Find a technician" onSubmit={(e) => e.preventDefault()} className="grid gap-3 rounded-[20px] bg-card p-5 shadow-tile sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto] xl:items-end dark:shadow-none dark:ring-1 dark:ring-line">
+      <form role="search" aria-label="Find a technician" onSubmit={(e) => e.preventDefault()} className={`${frame.track} grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto] xl:items-end`}>
+        <FrameArt kind="track" />
         <div>
           <label htmlFor="skill" className="mb-1.5 block text-[13px]">Skill</label>
           <input id="skill" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Split AC, brakes, fridges…" className={`${control} placeholder:text-muted/70`} />
@@ -91,7 +94,8 @@ export default function SearchTechnicians() {
 function TechnicianCard({ t }) {
   const name = fullName(t)
   return (
-    <li className="flex flex-col gap-4 rounded-[20px] bg-card p-5 shadow-tile dark:shadow-none dark:ring-1 dark:ring-line">
+    <li className={`${frame.caliper} flex flex-col gap-4 p-5`}>
+      <FrameArt kind="caliper" />
       <div className="flex items-start gap-3.5">
         <Hex initials={initialsOf(name)} className="size-12 text-[14px]" />
         <div className="min-w-0 flex-1">
@@ -124,7 +128,7 @@ function TechnicianCard({ t }) {
         {t.next_free_slot
           ? <Tag tone="brass"><CalendarClock className="size-3.5" aria-hidden="true" />Free {when(t.next_free_slot)}</Tag>
           : <span className="text-[13px] text-muted">No free times</span>}
-        <Link to={`/customer/technicians/${t.user_id}`} className={button.smallAccent} aria-label={`View ${name}'s profile`}>View profile</Link>
+        <Link to={`/customer/technicians/${t.user_id}`} className={`${button.smallAccent} shrink-0 whitespace-nowrap`} aria-label={`View ${name}'s profile`}>View profile</Link>
       </div>
     </li>
   )

@@ -8,6 +8,8 @@ import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { dateShort, fullName } from '../../lib/format.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Company functionality C2 (report §2.7): technicians who work for the company, and those who named it at
 // sign-up and wait for an answer (DECISIONS D-031). GET/POST /companies/me/technicians.
@@ -71,7 +73,8 @@ export default function Technicians() {
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {requests.map((t) => (
-              <li key={t.user_id} className="flex flex-col gap-3 rounded-[20px] bg-card shadow-tile dark:shadow-none dark:ring-1 dark:ring-line p-6">
+              <li key={t.user_id} className={`${frame.track} flex flex-col gap-3 p-6`}>
+                <FrameArt kind="track" />
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold">{fullName(t)}</p>

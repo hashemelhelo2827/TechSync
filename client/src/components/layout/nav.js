@@ -1,6 +1,6 @@
 import {
   Award, Boxes, Building2, CalendarClock, ChartColumn, ClipboardList, FileBarChart, Inbox, LayoutDashboard,
-  LifeBuoy, MessageSquare, Package, Scale, ScrollText, Search, Settings, ShieldCheck, Star, UserRound, Users,
+  LifeBuoy, MessageSquare, Package, Scale, Search, Settings, ShieldCheck, Star, UserRound, Users,
   Wallet, Wrench,
 } from 'lucide-react'
 import { employsTechnicians, sellsParts } from '../../lib/roles.js'
@@ -49,27 +49,20 @@ export const NAV = {
     { path: 'profile', label: 'Company profile', Icon: Building2, covers: 'Company functionalities 2 and C1' },
     settings('Company functionalities 8 and C5'),
   ],
+  // One staff area for admin and support work (D-059): Admin functionalities 1–7 and Support 1–8.
+  // Admin functionality 8 (audit log) is out of scope: Hashem dropped it.
   admin: [
-    overview('Admin functionality 3 (key figures)'),
-    { path: 'users', label: 'Users', Icon: Users, covers: 'Admin functionality 5' },
-    { path: 'admins', label: 'Admins', Icon: ShieldCheck, covers: 'Admin functionality 2' },
-    { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Admin functionality 6' },
-    { path: 'disputes', label: 'Disputes', Icon: Scale, covers: 'Admin functionality 6' },
-    { path: 'reports', label: 'Reports', Icon: FileBarChart, covers: 'Admin functionalities 3 and 4 (8 managerial, 3 detailed)' },
-    { path: 'audit', label: 'Audit log', Icon: ScrollText, covers: 'Admin functionality 8' },
-    { path: 'rules', label: 'Points rules', Icon: Award, covers: 'Rule builder, badges and challenges (PLAN.md §5)' },
-    messages,
-    settings('Admin functionalities 1 and 7'),
-  ],
-  support: [
-    overview('Support functionality 3 (what needs attention)'),
+    overview('Admin functionality 3 and Support functionality 3 (key figures and what needs attention)'),
     { path: 'tickets', label: 'Tickets', Icon: LifeBuoy, covers: 'Support functionalities 2 and 5' },
     { path: 'requests', label: 'Service requests', Icon: ClipboardList, covers: 'Support functionality 3' },
-    { path: 'disputes', label: 'Disputes', Icon: Scale, covers: 'Support functionality 3' },
-    { path: 'users', label: 'Users', Icon: Users, covers: 'Support functionality 4' },
-    { path: 'reports', label: 'Reports', Icon: FileBarChart, covers: 'Support functionalities 6 and 7' },
+    { path: 'disputes', label: 'Disputes', Icon: Scale, covers: 'Admin functionality 6 and Support functionality 3' },
+    { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Admin functionality 6' },
+    { path: 'users', label: 'Users', Icon: Users, covers: 'Admin functionality 5 and Support functionality 4' },
+    { path: 'admins', label: 'Staff accounts', Icon: ShieldCheck, covers: 'Admin functionality 2' },
+    { path: 'reports', label: 'Reports', Icon: FileBarChart, covers: 'Admin functionalities 3 and 4, Support functionalities 6 and 7' },
+    { path: 'rules', label: 'Points rules', Icon: Award, covers: 'Rule builder, badges and challenges (PLAN.md §5)' },
     messages,
-    settings('Support functionalities 1 and 8'),
+    settings('Admin functionalities 1 and 7, Support functionalities 1 and 8'),
   ],
 }
 
@@ -77,8 +70,7 @@ export const AREA_LABELS = {
   customer: 'Customer',
   technician: 'Technician',
   company: 'Company',
-  admin: 'Admin',
-  support: 'Support',
+  admin: 'Staff',
 }
 
 export const visibleNav = (area, user) => NAV[area].filter((item) => !item.show || item.show(user))

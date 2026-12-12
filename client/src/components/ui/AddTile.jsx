@@ -15,6 +15,6 @@ export default function AddTile({ to, onClick, title, note, className = '' }) {
       </span>
     </>
   )
-  const cls = `group flex items-center gap-3.5 rounded-[20px] border-2 border-dashed border-accent/35 bg-accent-soft/40 px-5 py-4 hover:border-accent/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`
+  const cls = `group flex items-center gap-3.5 rounded-[20px] border-2 border-dashed border-outline/70 bg-accent-soft/40 px-5 py-4 hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`
   return to ? <Link to={to} className={cls}>{body}</Link> : <button type="button" onClick={onClick} className={`${cls} cursor-pointer`}>{body}</button>
 }

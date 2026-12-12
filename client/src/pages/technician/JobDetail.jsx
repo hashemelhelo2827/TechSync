@@ -8,11 +8,13 @@ import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import ProgressRing from '../../components/ui/ProgressRing.jsx'
 import Spotlight from '../../components/ui/Spotlight.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName, money } from '../../lib/format.js'
 import { duration, technicianNext, trackProgress } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionality 6 (report §2.3): one job and its progress. Starting needs the customer's money
 // in escrow; completing needs the invoice, and releases the escrow to the technician (sp_complete_job).
@@ -87,7 +89,8 @@ export default function JobDetail() {
             </Spotlight>
           )}
 
-          <section aria-labelledby="details-title" className={`${tile} p-6`}>
+          <section aria-labelledby="details-title" className={`${frame.toolbox} p-6`}>
+            <FrameArt kind="toolbox" />
             <h3 id="details-title" className="mb-4 text-[15px] font-semibold">Details</h3>
             <RequestFacts request={r} />
             <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-line pt-4 text-sm sm:grid-cols-2">
@@ -97,7 +100,8 @@ export default function JobDetail() {
           </section>
         </div>
 
-        <section aria-labelledby="track-title" className={tile}>
+        <section aria-labelledby="track-title" className={frame.bolt}>
+          <FrameArt kind="bolt" />
           <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-4">
             <div>
               <h3 id="track-title" className="text-[15px] font-semibold">Progress</h3>

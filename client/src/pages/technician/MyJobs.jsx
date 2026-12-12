@@ -13,12 +13,14 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName, money } from '../../lib/format.js'
 import { rowProgress, slotLabel, technicianNext, waitingFor, where } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 import { bookingAnswerSchema } from '../../lib/validation/jobs.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionalities 5, 6 and 9 (report §2.3): bookings to accept or decline (sp_respond_booking,
 // POST /requests/:id/accept|decline) and every job the technician holds. GET /requests/mine.
@@ -95,11 +97,12 @@ export default function MyJobs() {
     <div className="flex flex-col gap-6">
       <Notice {...notice} />
       {bookings.length > 0 && (
-        <section aria-labelledby="bookings-title" className={`${tile} max-w-3xl pb-5`}>
+        <section aria-labelledby="bookings-title" className={`${frame.clipboard} max-w-3xl pb-5`}>
+          <FrameArt kind="clipboard" />
           <TileHeader id="bookings-title" title="Booked with you" count={bookings.length} note="Customers picked one of your free times. Accept with your price, or decline to free the time." />
           <ul className="flex flex-col gap-3 px-6">
             {bookings.map((r) => (
-              <li key={r.service_request_id} className="relative -ml-10 flex flex-col gap-3 rounded-[18px] bg-card p-5 shadow-float ring-1 ring-accent/20 max-sm:ml-0">
+              <li key={r.service_request_id} className="relative flex flex-col gap-3 rounded-[18px] bg-card p-5 shadow-float ring-1 ring-accent/20">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold">{r.service.name} <span className="font-normal text-muted">for {fullName(r.customer)}</span></p>

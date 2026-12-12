@@ -22,14 +22,20 @@ describe('route guards', () => {
   })
 
   it('keeps a signed-in user away from the sign-in page', async () => {
-    renderApp('/login', { as: SEED.admin })
-    expect(await screen.findByRole('link', { name: 'Audit log' })).toBeInTheDocument()
+    renderApp('/login', { as: SEED.staff })
+    expect(await screen.findByRole('link', { name: 'Tickets' })).toBeInTheDocument()
   })
 
-  it('sends support staff to the support area, not the admin one', async () => {
-    renderApp('/staff/users', { as: SEED.support })
+  it('gives the staff account both admin and support pages, and no audit log', async () => {
+    renderApp('/staff/users', { as: SEED.staff })
     expect(await screen.findByRole('link', { name: 'Tickets' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Staff accounts' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument()
+  })
+
+  it('has no separate support area any more', async () => {
+    renderApp('/support', { as: SEED.staff })
+    expect(await screen.findByRole('heading', { name: /not found|couldn't find|doesn't exist/i })).toBeInTheDocument()
   })
 
   it('forgets a token the server no longer accepts', async () => {
@@ -62,11 +68,11 @@ describe('company pages follow company_type', () => {
 
 describe('app shell', () => {
   it('marks the current page, titles it and says what it will cover', async () => {
-    renderApp('/technician/points', { as: SEED.technician })
-    expect(await screen.findByRole('heading', { name: 'Points and badges', level: 1 })).toBeInTheDocument()
-    expect(within(sidebar()).getByRole('link', { name: 'Points and badges' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByText(/Technician functionalities 10 and 12/)).toBeInTheDocument()
-    expect(document.title).toBe('Points and badges | TechSync')
+    renderApp('/technician/messages', { as: SEED.technician })
+    expect(await screen.findByRole('heading', { name: 'Messages', level: 1 })).toBeInTheDocument()
+    expect(within(sidebar()).getByRole('link', { name: 'Messages' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText(/Chat \(report §2\.1\)/)).toBeInTheDocument()
+    expect(document.title).toBe('Messages | TechSync')
   })
 
   it('moves between pages from the sidebar', async () => {

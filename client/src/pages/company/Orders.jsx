@@ -122,6 +122,7 @@ export default function Orders() {
       />
       <p role="status" className={`text-sm empty:hidden ${notice.failed ? 'text-danger' : 'text-muted'}`}>{notice.text}</p>
       <Table
+        frame="conveyor"
         caption="Orders"
         columns={columns}
         rows={visible}

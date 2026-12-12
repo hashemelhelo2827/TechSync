@@ -4,11 +4,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { KeyRound, UserRound } from 'lucide-react'
 import Field, { SelectField } from '../../components/ui/Field.jsx'
 import Notice from '../../components/ui/Notice.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { GOVERNORATES } from '../../lib/validation/company.js'
 import { accountSchema, passwordSchema } from '../../lib/validation/account.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionalities 1 and 10, Technician functionality 11 (report §2.2, §2.3): the person's own details
 // (PUT /me) and password (PUT /me/password, sp_change_password). The email stays as signed up (D-047).
@@ -63,7 +65,8 @@ function DetailsForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="details-title" className={`${tile} p-6 sm:p-8`}>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="details-title" className={`${frame.toolbox} p-6 sm:p-8`}>
+      <FrameArt kind="toolbox" />
       <Heading Icon={UserRound} id="details-title" title="Your details" note={`Signed in as ${user.email}. Your email can’t be changed here.`} />
       <div className="grid gap-x-4 sm:grid-cols-2">
         <Field label="First name" autoComplete="given-name" error={err('first_name')} {...register('first_name')} />
@@ -107,7 +110,8 @@ function PasswordForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="password-title" className={`${tile} p-6 sm:p-8`}>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="password-title" className={`${frame.toolbox} p-6 sm:p-8`}>
+      <FrameArt kind="toolbox" />
       <Heading Icon={KeyRound} id="password-title" title="Password" note="At least 8 characters." />
       <Field label="Current password" type="password" autoComplete="current-password" error={err('current_password')} {...register('current_password')} />
       <Field label="New password" type="password" autoComplete="new-password" error={err('new_password')} {...register('new_password')} />

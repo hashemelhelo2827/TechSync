@@ -12,6 +12,8 @@ import { PRIORITIES, slotLabel } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 import { GOVERNORATES } from '../../lib/validation/company.js'
 import { requestSchema } from '../../lib/validation/jobs.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 3 (report §2.2): post a request for technicians to bid on, with its service,
 // budget, priority and location. Opened from a technician's free slot it is a direct booking instead
@@ -69,7 +71,8 @@ function RequestForm({ catalog, booking, slotId }) {
       <BackLink to={direct ? `/customer/technicians/${booking.technician.user_id}` : '/customer/requests'}>
         {direct ? fullName(booking.technician) : 'My requests'}
       </BackLink>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-3xl rounded-[20px] bg-card p-6 shadow-tile sm:p-8 dark:shadow-none dark:ring-1 dark:ring-line">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className={`${frame.toolbox} max-w-3xl p-6 sm:p-8`}>
+        <FrameArt kind="toolbox" />
         <h2 className="text-xl font-semibold tracking-tight">{direct ? `Book ${fullName(booking.technician)}` : 'Post a request'}</h2>
         <p className="mt-1 mb-6 text-sm text-muted">
           {direct

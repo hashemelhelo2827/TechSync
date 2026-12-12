@@ -1,15 +1,14 @@
-// Which area of the app a signed-in user belongs to. Account types: report §3.12.2 users.user_type;
-// admin and support are both staff, told apart by staff.role (PLAN.md W2).
+// Which area of the app a signed-in user belongs to. Account types: report §3.12.2 users.user_type.
+// Every staff account uses one area, whatever its staff.role: admin and support work were merged into one
+// staff user (DECISIONS D-059). The area keeps the key `admin` because its illustration is filed under it.
 export const AREA_PATHS = {
   customer: '/customer',
   technician: '/technician',
   company: '/company',
   admin: '/staff',
-  support: '/support',
 }
 
-export const areaOf = (user) =>
-  user.user_type === 'staff' ? (user.role === 'support' ? 'support' : 'admin') : user.user_type
+export const areaOf = (user) => (user.user_type === 'staff' ? 'admin' : user.user_type)
 
 export const homeFor = (user) => AREA_PATHS[areaOf(user)]
 

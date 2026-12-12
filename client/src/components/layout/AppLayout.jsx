@@ -174,7 +174,7 @@ export default function AppLayout({ area }) {
       <div className={`relative flex min-h-[calc(100svh-1rem)] rounded-[24px] bg-panel ring-1 ring-white/70 sm:min-h-[calc(100svh-2rem)] lg:min-h-[calc(100svh-3rem)] lg:rounded-[32px] xl:min-h-[calc(100svh-4rem)] shadow-window dark:ring-white/8`}>
         {/* The rail is a tab growing out of the window's left edge, as in the reference: flat against the edge,
             flaring out and back in with an S-curve at each end (RailCap). */}
-        <aside aria-label="Main" className="sticky top-6 hidden h-[calc(100svh-3rem)] w-25 shrink-0 flex-col gap-4 pt-7 pb-12 lg:flex [@media(max-height:940px)]:gap-3 [@media(max-height:940px)]:pt-5 [@media(max-height:940px)]:pb-5 xl:top-8 xl:h-[calc(100svh-4rem)]">
+        <aside aria-label="Main" className="sticky top-6 z-30 hidden h-[calc(100svh-3rem)] w-25 shrink-0 flex-col gap-4 pt-7 pb-12 lg:flex [@media(max-height:940px)]:gap-3 [@media(max-height:940px)]:pt-5 [@media(max-height:940px)]:pb-5 xl:top-8 xl:h-[calc(100svh-4rem)]">
           <div className="flex w-19 justify-center">
             <Link to={home} aria-label={`TechSync ${AREA_LABELS[area]} overview`} className={`rounded-md text-ink ${focusRing}`}>
               <Logo variant="mark" className="h-9" />

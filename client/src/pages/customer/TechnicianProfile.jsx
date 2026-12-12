@@ -11,11 +11,11 @@ import { button } from '../../components/ui/button.js'
 import { dateShort, fullName, initialsOf, number } from '../../lib/format.js'
 import { slotTime } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionalities 4 and 5 (report §2.2): a technician's profile, qualifications and reviews, and
 // their free slots. Picking a slot opens the request form as a direct booking. GET /technicians/:id.
-
-const tileClass = 'rounded-[20px] bg-card shadow-tile dark:shadow-none dark:ring-1 dark:ring-line'
 
 export default function TechnicianProfile() {
   const { id } = useParams()
@@ -38,7 +38,8 @@ export default function TechnicianProfile() {
       <BackLink to="/customer/technicians">Find a technician</BackLink>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
         <div className="flex flex-col gap-5">
-          <section className={`${tileClass} p-6`} aria-labelledby="who">
+          <section className={`${frame.caliper} is-deep p-6`} aria-labelledby="who">
+            <FrameArt kind="caliper" />
             <div className="flex items-start gap-4">
               <Hex initials={initialsOf(name)} tone="accent" className="size-16 text-[18px]" />
               <div className="min-w-0 flex-1">
@@ -81,7 +82,8 @@ export default function TechnicianProfile() {
             </div>
           </section>
 
-          <section aria-labelledby="reviews-title" className={tileClass}>
+          <section aria-labelledby="reviews-title" className={`${frame.clipboard} is-deep`}>
+            <FrameArt kind="clipboard" />
             <h2 id="reviews-title" className="px-6 pt-5 pb-2 text-[15px] font-semibold">Reviews <span className="font-normal text-muted">{number(reviews.length)}</span></h2>
             {reviews.length === 0 ? <p className="px-6 pb-6 text-sm text-muted">No reviews yet. Customers review a technician after a completed job.</p> : (
               <ul>
@@ -127,7 +129,8 @@ function BookingPanel({ technician: t, slots }) {
   const list = slots.filter((s) => dayKey(s.start_time) === chosen)
 
   return (
-    <section aria-labelledby="book-title" className="rounded-[20px] bg-card p-6 shadow-tile lg:sticky lg:top-6 dark:shadow-none dark:ring-1 dark:ring-line">
+    <section aria-labelledby="book-title" className={`${frame.tower} is-deep p-6 lg:sticky lg:top-6`}>
+      <FrameArt kind="tower" />
       <h2 id="book-title" className="text-[15px] font-semibold">Book {t.first_name} directly</h2>
       <p className="mt-1 mb-4 text-[13px] text-muted">Pick a time. {t.first_name} accepts with a price, then you pay into escrow.</p>
       {slots.length === 0 ? (

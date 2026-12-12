@@ -55,7 +55,7 @@ describe('sign in', () => {
 
   it('offers one-click sample accounts while the fake API is on', async () => {
     const user = renderApp('/login')
-    await user.click(await screen.findByRole('button', { name: /Sign in as support/ }))
+    await user.click(await screen.findByRole('button', { name: /Sign in as staff/ }))
     expect(await screen.findByRole('link', { name: 'Tickets' })).toBeInTheDocument()
   })
 })

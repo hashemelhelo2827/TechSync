@@ -272,8 +272,8 @@ or the booked slot (a direct booking waiting for an answer is included). Other a
 ### `GET /requests/:id`
 
 Customer functionality 6 (replaces `GET /requests/:id/events`, D-044). `{ request: RequestDetail }` for the
-request's customer, its technician, or any technician while it is `open` and `posted` (so they can bid).
-`404` otherwise.
+request's customer, its technician, any technician while it is `open` and `posted` (so they can bid), or the staff account
+(every bid and the street, to monitor it; D-064). `404` otherwise.
 
 ### `PATCH /requests/:id`
 
@@ -419,3 +419,201 @@ method: "card" | "wallet" | "cash" }`. Every line must be listed by that company
 (`409`). Takes the stock, stores `unit_price_at_order`, sets `total_price`, `status = placed`, and creates a
 `held` payment to the company. `201 { order }` (the `GET /orders/mine` shape).
 
+## Points and badges
+
+Customer, technician and company accounts (`403` for staff). Report §3.12 rows 28–32, PLAN.md §5, D-068. Both endpoints
+first grant every badge the account now qualifies for (each once, §7 C27): a `user_badges` row with `points_awarded` and a
+`points_ledger` row with the same `delta`, `rule_id` `null`, `source_type` `user_badges` and `source_id` the badge. Each
+returns `earned_now`, the ids of badges granted by this call. Before badges, every endpoint here brings the account's challenge
+progress up to date and pays any challenge it has just finished (D-069); `GET /me/points` and `GET /challenges` report those
+payouts.
+
+### `GET /me/points`
+
+`{ earned_now, paid_now, balance, lifetime, tier, next_tier, tiers, ledger }`. `paid_now`: `[{ challenge_id, title, reward_points }]`. `balance` is the sum of the account's ledger rows,
+`lifetime` the sum of its positive rows. `tier` is the highest `tiers` row whose `min_lifetime_points` ≤ `lifetime`,
+`next_tier` the one above it or `null`; `tiers` is every tier, lowest first, each with its `privileges`. `ledger` is
+`[{ ledger_id, delta, reason, source_type, source_id, created_at }]`, newest first.
+
+### `GET /me/badges`
+
+`{ earned_now, badges }`: the `badges` rows whose `category` is the account's `user_type`, each plus `earned`
+(`{ earned_date, points_awarded }` from `user_badges`, or `null`) and `progress` (the account's current value of the badge's
+`metric`, or `null` when it can't be measured).
+
+### `GET /leaderboard`
+
+PLAN.md §5 item 8 (D-069). Query, all optional: `period` (`month`, the last 30 days, the default; or `all`), `role` (a
+`users.user_type` of customer, technician or company; default the caller's; `422` with `fields.role` otherwise), `governorate`
+(exact `users.address_governorate`). `{ period, role, governorate, from, governorates, rows, me }`: `rows` are the active
+accounts of that type with points in the period, `[{ rank, user, points, tier }]`, most points first, equal points sharing a
+rank (1, 2, 2, 4); `user` is a person plus `address_governorate`; `points` the sum of the account's ledger rows in the period;
+`tier` from all-time lifetime points. `governorates` lists that type's governorates for the filter; `me` is the caller's row or
+`null`.
+
+### `GET /challenges`
+
+PLAN.md §5 item 6 (D-069). `{ challenges, paid_now }`: the challenges the caller's account type can take part in (Q-011), each
+the `challenges` row plus `state` (`upcoming`, `running` or `ended`, from `starts_at` and `ends_at`; not stored) and `joined`
+(`{ progress, joined_at, completed_at }` from `user_challenges`, or `null`); running first, then upcoming, then ended, each by
+`ends_at`. `paid_now`: ids of challenges this call paid.
+
+### `POST /challenges/:id/join`
+
+Enrols the caller (`user_challenges`, progress 0). Progress counts the metric's events from the later of `joined_at` and
+`starts_at` up to `ends_at`; reaching `target_value` sets `completed_at` and adds `reward_points` to the ledger once (`rule_id`
+`null`, `source_type` `user_challenges`, `source_id` the challenge). `201 { challenge }` in the shape above. `404` for a
+challenge the account can't take part in, `409` when already joined, `422` once it has ended.
+
+## Reports
+
+Admin functionalities 3 and 4 (report §2.5; `PLAN.md` §3.3; DECISIONS D-060). Staff only: any other account
+gets `403`. Each report stands for one `v_rep_*` view. Every endpoint takes optional `?from=YYYY-MM-DD` and
+`?to=YYYY-MM-DD` (both ends kept), applied to the report's own date column: `payments.created_at`,
+`service_requests.created_at`, `reviews.review_date`, `users.created_at`, `orders.order_date` or
+`points_ledger.created_at`. A statistic over no rows is `null`, never `0`.
+
+**Stats**: `{ count, sum, min, max, avg }`.
+
+### `GET /reports`
+
+The reports page's list in one call: `{ managerial: { <key>: <the managerial body below> }, detailed: {
+order_lines: { rows, delivered }, service_jobs: { rows, completed }, points_ledger: { rows, awards } } }`.
+
+### `GET /reports/managerial/:key`
+
+`404` for an unknown key. Bodies:
+
+| key | view | body |
+|---|---|---|
+| `revenue` | `v_rep_revenue` | Stats over held and released `payments.amount`, plus `services_sum`, `parts_sum`, `months: [{ month: "YYYY-MM", count, sum }]` |
+| `jobs` | `v_rep_jobs` | `total`, `by_status: [{ status, count }]` (every §3.12.2 status), `completed`, `completion_hours: { min, max, avg }` (first `open` event to `completed` event) |
+| `ratings` | `v_rep_ratings` | Stats over `reviews.rating`, plus `technicians: [{ technician_id, name, reviews, avg, min, max }]` |
+| `bids` | `v_rep_bids` | `bids`, `requests_with_bids`, `avg_per_request`, `price` (stats over `proposed_price`), `accepted`, `acceptance_rate` (0–1), `per_request: [{ service_request_id, service, bids, avg_price, min_price }]` |
+| `users` | `v_rep_users` | `total`, `verified`, `active`, `by_type: [{ user_type, count }]`, `by_governorate: [{ governorate, count }]` |
+| `escrow` | `v_rep_escrow` | `by_status: [{ status, ...stats }]` (every `payments.status`), `disputes`, `open_disputes` (`open` or `investigating`) |
+| `points` | `v_rep_points` | `issued`, `penalties` (negative), `entries`, `users`, `all_users`, `avg_per_user`, `by_rule: [{ action, count, points }]`, `by_role: [{ user_type, points }]`, `top: [{ user_id, name, user_type, points }]` (five) |
+| `tiers` | `v_rep_tiers` | `users`, `lifetime` (stats over each account's awarded points), `by_tier: [{ tier_name, min_lifetime_points, users, avg_lifetime }]` |
+
+`name` is a company's `company_name`, or a person's first and last name.
+
+### `GET /reports/detailed/:key`
+
+Without `group_by`: `{ rows: [...] }`, one per row of the view. With `?group_by=<column>`: `{ group_by, groups:
+[{ group, rows, count, sum, min, max, avg }] }`, the stats taken over the report's measure; `422` for a
+column the report cannot be grouped by. Sorting is done on the page.
+
+| key | view | row | group_by | measure |
+|---|---|---|---|---|
+| `order_lines` | `v_rep_order_lines` | `order_id, order_date, status, company, part, qty, unit_price_at_order, line_total` | `company`, `part`, `status` | `line_total` |
+| `service_jobs` | `v_rep_service_jobs` | `service_request_id, created_at, customer, technician, service, category, governorate, status, amount` (`amount`: the accepted bid's `proposed_price`, else `null`) | `category`, `governorate`, `status`, `technician` | `amount` |
+| `points_ledger` | `v_rep_points_ledger` | `ledger_id, created_at, user, user_type, action, delta, reason, source_type, source_id, balance` (`balance`: the account's running total) | `user`, `rule`, `source` | `delta` |
+
+## Staff
+
+Served to the one staff account (D-059), whatever its `staff.role`: every endpoint here answers `403` to anyone
+else. A **person** is `{ user_id, user_type, first_name, last_name, company_name }` (`company_name` only for a
+company). Pages: `pages/staff/{Overview,Users,Disputes,Tickets,Admins}.jsx` (D-063), `pages/staff/Requests.jsx` (D-064), `pages/staff/Payments.jsx` (D-066), `pages/staff/RuleBuilder.jsx` (D-070).
+
+### `GET /staff/users`
+
+`?type=<users.user_type>` and `?q=` (name, email or phone) narrow it. `{ users: [...] }`, each the public user
+row plus, for a technician, `rating_cache` and `company_name` (the company they work for, else `null`), and for
+staff `role`, `privilege` and `department_shift`.
+
+### `GET /support/users/:id`
+
+`{ user, activity, history }`. `user` is the row above plus, by type: technician `years_of_experience`, `skills`
+(service names), `jobs_done`, `earned`; company `registration_number`, `tax_number`, `orders_sold`,
+`technicians`, `earned`; customer `requests`. `activity`: `{ orders_placed, paid, reviews_written, tickets,
+points, tier }`. `history`: the account's `staff_manages_user` rows, newest first, each with `staff` (a person).
+
+### `PATCH /staff/users/:id`
+
+Body `{ is_active?, is_verified? }`. Each change writes a `staff_manages_user` row whose `action` is `verified`,
+`unverified`, `deactivated` or `reactivated` (Q-009). `422` when staff try to disable their own account.
+Returns the same body as `GET /support/users/:id`.
+
+### `POST /staff/admins`
+
+Body `{ first_name, last_name, email, phone_number, password, department_shift }` (`sp_create_admin`). Creates
+the `users` row (`user_type` `staff`, verified) and its `staff` row with `role` `admin`. `422` with `fields`
+for a missing field or a password under 8 characters, `409` with `fields.email` or `fields.phone_number` when
+another account uses it. `201 { user }`, the user in the `GET /staff/users` shape.
+
+### `GET /staff/payments`
+
+Admin functionality 6 (D-066). `{ payments: [...] }`, newest first: the `payments` row plus `payer` and `payee` (persons;
+`payee` is the technician or company paid, `null` when neither is set), `request` (`{ service_request_id, status, service }`,
+`service` the service's name, or `null`), `order` (`{ order_id, status }` or `null`) and `dispute` (`{ dispute_id, status }` of
+the newest `disputes` row over this payment or its request, or `null`). Statuses and methods: report §3.12.2. The page
+totals, charts and filters the list itself.
+
+### `GET /staff/disputes`
+
+`{ disputes: [...] }`: the `disputes` row plus `raised_by` (a person), `payment` (the row plus `payee`, a
+person, or `null`), `request` (`{ service_request_id, status, service, events }`, `events` the request's status
+events, or `null`) and `order` (`{ order_id, status, order_date, company }`, or `null`).
+
+### `PATCH /staff/disputes/:id`
+
+Body `{ status, resolution }`. Moves (report §3.12.2): `open` → `investigating`, `resolved` or `rejected`;
+`investigating` → `resolved` or `rejected`. `resolved` and `rejected` need a `resolution` (`422` with
+`fields.resolution`) and set `resolved_at`. Returns `{ dispute }` in the shape above.
+
+### `GET /support/requests`
+
+Support functionality 3 (D-064). `{ requests: [...] }`, newest first: every service request as a **RequestSummary**
+("Job loop") plus `dispute`, `{ dispute_id, status }` of the newest `disputes` row whose `request_id` is this request or
+whose `payment_id` is one of its payments, else `null`. The page filters and searches the list itself. One request in
+full comes from `GET /requests/:id`.
+
+### `GET /support/tickets`
+
+`{ tickets: [...] }`, newest first: the `support_tickets` row plus `author` and `assigned_to` (persons, or `null`).
+
+### `PATCH /support/tickets/:id`
+
+Body `{ status?, assign_to_me?, is_escalated? }`. Moves: `open` → `in_progress`, `resolved` or `closed`;
+`in_progress` → `resolved` or `closed`; `resolved` → `closed`. `resolved` and `closed` set `closed_at`;
+`in_progress` assigns the caller if nobody has it. `assign_to_me` sets `assigned_staff_id` to the caller. A
+finished ticket can't be escalated (`422`). Returns `{ ticket }` in the shape above.
+
+## Staff: points rules
+
+The rule builder (PLAN.md §5 item 8, D-070), staff only (`403` otherwise). Report §3.12 rows 28, 30 and 33. Every change
+applies from now on: existing `points_ledger` and `user_badges` rows are never rewritten. Validation failures are `422` with
+`fields` named after the body fields below.
+
+### `GET /staff/point-rules` · `PATCH /staff/point-rules/:id`
+
+`GET`: `{ rules: [...] }`, each the `point_rules` row plus `usage`: `{ entries_30d, users_30d, points_30d }`, the rule's ledger
+rows in the last 30 days, the distinct accounts they went to and their summed `delta`. `PATCH` body
+`{ base_points, daily_cap, applies_to_role }`: `base_points` a whole number 1–10,000; `daily_cap` 1–100 or `null` (no limit);
+`applies_to_role` `customer`, `technician`, `company` or `null` (everyone). `action` and `is_penalty` can't change, and there is
+no `POST` or `DELETE`: the server fires rules by `action`. Returns `{ rule }` in the `GET` shape. `404` for an unknown id.
+
+### `GET /staff/badges` · `POST /staff/badges` · `PATCH /staff/badges/:id` · `DELETE /staff/badges/:id`
+
+`GET`: `{ badges, metrics }`. `badges`: every `badges` row plus `holders` (count of `user_badges` rows). `metrics`:
+`[{ metric, for }]`, the metrics a new badge can use and the account types (`for`) each applies to (Q-010).
+`POST` and `PATCH` body `{ name, criteria, category, tier_label, metric, threshold, points_value, icon_url }`: `name` up to 60
+characters and unique (case ignored); `category` `customer`, `technician` or `company`; `tier_label` `Bronze`, `Silver`, `Gold`
+or `Royal`; `metric` one of `metrics` whose `for` includes `category`; `threshold` a whole number 1–100,000 (at most 100 for
+`on_time_percent`, exactly 1 for `verified`); `points_value` 0–10,000; `icon_url` `/badges/<slug>.svg`, unique (`fields.icon_url`
+when another badge has it). `prerequisite_badge_id` is `null` for a new badge. When anyone holds the badge, a `PATCH` that
+changes `category`, `metric` or `threshold` is `422` with those fields. `POST` → `201 { badge }`, `PATCH` → `{ badge }`, in the
+`GET` shape. `DELETE` → `204`, or `409` when anyone holds it. A new or changed badge is granted to accounts that qualify the next
+time their points are read (as in "Points and badges").
+
+### `GET /staff/challenges` · `POST /staff/challenges` · `PATCH /staff/challenges/:id` · `DELETE /staff/challenges/:id`
+
+`GET`: `{ challenges, metrics }`. `challenges`: every `challenges` row, newest `starts_at` first, plus `state` (as in
+`GET /challenges`), `joined` and `completed` (counts of `user_challenges` rows, and of those with `completed_at`), and `open_to`
+(the account types its metric applies to, Q-011). `metrics`: `[{ metric, for }]`.
+`POST` and `PATCH` body `{ title, metric, target_value, reward_points, starts_at, ends_at }`: `title` up to 60 characters;
+`metric` one of `metrics`; `target_value` 1–10,000; `reward_points` 1–10,000; `starts_at` and `ends_at` days (`YYYY-MM-DD`),
+stored as the first moment of the first day and the last moment of the last (`T23:59:59.999Z`); the last day may not come before
+the first. Once anyone has joined, a `PATCH` that changes `metric`, `target_value` or `starts_at` is `422` with those fields;
+the title, reward and last day can still change. `POST` → `201 { challenge }`, `PATCH` → `{ challenge }`, in the `GET` shape.
+`DELETE` → `204`, or `409` when anyone has joined.

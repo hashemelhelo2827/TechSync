@@ -15,7 +15,7 @@ export default function Field({ label, hint, error, className = '', id, ref, ...
         ref={ref}
         aria-invalid={error ? true : undefined}
         aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
-        className={`h-10 w-full rounded-md border bg-transparent px-3 text-[15px] placeholder:text-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+        className={`h-10 w-full rounded-md border bg-card px-3 text-[15px] placeholder:text-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
           error ? 'border-danger' : 'border-line'
         }`}
         {...input}

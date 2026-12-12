@@ -19,6 +19,8 @@ export function axisTicks(max, count = 4) {
   return { ticks, format: (v) => (top >= 10000 ? compact.format(v) : plain.format(v)) }
 }
 export const number = (v) => plain.format(Number(v))
+// Short figures for tight spots (a cog on a chart): 22,530 -> "22.5K".
+export const numberCompact = (v) => compact.format(Number(v))
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const dayShort = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })

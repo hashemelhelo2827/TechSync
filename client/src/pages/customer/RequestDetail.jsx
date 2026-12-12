@@ -14,11 +14,13 @@ import Spotlight from '../../components/ui/Spotlight.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName, initialsOf, money } from '../../lib/format.js'
 import { bidPrice, customerNext, duration, trackProgress } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionalities 5, 6 and 7 (report §2.2): one request, its bids, and where it is. Accepting a
 // bid runs sp_accept_bid (POST /bids/:id/accept); a request that hasn't started can be cancelled
@@ -93,7 +95,8 @@ export default function RequestDetail() {
           )}
 
           {r.request_type === 'posted' && (
-            <section aria-labelledby="bids-title" className={tile}>
+            <section aria-labelledby="bids-title" className={frame.track}>
+              <FrameArt kind="track" />
               <TileHeader
                 id="bids-title"
                 title="Bids"
@@ -130,7 +133,8 @@ export default function RequestDetail() {
             </section>
           )}
 
-          <section aria-labelledby="details-title" className={tile}>
+          <section aria-labelledby="details-title" className={frame.toolbox}>
+            <FrameArt kind="toolbox" />
             <TileHeader id="details-title" title="Details">
               {cancellable && (
                 <button type="button" disabled={busy} onClick={() => setConfirm({ kind: 'cancel' })} className={button.chip}>
@@ -150,7 +154,8 @@ export default function RequestDetail() {
           </section>
         </div>
 
-        <section aria-labelledby="track-title" className={tile}>
+        <section aria-labelledby="track-title" className={frame.bolt}>
+          <FrameArt kind="bolt" />
           <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-4">
             <div>
               <h3 id="track-title" className="text-[15px] font-semibold">Progress</h3>

@@ -5,11 +5,13 @@ import Field, { SelectField } from '../../components/ui/Field.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { fullName } from '../../lib/format.js'
 import { slotTime } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionality 3 (report §2.3): the times customers can book, and time off. A week board of
 // slots (free, booked, time off) and a form to add one. GET/POST/DELETE /technicians/me/slots
@@ -68,7 +70,8 @@ export default function Availability() {
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
-      <section aria-labelledby="week-title" className={tile}>
+      <section aria-labelledby="week-title" className={frame.track}>
+        <FrameArt kind="track" />
         <TileHeader id="week-title" title={`${monthDay.format(days[0])} to ${monthDay.format(days[6])}`} note={`${free} free and ${booked} booked from today on`}>
           <button type="button" onClick={() => setWeek((w) => w - 1)} disabled={week === 0} className={`${button.chip} disabled:opacity-40`} aria-label="Earlier week">
             <ChevronLeft aria-hidden="true" />
@@ -164,7 +167,8 @@ function AddSlot({ today, onAdded }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="add-title" className={`${tile} p-6`}>
+    <form onSubmit={submit} noValidate aria-labelledby="add-title" className={`${frame.tower} p-6`}>
+      <FrameArt kind="tower" />
       <h2 id="add-title" className="text-[15px] font-semibold">Add a time</h2>
       <p className="mt-1 mb-5 text-[13px] text-muted">Customers book free times from your profile. Time off blocks a stretch so nobody can.</p>
       <Field label="Day" type="date" min={isoDate(today)} value={form.date} onChange={set('date')} error={errors.start_time} />

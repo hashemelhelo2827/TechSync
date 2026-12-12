@@ -108,7 +108,7 @@ Detailed (table + group by + sort):
 10. `v_rep_service_jobs` — request, customer, technician, service, category, governorate, status, amount.
 11. `v_rep_points_ledger` — user, rule, delta, source, date, running balance.
 
-All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts).
+All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts). `GET /api/reports` returns the managerial bodies and the detailed row counts in one call for the page's list (D-060). Response shapes: `docs/api/CONTRACT.md` "Reports".
 
 ### 3.4 Seed (requirement: ≥20 meaningful tuples in major tables)
 
@@ -126,12 +126,12 @@ Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth
 
 | Group | Endpoints |
 |---|---|
-| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` (with `slot_id` = direct booking, D-044) · `GET /requests/mine` (technicians: their jobs, D-044) · `GET /requests/:id` (with its status events, D-044) · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
+| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` (with `slot_id` = direct booking, D-044) · `GET /requests/mine` (technicians: their jobs, D-044) · `GET /requests/:id` (with its status events, D-044; staff read any request, D-064) · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
 | Technician | `GET/PUT /me/technician` (D-047) · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` (customers too, D-047) · `POST /orders` (payment held until delivery, D-047) · `GET /me/stats` |
 | Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
-| Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/point-rules`, `/staff/badges`, `/staff/challenges` |
-| Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` · `GET /support/users/:id` |
-| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+| Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` (D-066) · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `GET /staff/point-rules` · `PATCH /staff/point-rules/:id` (read and update only, D-070) · `CRUD /staff/badges`, `/staff/challenges` (D-070; server notes: `docs/api/BACKEND_HANDOFF.md`, D-071) |
+| Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` (D-064) · `GET /support/users/:id` (served to the one staff account with the Staff rows, D-059; shapes in `docs/api/CONTRACT.md` "Staff", D-063) |
+| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` (D-068) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
 
 ---
 
@@ -242,7 +242,7 @@ The lane that owns each wave, its peer reviewer and the test script that proves 
 2. **Company functionality 2** says "link technicians *and suppliers*" — under the 4-type model a company cannot group suppliers; interpret as "link technicians; supply capability is `company_type=supplier_only|both`". State as an assumption.
 3. **Schema report is outstanding** (user will supply at the end). Diff it against `db/migrations` and adjust naming before submission.
 4. **Asset model**: app uses `assets`+`vehicles`+`household_assets` (household jobs); the old report only has Vehicle — keep the narrative consistent.
-5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table.
+5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table. **Dropped (D-059):** Hashem ruled the audit log out; the frontend has no audit page. Admin and support also share one staff area and one staff account in the frontend (D-059).
 6. **Supplier entity** disappears; any seed/report text referencing "supplier account" becomes "company account with supplier capability".
 7. **Company name** (D-030): `companies.company_name` is new; the schema report carries it (§3.1, §3.12 row 5, §6 note 22, §7.1 C06) and the migration that creates `companies` must add it. A technician's optional company at sign-up is a **request**: it is stored in `technicians.pending_company_id` and becomes `company_id` only when the company accepts it (C2) — D-031.
 8. **API shapes are a frontend draft** (D-033): the client and its fake API (`client/src/mocks/`) follow `docs/api/CONTRACT.md`, which the frontend drafted before the server exists. Until the server owner marks a section **confirmed**, a server that answers differently changes that section first, then the client in the same pull request. The fake API is switched off with `VITE_API_MOCKS=off`.

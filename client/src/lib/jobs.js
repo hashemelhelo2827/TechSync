@@ -47,10 +47,10 @@ export function technicianNext(r) {
   return null
 }
 
-// A request's waiting state in plain words, for lists.
+// A request's waiting state in plain words, for lists. `viewer` is 'customer', 'technician' or 'staff'.
 export function waitingFor(r, viewer) {
   if (r.status === 'open') {
-    if (r.request_type === 'direct') return viewer === 'customer' ? `Waiting for ${r.technician?.first_name} to accept` : 'Booked with you'
+    if (r.request_type === 'direct') return viewer === 'technician' ? 'Booked with you' : `Waiting for ${r.technician?.first_name} to accept`
     return r.bid_count ? `${r.bid_count} ${r.bid_count === 1 ? 'bid' : 'bids'} so far` : 'Waiting for bids'
   }
   if (r.status === 'assigned') return r.payment_status === 'held' ? 'Paid, waiting to start' : viewer === 'customer' ? 'Waiting for your payment' : 'Waiting for the customer to pay'

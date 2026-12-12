@@ -19,6 +19,7 @@ const PAGES = {
     requests: lazy(() => import('./pages/customer/MyRequests.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
+    points: lazy(() => import('./pages/shared/Points.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
   technician: {
@@ -28,6 +29,7 @@ const PAGES = {
     availability: lazy(() => import('./pages/technician/Availability.jsx')),
     parts: lazy(() => import('./pages/technician/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
+    points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/technician/Profile.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
@@ -38,11 +40,28 @@ const PAGES = {
     sales: lazy(() => import('./pages/company/Sales.jsx')),
     technicians: lazy(() => import('./pages/company/Technicians.jsx')),
     reviews: lazy(() => import('./pages/company/Reviews.jsx')),
+    points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/company/Profile.jsx')),
+  },
+  admin: {
+    '': lazy(() => import('./pages/staff/Overview.jsx')),
+    tickets: lazy(() => import('./pages/staff/Tickets.jsx')),
+    requests: lazy(() => import('./pages/staff/Requests.jsx')),
+    disputes: lazy(() => import('./pages/staff/Disputes.jsx')),
+    payments: lazy(() => import('./pages/staff/Payments.jsx')),
+    users: lazy(() => import('./pages/staff/Users.jsx')),
+    admins: lazy(() => import('./pages/staff/Admins.jsx')),
+    reports: lazy(() => import('./pages/staff/Reports.jsx')),
+    rules: lazy(() => import('./pages/staff/RuleBuilder.jsx')),
   },
 }
 
 // Pages under a sidebar page (a profile, a request, a checkout). The sidebar page stays highlighted.
+// The leaderboard and challenges sit under Points and badges in every area that earns points (D-069).
+const pointsViews = {
+  'points/leaderboard': lazy(() => import('./pages/shared/Leaderboard.jsx')),
+  'points/challenges': lazy(() => import('./pages/shared/Challenges.jsx')),
+}
 const SUBPAGES = {
   customer: {
     'technicians/:id': lazy(() => import('./pages/customer/TechnicianProfile.jsx')),
@@ -50,11 +69,14 @@ const SUBPAGES = {
     'requests/:id': lazy(() => import('./pages/customer/RequestDetail.jsx')),
     'requests/:id/pay': lazy(() => import('./pages/customer/Checkout.jsx')),
     'requests/:id/review': lazy(() => import('./pages/customer/WriteReview.jsx')),
+    ...pointsViews,
   },
   technician: {
     'jobs/:id': lazy(() => import('./pages/technician/JobDetail.jsx')),
     'jobs/:id/invoice': lazy(() => import('./pages/technician/SubmitInvoice.jsx')),
+    ...pointsViews,
   },
+  company: pointsViews,
 }
 
 // One area per account type (lib/roles.js); each area's routes come from its sidebar (components/layout/nav.js).

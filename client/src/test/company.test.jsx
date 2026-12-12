@@ -133,7 +133,8 @@ describe('sales', () => {
     const user = renderApp('/company/sales', { as: SEED.companyBoth })
     // first visit loads the chart library, so allow longer than the default second
     expect(await screen.findByText('EGP 67,630', {}, { timeout: 5000 })).toBeInTheDocument()
-    expect(screen.getByText('Sept 2026')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Best month' })).getByText('Sept 2026')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'On the road' })).getByText(/shipped, not yet delivered/)).toBeInTheDocument()
     const chart = screen.getByRole('region', { name: 'Revenue by month, EGP' })
     await user.click(within(chart).getByRole('button', { name: 'Show table' }))
     const table = within(chart).getByRole('table')

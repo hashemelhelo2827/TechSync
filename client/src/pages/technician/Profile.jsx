@@ -9,12 +9,14 @@ import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Rating from '../../components/ui/Rating.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { dateShort, fullName, initialsOf, number } from '../../lib/format.js'
 import { useApi } from '../../lib/useApi.js'
 import { technicianSchema } from '../../lib/validation/account.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionalities 1, 2 and 10 (report §2.3): experience, skills, qualifications, the bio customers
 // read, whether new work is taken, and the reviews customers left. GET/PUT /me/technician, GET /technicians/:id.
@@ -62,7 +64,8 @@ function ProfileForm({ technician: t, onSaved }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="profile-title" className={`${tile} overflow-hidden`}>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-labelledby="profile-title" className={`${frame.caliper} is-deep`}>
+      <FrameArt kind="caliper" />
       <div className="relative flex flex-wrap items-center gap-4 bg-accent-soft/60 px-6 py-6">
         <Hex initials={initialsOf(fullName(user))} tone="accent" className="size-14 text-[16px]" />
         <div className="min-w-0 flex-1">
@@ -137,7 +140,8 @@ function ListEditor({ label, hint, values, onChange, tone }) {
 function Reviews({ reviews, rating }) {
   const counts = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.rating === n).length }))
   return (
-    <section aria-labelledby="reviews-title" className={tile}>
+    <section aria-labelledby="reviews-title" className={`${frame.clipboard} is-deep`}>
+      <FrameArt kind="clipboard" />
       <TileHeader id="reviews-title" title="What customers say" count={reviews.length} />
       <div className="flex items-center gap-5 px-6 pb-4">
         <p className="text-[40px] leading-none font-semibold tracking-tight">{rating != null ? Number(rating).toFixed(1) : '–'}</p>

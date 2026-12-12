@@ -1,13 +1,15 @@
 import { Link } from 'react-router'
 import RoleArt from '../../components/domain/RoleArt.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
-import StatCard from '../../components/ui/StatCard.jsx'
+import { BoltShape, HardHatShape, OilCanShape, ParcelShape, ShapeStat, ToolboxShape } from '../../components/ui/Shapes.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import { useAuth } from '../../lib/auth/context.js'
 import { isLow, isOpenOrder } from '../../lib/company.js'
 import { dateShort, fullName, money, moneyWhole, number } from '../../lib/format.js'
 import { employsTechnicians, sellsParts } from '../../lib/roles.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Company functionality C3 (report §2.7): what needs attention across the company's orders, inventory and
 // technicians. Built from the existing Company endpoints, because /companies/me/dashboard is not in
@@ -15,9 +17,11 @@ import { useApi } from '../../lib/useApi.js'
 
 const linkClass = 'text-[13px] font-semibold text-ink underline underline-offset-2 hover:no-underline'
 
-function Panel({ title, to, linkLabel, children }) {
+// kind: the long frame it is drawn as (components/ui/frame.js, D-056)
+function Panel({ title, to, linkLabel, kind, children }) {
   return (
-    <section className="rounded-[20px] bg-card shadow-tile dark:shadow-none dark:ring-1 dark:ring-line">
+    <section className={frame[kind]}>
+      <FrameArt kind={kind} />
       <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-3">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {to && <Link to={to} className={linkClass}>{linkLabel}</Link>}
@@ -58,18 +62,34 @@ export default function Overview() {
           <p className="text-[34px] leading-[1.1] font-semibold tracking-tight sm:text-[44px]">Hi, {user.first_name}!</p>
           <p className="mt-2 text-[22px] leading-snug font-semibold tracking-tight text-muted sm:text-[28px]">Here is what needs you at {user.company_name} today.</p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid items-center gap-x-6 gap-y-8 sm:grid-cols-2">
           {sells && (
             <>
-              <StatCard label="Orders to fulfil" value={number(open.length)} attention={toShip.length ? `${toShip.length} waiting to ship` : undefined} note="All shipped" />
-              <StatCard label="Parts running low" value={number(low.length)} attention={low.some((i) => i.stock_qty === 0) ? `${low.filter((i) => i.stock_qty === 0).length} out of stock` : undefined} note="At or under the reorder level" />
-              <StatCard label="Revenue this month" value={moneyWhole(thisMonth?.revenue ?? 0)} note={`${number(thisMonth?.orders ?? 0)} orders shipped or delivered`} />
+              <ParcelShape label="Orders to fulfil" className="mx-auto max-w-[15rem]">
+                <ShapeStat label="Orders to fulfil" value={number(open.length)} attention={toShip.length ? `${toShip.length} waiting to ship` : undefined} note="All shipped" />
+                <p className="shape-rule shape-note pt-1.5"><Link to="/company/orders">Fulfil orders</Link></p>
+              </ParcelShape>
+              <BoltShape label="Parts running low" className="mx-auto max-w-[9.5rem]" head={<p className="shape-label">Parts running low</p>}>
+                <ShapeStat className="my-auto" value={number(low.length)} attention={low.some((i) => i.stock_qty === 0) ? `${low.filter((i) => i.stock_qty === 0).length} out of stock` : undefined} note="At or under the reorder level" />
+                <p className="shape-note"><Link to="/company/inventory">Restock</Link></p>
+              </BoltShape>
+              <OilCanShape label="Revenue this month" className="mx-auto max-w-[14rem]">
+                <ShapeStat label="Revenue this month" value={moneyWhole(thisMonth?.revenue ?? 0)} note={`${number(thisMonth?.orders ?? 0)} orders shipped or delivered`} />
+                <p className="shape-note"><Link to="/company/sales">See sales</Link></p>
+              </OilCanShape>
             </>
           )}
           {employs && (
             <>
-              <StatCard label="Asking to join" value={number(requests.length)} attention={requests.length ? 'Waiting for your answer' : undefined} note="No one waiting" />
-              {!sells && <StatCard label="Technicians" value={number(members.length)} note="Working for your company" />}
+              <HardHatShape label="Asking to join" className="mx-auto max-w-[17rem]">
+                <ShapeStat label="Asking to join" value={number(requests.length)} attention={requests.length ? 'Waiting for your answer' : undefined} note="No one waiting" />
+              </HardHatShape>
+              {!sells && (
+                <ToolboxShape label="Technicians" className="mx-auto max-w-[17rem]" lid={<p className="shape-label">Technicians</p>}>
+                  <ShapeStat value={number(members.length)} note="Working for your company" />
+                  <p className="shape-note"><Link to="/company/technicians">See your team</Link></p>
+                </ToolboxShape>
+              )}
             </>
           )}
         </div>
@@ -77,7 +97,7 @@ export default function Overview() {
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         {sells && (
-          <Panel title="Orders to fulfil" to="/company/orders" linkLabel="All orders">
+          <Panel kind="conveyor" title="Orders to fulfil" to="/company/orders" linkLabel="All orders">
             {open.length === 0 ? <Empty>Nothing to fulfil right now.</Empty> : (
               <ul>
                 {open.slice(0, 5).map((o) => (
@@ -94,7 +114,7 @@ export default function Overview() {
           </Panel>
         )}
         {sells && (
-          <Panel title="Running low" to="/company/inventory" linkLabel="Inventory">
+          <Panel kind="track" title="Running low" to="/company/inventory" linkLabel="Inventory">
             {low.length === 0 ? <Empty>Every part is above its reorder level.</Empty> : (
               <ul>
                 {low.slice(0, 5).map((i) => (
@@ -111,7 +131,7 @@ export default function Overview() {
           </Panel>
         )}
         {employs && (
-          <Panel title="Your technicians" to="/company/technicians" linkLabel={requests.length ? `Answer ${requests.length} ${requests.length === 1 ? 'request' : 'requests'}` : 'Technicians'}>
+          <Panel kind="caliper" title="Your technicians" to="/company/technicians" linkLabel={requests.length ? `Answer ${requests.length} ${requests.length === 1 ? 'request' : 'requests'}` : 'Technicians'}>
             {members.length === 0 ? <Empty>No technicians work for you yet.</Empty> : (
               <ul>
                 {members.map((t) => (

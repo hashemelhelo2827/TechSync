@@ -4,15 +4,17 @@ import AddTile from '../../components/ui/AddTile.jsx'
 import MiniBar from '../../components/ui/MiniBar.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Spotlight from '../../components/ui/Spotlight.jsx'
-import StatCard from '../../components/ui/StatCard.jsx'
+import { DroneShape, HexNutShape, ShapeStat } from '../../components/ui/Shapes.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { dateShort, money, number } from '../../lib/format.js'
 import { customerNext, rowProgress, technicianLine, waitingFor } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Customer functionality 6 (report §2.2): the customer's requests at a glance, what needs them next, and their
 // latest parts orders. GET /requests/mine, GET /orders/mine, GET /payments/mine.
@@ -49,9 +51,13 @@ export default function Overview() {
             {needs.length ? `${needs.length} ${needs.length === 1 ? 'request needs' : 'requests need'} you today.` : 'Everything is moving. Nothing needs you right now.'}
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard label="Requests under way" value={number(active.length)} note={`${number(all.filter((r) => r.status === 'completed').length)} completed so far`} />
-          <StatCard label="In escrow" value={money(held)} note="Released when you confirm the work" />
+        <div className="grid items-center gap-x-6 gap-y-8 sm:grid-cols-2">
+          <DroneShape label="Requests under way" className="mx-auto max-w-[19rem]" cargo={<p className="shape-note leading-tight">{number(all.filter((r) => r.status === 'completed').length)} completed so far</p>}>
+            <ShapeStat label="Requests under way" value={number(active.length)} />
+          </DroneShape>
+          <HexNutShape label="In escrow" className="mx-auto max-w-[16rem]">
+            <ShapeStat label="In escrow" value={money(held)} note="Released when you confirm the work" />
+          </HexNutShape>
           <AddTile to="/customer/requests/new" title="New request" note="Describe the job, get bids" />
           <AddTile to="/customer/technicians" title="Book a technician" note="Pick a free time" />
         </div>
@@ -63,8 +69,10 @@ export default function Overview() {
         </Spotlight>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:items-start">
-        <section aria-labelledby="active-title" className={tile}>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        {/* side by side at xl: same height, and the conveyor drops by the clipboard's clip so the two boards line up */}
+        <section aria-labelledby="active-title" className={frame.clipboard}>
+          <FrameArt kind="clipboard" />
           <TileHeader id="active-title" title="Your requests" count={listed.length}>
             <Link to="/customer/requests" className={button.chip}>All requests</Link>
           </TileHeader>
@@ -90,7 +98,8 @@ export default function Overview() {
           )}
         </section>
 
-        <section aria-labelledby="orders-title" className={tile}>
+        <section aria-labelledby="orders-title" className={`${frame.conveyor} xl:mt-[22px]`}>
+          <FrameArt kind="conveyor" />
           <TileHeader id="orders-title" title="Parts on the way" count={onTheWay.length}>
             <Link to="/customer/orders" className={button.chip}>All orders</Link>
           </TileHeader>

@@ -14,8 +14,7 @@ export function renderApp(path, { as } = {}) {
 
 // Seed user ids, by what they are useful for in a test.
 export const SEED = {
-  admin: 1,
-  support: 2,
+  staff: 1, // Nour Hassan: the one staff account, admin and support work together (D-059)
   customer: 3,
   technician: 5,
   companyBoth: 7, // Delta Auto Care: employs technicians and sells parts

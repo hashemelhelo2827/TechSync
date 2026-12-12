@@ -1,9 +1,12 @@
+import { awardBadges, badgeRows, grant } from './badges.js'
+import { challengeRows, refreshChallenges } from './challenges.js'
+
 // Fake data for the fake API (DECISIONS D-033). Tables and columns follow report §3.11 / §3.12 and
 // values follow §3.12.2, so swapping in the real server changes where data comes from, not its shape.
 // Seed accounts have no password: the fake API lets them sign in with any password (see DemoAccounts).
 
 // Bump when the seed's shape changes, so browsers drop fake data saved by an older version.
-export const SEED_VERSION = 4
+export const SEED_VERSION = 9
 
 const at = '2026-11-02T09:00:00.000Z'
 const user = (user_id, user_type, first_name, last_name, email, phone_number, address_governorate, extra = {}) => ({
@@ -15,11 +18,10 @@ const user = (user_id, user_type, first_name, last_name, email, phone_number, ad
 export function seed() {
   const shop = catalogAndOrders()
   const flow = serviceFlow()
-  return {
+  const tables = {
     version: SEED_VERSION,
     users: [
       user(1, 'staff', 'Nour', 'Hassan', 'nour.hassan@techsync.test', '010 0000 0001', 'Cairo'),
-      user(2, 'staff', 'Karim', 'Adel', 'karim.adel@techsync.test', '010 0000 0002', 'Cairo'),
       user(3, 'customer', 'Mariam', 'El-Sayed', 'mariam.elsayed@techsync.test', '011 2345 6789', 'Giza'),
       user(4, 'customer', 'Omar', 'Farouk', 'omar.farouk@techsync.test', '012 3456 7890', 'Alexandria'),
       user(5, 'technician', 'Ahmed', 'Mostafa', 'ahmed.mostafa@techsync.test', '010 9876 5432', 'Cairo'),
@@ -36,7 +38,6 @@ export function seed() {
     ],
     staff: [
       { user_id: 1, role: 'admin', privilege: 'standard', department_shift: 'Operations, day shift' },
-      { user_id: 2, role: 'support', privilege: 'standard', department_shift: 'Customer care, evening shift' },
     ],
     customers: [
       { user_id: 3, preferred_language: 'en' },
@@ -79,6 +80,35 @@ export function seed() {
     ...flow,
     payments: [...flow.payments, ...orderPayments(shop.orders, flow.payments.length)],
   }
+  const all = { ...tables, ...pointsAndDisputes(tables), ...support() }
+  return withChallenges(withBadges(all))
+}
+
+// Challenges (report §3.12 rows 33–34, DECISIONS D-069), dated around today. A few accounts have joined; their
+// progress counts what they did after joining.
+function withChallenges(t) {
+  t.challenges = challengeRows()
+  const c = (id) => t.challenges.find((x) => x.challenge_id === id)
+  const plusDays = (iso, n) => new Date(new Date(iso).getTime() + n * 86_400_000).toISOString()
+  // [user, challenge, days after its start that they joined]
+  t.user_challenges = [[5, 1, 1], [5, 2, 0], [7, 4, 2], [4, 6, 0], [3, 3, 3], [14, 2, 1]]
+    .map(([user_id, challenge_id, after]) => ({ user_id, challenge_id, progress: 0, joined_at: plusDays(c(challenge_id).starts_at, after), completed_at: null }))
+  for (const id of new Set(t.user_challenges.map((x) => x.user_id))) refreshChallenges(t, id)
+  return t
+}
+
+// Badges (report §3.12 rows 28–29, DECISIONS D-068): every account gets the badges its own record qualifies it for,
+// dated at its latest points entry. Rapid Dispatch can't be measured (no shipping time is stored), so Delta Auto
+// Care's is granted as staff would.
+function withBadges(t) {
+  t.badges = badgeRows()
+  t.user_badges = []
+  grant(t, 7, t.badges.find((b) => b.name === 'Rapid Dispatch'), '2026-11-20T10:00:00Z')
+  for (const u of t.users.filter((x) => x.user_type !== 'staff')) {
+    const last = t.points_ledger.filter((l) => l.user_id === u.user_id).map((l) => l.created_at).sort().at(-1)
+    awardBadges(t, u.user_id, last ?? u.created_at)
+  }
+  return t
 }
 
 // Each order is settled by one payment from its buyer to its company (report §5 item 27, §7.1 C18–C19):
@@ -293,11 +323,92 @@ function serviceFlow() {
   return { categories, services, technician_slots, service_requests, request_events, bids, payments, invoices }
 }
 
+// Royal Points and disputes (report §3.12 rows 30–32 and 38; PLAN.md §5). The rules are PLAN.md §5's list;
+// tier thresholds and privileges are sample values (DECISIONS D-060). Ledger rows are derived from the seed's
+// own events, so every point traces back to a job, an order, a review or a dispute (report §5 item 19).
+function pointsAndDisputes(t) {
+  // [rule_id, action, base_points, daily_cap, applies_to_role, is_penalty]
+  const point_rules = [
+    [1, 'job_completed', 100, null, 'technician', false], [2, 'order_delivered', 40, null, null, false],
+    [3, 'line_fulfilled', 60, null, 'company', false], [4, 'review_5star_received', 25, null, null, false],
+    [5, 'review_written', 10, 3, null, false], [6, 'request_on_time', 30, null, 'technician', false],
+    [7, 'referral_first_job', 150, null, null, false], [8, 'dispute_lost', 200, null, null, true],
+    [9, 'late_completion', 30, null, 'technician', true], [10, 'cancellation_after_accept', 50, null, null, true],
+  ].map(([rule_id, action, base_points, daily_cap, applies_to_role, is_penalty]) => ({ rule_id, action, base_points, daily_cap, applies_to_role, is_penalty }))
+
+  const tiers = [
+    ['Bronze', 0, {}], ['Silver', 500, { parts_discount_percent: 2 }],
+    ['Gold', 1000, { parts_discount_percent: 5, priority_support: true }],
+    ['Royal', 2000, { parts_discount_percent: 10, priority_support: true, featured_profile: true }],
+  ].map(([tier_name, min_lifetime_points, privileges]) => ({ tier_name, min_lifetime_points, privileges }))
+
+  const paymentFor = (key, id) => t.payments.find((p) => p[key] === id).payment_id
+  // [dispute, payment, request, raised_by, status, resolution, resolved_at]
+  const disputes = [
+    [1, paymentFor('service_request_id', 6), 6, 14, 'investigating', null, null],
+    [2, paymentFor('service_request_id', 7), 7, 3, 'resolved', 'The technician came back and replaced the thermostat at no charge.', '2026-11-26T10:00:00Z'],
+    [3, paymentFor('order_id', 5), null, 14, 'resolved', 'Refund confirmed. The order was cancelled without telling the buyer.', '2026-09-02T12:00:00Z'],
+    [4, paymentFor('service_request_id', 11), 11, 4, 'rejected', 'The second visit was agreed before the job started and is part of it.', '2026-10-03T09:30:00Z'],
+  ].map(([dispute_id, payment_id, request_id, raised_by, status, resolution, resolved_at]) => ({ dispute_id, payment_id, request_id, raised_by, status, resolution, resolved_at }))
+
+  const rule = Object.fromEntries(point_rules.map((r) => [r.action, r]))
+  const rows = []
+  const award = (user_id, action, reason, source_type, source_id, created_at) => {
+    const r = rule[action]
+    rows.push({ user_id, delta: r.is_penalty ? -r.base_points : r.base_points, reason, rule_id: r.rule_id, source_type, source_id, created_at, expires_at: null })
+  }
+
+  for (const req of t.service_requests.filter((r) => r.status === 'completed')) {
+    const tech = t.bids.find((b) => b.request_id === req.service_request_id && b.status === 'accepted').technician_id
+    const done = t.request_events.find((e) => e.request_id === req.service_request_id && e.status === 'completed').happened_at
+    award(tech, 'job_completed', `Job #${req.service_request_id} completed`, 'service_requests', req.service_request_id, done)
+    if (req.service_request_id === 11) award(tech, 'late_completion', `Job #11 needed a second visit`, 'service_requests', 11, done)
+    else award(tech, 'request_on_time', `Job #${req.service_request_id} finished on the booked day`, 'service_requests', req.service_request_id, done)
+  }
+  for (const o of t.orders.filter((x) => x.status === 'delivered')) {
+    award(o.placed_by_user_id, 'order_delivered', `Order #${o.order_id} delivered`, 'orders', o.order_id, o.order_date)
+    award(o.company_id, 'line_fulfilled', `Order #${o.order_id} fulfilled`, 'orders', o.order_id, o.order_date)
+  }
+  for (const rv of t.reviews) {
+    award(rv.reviewer_id, 'review_written', `Review #${rv.review_id} written`, 'reviews', rv.review_id, rv.review_date)
+    const subject = rv.technician_id ?? rv.company_id
+    if (rv.rating === 5 && subject) award(subject, 'review_5star_received', `Five-star review #${rv.review_id}`, 'reviews', rv.review_id, rv.review_date)
+  }
+  award(14, 'referral_first_job', 'Referred Khaled Shawky, who placed his first order', 'users', 15, '2026-09-14T12:20:00Z')
+  award(7, 'dispute_lost', 'Dispute #3 resolved against the company', 'disputes', 3, '2026-09-02T12:00:00Z')
+
+  const points_ledger = rows
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((r, i) => ({ ledger_id: i + 1, ...r }))
+  return { point_rules, tiers, points_ledger, disputes }
+}
+
+// Support tickets and the staff action log (report §3.12 rows 9 and 37; ticket_kind and status from §3.12.2).
+// Nour Hassan (user 1) is the one staff account (D-059).
+function support() {
+  // [ticket, author, assigned staff, kind, subject, body, status, is_escalated, created_at, closed_at]
+  const support_tickets = [
+    [1, 14, 1, 'complaint', 'Order cancelled without a call', 'My order #5 was cancelled and nobody told me. I only found out when I checked the app.', 'resolved', false, '2026-08-29T09:40:00Z', '2026-09-02T12:05:00Z'],
+    [2, 4, 1, 'support', 'How do I change my booking time?', 'I booked Ahmed for Saturday but I need Sunday instead. I can’t see a button for it.', 'closed', false, '2026-09-22T18:10:00Z', '2026-09-22T19:00:00Z'],
+    [3, 3, 1, 'complaint', 'Technician came an hour late', 'Youssef arrived an hour after the booked time and didn’t call ahead.', 'closed', false, '2026-10-02T17:00:00Z', '2026-10-04T10:30:00Z'],
+    [4, 14, 1, 'complaint', 'AC installation is taking too long', 'The installation started on 8 December and still isn’t finished. The money is already paid.', 'in_progress', true, '2026-12-08T16:20:00Z', null],
+    [5, 6, null, 'support', 'Payout for my last job is not showing', 'The customer accepted my bid on request #4 but I can’t see the payment anywhere.', 'open', false, '2026-12-09T11:15:00Z', null],
+    [6, 10, null, 'support', 'When will my account be verified?', 'I signed up on 8 December and my account still says not verified. I uploaded my diploma.', 'open', false, '2026-12-10T08:45:00Z', null],
+    [7, 9, null, 'support', 'Add a category for washing machine parts', 'We sell many washer parts and buyers can’t filter for them.', 'open', false, '2026-12-11T13:30:00Z', null],
+  ].map(([ticket_id, author_user_id, assigned_staff_id, ticket_kind, subject, body, status, is_escalated, created_at, closed_at]) => ({ ticket_id, author_user_id, assigned_staff_id, ticket_kind, subject, body, status, is_escalated, created_at, closed_at }))
+
+  // What a staff member did to an account (D-063 lists the action values the fake API writes).
+  const staff_manages_user = [
+    { staff_id: 1, user_id: 12, action: 'verified', changed_at: '2026-07-01T10:00:00Z' },
+    { staff_id: 1, user_id: 6, action: 'verified', changed_at: '2026-07-04T09:30:00Z' },
+  ]
+  return { support_tickets, staff_manages_user }
+}
+
 // One sign-in per area for the demo panel on the sign-in page.
 export const DEMO_ACCOUNTS = [
   { area: 'Customer', email: 'mariam.elsayed@techsync.test', name: 'Mariam El-Sayed' },
   { area: 'Technician', email: 'ahmed.mostafa@techsync.test', name: 'Ahmed Mostafa' },
   { area: 'Company', email: 'hany@deltaautocare.test', name: 'Delta Auto Care' },
-  { area: 'Admin', email: 'nour.hassan@techsync.test', name: 'Nour Hassan' },
-  { area: 'Support', email: 'karim.adel@techsync.test', name: 'Karim Adel' },
+  { area: 'Staff', email: 'nour.hassan@techsync.test', name: 'Nour Hassan' },
 ]

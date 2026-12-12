@@ -5,12 +5,14 @@ import Field, { SelectField } from '../../components/ui/Field.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
-import { button, tile } from '../../components/ui/button.js'
+import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { money, number } from '../../lib/format.js'
 import { useApi } from '../../lib/useApi.js'
 import { GOVERNORATES } from '../../lib/validation/company.js'
+import FrameArt from '../../components/ui/FrameArt.jsx'
+import { frame } from '../../components/ui/frame.js'
 
 // Technician functionalities 7 and 8 (report §2.3): browse parts that companies list, and order them.
 // GET /parts?q=, POST /orders (sp_place_order). An order is with one company (D-006), so the cart is split by
@@ -37,7 +39,8 @@ export default function Parts() {
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
-      <section aria-labelledby="parts-title" className={tile}>
+      <section aria-labelledby="parts-title" className={frame.track}>
+        <FrameArt kind="track" tint={{ light: 'glacier', dark: 'royal' }} />
         <TileHeader id="parts-title" title="Parts in stock" count={data?.items.length} note="Listed by companies that sell parts. Prices are per piece." />
         <form role="search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()) }} className="flex gap-2 px-6 pb-4">
           <label className="relative min-w-0 flex-1">
@@ -51,12 +54,13 @@ export default function Parts() {
           : !data ? <Loading label="Loading parts…" />
           : data.items.length === 0 ? <p className="px-6 pb-10 text-center text-sm text-muted">No parts match “{search}”. Try a shorter word or a brand.</p>
           : (
-            <ul className={`grid gap-2 px-3 pb-3 sm:grid-cols-2 2xl:grid-cols-3 ${loading ? 'opacity-60' : ''}`}>
+            <ul className={`grid gap-x-3 gap-y-4 px-3 pb-3 sm:grid-cols-2 2xl:grid-cols-3 ${loading ? 'opacity-60' : ''}`}>
               {data.items.map((i) => {
                 const inCart = cart[key(i)]?.qty ?? 0
                 const out = i.stock_qty === 0
                 return (
-                  <li key={key(i)} className={`flex flex-col gap-3 rounded-[16px] bg-panel-solid p-4 ${inCart ? 'ring-2 ring-accent/50' : ''}`}>
+                  <li key={key(i)} data-active={inCart ? '' : undefined} className={`${frame.bin} flex flex-col gap-3 px-4 pt-3 pb-4`}>
+                    <FrameArt kind="bin" />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">{i.name}</p>
                       <p className="truncate text-xs text-muted">{[i.brand, i.model_number].filter(Boolean).join(', ') || 'No brand given'}</p>
@@ -134,7 +138,8 @@ function Cart({ lines, setQty, placed, onPlaced }) {
   }
 
   return (
-    <aside aria-labelledby="cart-title" className={`${tile} xl:sticky xl:top-4`}>
+    <aside aria-labelledby="cart-title" className={`${frame.toolbox} xl:sticky xl:top-4`}>
+      <FrameArt kind="toolbox" tint={{ light: 'winterneva', dark: 'royal' }} />
       <TileHeader id="cart-title" title="Your cart" count={lines.reduce((s, l) => s + l.qty, 0)} note={byCompany.length > 1 ? `${byCompany.length} companies, so ${byCompany.length} orders` : undefined} />
       {placed && lines.length === 0 && (
         <div className="mx-4 mb-4 rounded-[14px] bg-accent-soft px-4 py-3 text-sm">
