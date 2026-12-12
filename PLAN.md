@@ -260,7 +260,8 @@ TechSync/
 ├─ docs/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
-│  └─ api/                      endpoint contract consumed by the client
+│  ├─ api/                      endpoint contract consumed by the client
+│  └─ design/                   UI art direction, palette record, image prompts
 ├─ db/
 │  ├─ migrations/               numbered: schema → procedures → triggers → views
 │  ├─ seed/                     reference data, then demo business data
