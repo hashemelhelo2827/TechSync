@@ -1,0 +1,357 @@
+@import "tailwindcss";
+
+/* Dark mode follows data-theme on <html> (set before paint in index.html), not the OS directly. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Design tokens, carried over from the approved login/sign-up prototypes. */
+/* Palette (DECISIONS D-046): ink and white from the approved prototypes, plus machinist blue (the layout fluid
+   a workshop paints on metal before marking it) as the accent and brass as its warm partner. Both modes sit on
+   one gradient, night blue to mint (--backdrop), that shows through the app window (--panel is translucent). */
+:root {
+  --bg: #e8ecf6;
+  --ink: #15181c;
+  --muted: #59606b;
+  --card: #ffffff;
+  /* the signed-in app's window: glass over the gradient and the glyphs (components/layout/AppLayout.jsx) */
+  --panel: rgb(247 248 252 / 0.74);
+  --panel-solid: #f4f6fb;
+  --line: #d6dbe5;
+  --outline: #000000; /* every frame and shape outline (D-065) */
+  --glyph: rgba(38, 72, 190, 0.13);
+  --select: rgba(21, 24, 28, 0.05);
+  --danger: #b42318;
+  --accent: #2b57e0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4eaff;
+  --accent-text: #2246c2;
+  --brass: #a8691a;
+  --brass-soft: #fbedd6;
+  --rail: #2147c9;
+  /* data: one chart series and the status dots (dataviz reference palette, validated on --card) */
+  --series-1: #257de0;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --grid: #e7e9ef;
+  /* night blue to mint, in oklch so the middle stays vivid (the user's gradient). Light mode lays a white veil
+     over it so the glass window stays light; dark mode shows it as is. */
+  --sync-gradient: linear-gradient(225deg in oklch, oklch(17.32% 0.1185 264.38) 0%, oklch(20.51% 0.1417 264.39) 14.3%,
+    oklch(28.35% 0.186 264.38) 28.6%, oklch(39.76% 0.2191 264.38) 42.9%, oklch(53.54% 0.2191 260.15) 57.1%,
+    oklch(68.5% 0.1667 245.35) 71.4%, oklch(84.25% 0.1433 196.74) 85.7%, oklch(90.15% 0.1568 165.04) 100%);
+  --backdrop: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.18)), var(--sync-gradient);
+}
+:root[data-theme="dark"] {
+  --bg: #0f131c;
+  --ink: #eceef3;
+  --muted: #9aa2b1;
+  --card: #1a1f2a;
+  --panel: rgb(17 21 31 / 0.62);
+  --panel-solid: #141924;
+  --line: #2c3342;
+  --outline: #ffffff;
+  --glyph: rgba(150, 172, 255, 0.12);
+  --select: rgba(236, 238, 241, 0.06);
+  --danger: #f97066;
+  --accent: #7d97ff;
+  --accent-ink: #0c1020;
+  --accent-soft: rgb(125 151 255 / 0.16);
+  --accent-text: #a5b7ff;
+  --brass: #e6ad55;
+  --brass-soft: rgb(230 173 85 / 0.15);
+  --rail: #2a3f9e;
+  --series-1: #338ced;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --grid: #283040;
+  /* the same hue path, held dark: lightness capped near 46% and the mint end muted, so it reads as night */
+  --backdrop: linear-gradient(225deg in oklch, oklch(11% 0.07 264.38) 0%, oklch(13.5% 0.085 264.39) 14.3%,
+    oklch(17.5% 0.11 264.38) 28.6%, oklch(23% 0.135 264.38) 42.9%, oklch(29% 0.14 260.15) 57.1%,
+    oklch(35.5% 0.115 245.35) 71.4%, oklch(41.5% 0.09 196.74) 85.7%, oklch(46% 0.09 165.04) 100%);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-panel: var(--panel);
+  --color-panel-solid: var(--panel-solid);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-brass: var(--brass);
+  --color-brass-soft: var(--brass-soft);
+  --color-rail: var(--rail);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-glyph: var(--glyph);
+  --color-select: var(--select);
+  --color-danger: var(--danger);
+  --color-series-1: var(--series-1);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-critical: var(--critical);
+  --color-grid: var(--grid);
+  --font-display: "Orbitron", ui-sans-serif, system-ui, sans-serif;
+  /* soft lift for app tiles and the app window, instead of outlines */
+  --shadow-tile: 0 1px 2px rgb(24 38 92 / 0.05), 0 12px 30px -16px rgb(24 38 92 / 0.22);
+  --shadow-window: 0 2px 6px rgb(24 38 92 / 0.05), 0 40px 90px -40px rgb(24 38 92 / 0.38);
+  /* a card lifted off its tile, as in the reference's floating "Upcoming event" card */
+  --shadow-float: 0 2px 4px rgb(24 38 92 / 0.06), 0 22px 40px -18px rgb(24 38 92 / 0.38);
+}
+
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body { @apply bg-bg text-ink antialiased; background-image: var(--backdrop); background-attachment: fixed; }
+
+/* ---------- pieces that are easier as plain CSS than utilities ---------- */
+/* In the components layer, so a Tailwind utility on the same element still wins. */
+@layer components {
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  /* animated background (components/domain/GlyphField.jsx) */
+  .glyph-field { position: absolute; top: 0; left: 0; width: 100%; overflow: hidden; pointer-events: none; }
+  .glyph-field.is-fixed { position: fixed; inset: 0; width: auto; height: auto; }
+  .glyph { position: absolute; color: var(--glyph); }
+  .glyph svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .spin, .wheel, .body { transform-box: fill-box; transform-origin: center; }
+
+  /* theme switch (components/ui/ThemeSwitch.jsx), after shadcn/ui's Switch */
+  .theme-switch {
+    position: relative; width: 52px; height: 28px; padding: 0; flex: none;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--line); cursor: pointer;
+    transition: background-color 150ms, border-color 150ms;
+  }
+  .theme-switch[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+  .theme-switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .theme-switch .thumb {
+    position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--card); color: var(--ink); display: grid; place-items: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 180ms ease;
+  }
+  .theme-switch[aria-checked="true"] .thumb { transform: translateX(24px); }
+  .theme-switch .thumb svg { width: 14px; height: 14px; grid-area: 1 / 1; transition: opacity 150ms; }
+  .theme-switch[aria-checked="true"] .sun, .theme-switch[aria-checked="false"] .moon { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-switch, .theme-switch .thumb, .theme-switch .thumb svg { transition: none; }
+  }
+
+  /* intro video (components/domain/IntroVideo.jsx): black art on white, blended into either theme.
+     Light multiplies the white away; dark inverts it and screens the black away; grayscale drops the blue glow. */
+  .intro-video { position: relative; width: min(640px, 100%); aspect-ratio: 16 / 6; }
+  .intro-video video {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover;
+    filter: grayscale(1); mix-blend-mode: multiply;
+  }
+  [data-theme="dark"] .intro-video video { filter: grayscale(1) invert(1); mix-blend-mode: screen; }
+
+  /* area illustrations (components/domain/RoleArt.jsx), drawn on a 480 x 410 stage. The stack is blended as one
+     picture (same blend as the intro), so the moving patches cover the still exactly. Each patch is a strip of
+     frames stepped at 24 fps: --frames steps over --frames / 24 seconds, so every frame shows for one 24th. */
+  .role-art { position: relative; aspect-ratio: 480 / 410; flex: none; }
+  .role-art-stack { position: absolute; inset: 0; mix-blend-mode: multiply; }
+  [data-theme="dark"] .role-art-stack { filter: invert(1); mix-blend-mode: screen; }
+  .role-art-stack > img, .role-art-stack > video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .role-art-patch {
+    position: absolute; background-repeat: no-repeat; background-size: calc(var(--frames) * 100%) 100%;
+    animation: role-art-frames calc(var(--frames) * 1s / 24) steps(var(--frames), jump-none) infinite paused;
+  }
+  .role-art-stack[data-playing] .role-art-patch { animation-play-state: running; }
+  @keyframes role-art-frames { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
+  /* story scenes (components/domain/StoryScene.jsx), drawn on a 240 x 240 stage */
+  .scene { position: relative; width: 240px; height: 240px; color: var(--ink); flex: none; }
+  .scene .piece { position: absolute; display: block; overflow: visible; transform-box: fill-box; transform-origin: center; }
+  .scene .drum { transform-box: view-box; transform-origin: 12px 13px; }
+  .scene .hang { transform-origin: 50% 6%; }
+  .scene-covered { width: 160px; height: 160px; display: grid; place-items: center; }
+  .scene-covered .mark { width: 150px; height: 150px; display: block; }
+
+  /* thin orbit lines and dots behind the app window, after the reference's background (AppLayout.jsx) */
+  .orbits { position: fixed; inset: 0; pointer-events: none; color: #ffffff; opacity: 0.75; }
+  [data-theme="dark"] .orbits { color: #8ea2ff; opacity: 0.18; }
+
+  /* the next-step card: the one loud thing on a page (components/ui/Spotlight.jsx) */
+  .spotlight {
+    background:
+      radial-gradient(22rem 14rem at 100% 0%, rgb(255 255 255 / 0.22), transparent 60%),
+      radial-gradient(18rem 12rem at 0% 100%, rgb(255 196 120 / 0.35), transparent 60%),
+      linear-gradient(140deg, #3a66f0 0%, #2447c9 60%, #1d3aa8 100%);
+    color: #fff;
+  }
+  [data-theme="dark"] .spotlight {
+    background:
+      radial-gradient(22rem 14rem at 100% 0%, rgb(255 255 255 / 0.10), transparent 60%),
+      radial-gradient(18rem 12rem at 0% 100%, rgb(230 160 70 / 0.30), transparent 60%),
+      linear-gradient(140deg, #2f4fc4 0%, #22388f 60%, #1a2b6c 100%);
+  }
+
+  /* shape containers (components/ui/Shapes.jsx, DECISIONS D-050). The shape is a size container, so the text
+     inside scales with the drawing: .shape-figure / .shape-label / .shape-note use container units. */
+  .shape {
+    --tone: var(--accent);
+    --shape-fill: color-mix(in oklab, var(--tone) 8%, var(--card));
+    position: relative; width: 100%; container-type: inline-size; color: var(--ink);
+  }
+  .shape[data-tone="brass"] { --tone: var(--brass); }
+  .shape[data-tone="steel"] { --tone: var(--muted); }
+  [data-theme="dark"] .shape { --shape-fill: color-mix(in oklab, var(--tone) 13%, var(--card)); }
+  /* no glow or halo around the outline in either mode (D-054, D-059) */
+  .shape-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .shape-outline > * { fill: none; stroke: var(--tone); stroke-width: 5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .shape-fill > * { fill: var(--shape-fill); stroke: none; }
+  .shape-tint > :not(defs) { stroke: none; }
+  .shape-tint.is-dark, [data-theme="dark"] .shape-tint.is-light { display: none; }
+  [data-theme="dark"] .shape-tint.is-dark { display: inline; }
+  .shape-detail > * { fill: none; stroke: var(--tone); stroke-width: 1.5px; opacity: 0.55; vector-effect: non-scaling-stroke; }
+  .shape-detail > .solid { fill: color-mix(in oklab, var(--tone) 22%, var(--card)); opacity: 0.9; }
+  .shape-body { position: absolute; display: flex; min-width: 0; }
+  .shape-body > * { min-width: 0; }
+  .shape-label { font-size: clamp(12px, 5.6cqw, 15px); font-weight: 600; line-height: 1.25; }
+  .shape-figure { font-size: clamp(20px, 11cqw, 36px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .shape-note { font-size: clamp(11.5px, 5cqw, 13.5px); line-height: 1.35; color: color-mix(in oklab, var(--ink) 76%, transparent); } /* ink, not --muted: it sits on a gradient (D-053) */
+  .shape-rule { border-top: 1px solid color-mix(in oklab, var(--tone) 40%, transparent); }
+  .shape a { text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+  .shape a:hover { text-decoration: none; }
+  .shape a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+
+  /* cog nodes on a line chart (components/ui/CogLineChart.jsx): one turn as the chart arrives, then still */
+  /* then each keeps turning slowly (16 s a turn), neighbours in opposite directions like meshed gears (D-051) */
+  .cog-node-gear {
+    transform-box: fill-box; transform-origin: center;
+    animation: cog-settle 900ms cubic-bezier(.2,.7,.2,1) both, cog-spin 16s linear infinite;
+    animation-delay: calc(var(--i) * 90ms), calc(var(--i) * 90ms + 900ms);
+  }
+  .cog-node-gear.is-reverse { animation-name: cog-settle, cog-spin-reverse; }
+  @keyframes cog-settle { from { transform: rotate(-72deg); opacity: 0; } to { transform: rotate(0); opacity: 1; } }
+  @keyframes cog-spin { to { transform: rotate(360deg); } }
+  @keyframes cog-spin-reverse { to { transform: rotate(-360deg); } }
+
+  /* moving parts of the shape containers (components/ui/Shapes.jsx, D-051, D-052). Nut, socket and cog turn
+     slowly and without pause; the truck's wheels roll; the sheet's dog-ear lifts and settles. */
+  .shape-socket > * { fill: color-mix(in oklab, var(--tone) 22%, var(--card)); stroke: var(--tone); stroke-width: 2.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .nut-turn, .socket-turn, .cog-turn { transform-box: fill-box; transform-origin: center; }
+  .nut-turn { animation: turn 40s linear infinite; }
+  .socket-turn { animation: turn 24s linear infinite reverse; }
+  .cog-turn { animation: turn 48s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  /* badge medals (components/domain/BadgeMedal.jsx, D-068): each rung's metal. A badge not yet earned has no
+     colour: greyscale and faded, so the earned ones stand out on the shelf. */
+  .medal { --crown: #f2c14e; display: block; }
+  .medal[data-tier="Bronze"] { --metal-hi: #f0b27a; --metal-lo: #a0612f; --metal-edge: #6b3b17; --metal-ink: #fff4e8; }
+  .medal[data-tier="Silver"] { --metal-hi: #f4f6fa; --metal-lo: #9aa6b6; --metal-edge: #5a6576; --metal-ink: #27303d; }
+  .medal[data-tier="Gold"] { --metal-hi: #ffe28f; --metal-lo: #cf951a; --metal-edge: #85600d; --metal-ink: #3f2c04; }
+  .medal[data-tier="Royal"] { --metal-hi: #a28cff; --metal-lo: #4a2eb0; --metal-edge: #24145f; --metal-ink: #ffe08a; }
+  .medal.is-locked { filter: grayscale(1); opacity: 0.5; }
+
+  /* the staff overview's cog tower (D-067): neighbours mesh, so every other cog starts half a tooth (18deg) on and
+     turns the other way */
+  .cog-tower > .shape:nth-child(even) .cog-turn { rotate: 18deg; animation-direction: reverse; }
+  .wheel-turn { transform-box: view-box; } /* pivot set per wheel (its hub), since three spokes aren't symmetric */
+  .wheel-turn { animation: wheel-turn 1.4s linear infinite; }
+  @keyframes wheel-turn { to { transform: rotate(-360deg); } }
+  /* The dog-ear lifts off the sheet and falls back: it is squashed towards its crease (the diagonal from
+     190,52 to 212,74), i.e. scaled along the crease's normal only, so its crease edge never moves.
+     matrix(k, -h, -h, k) with h = (s - 1) / 2, k = 1 + h scales by s across the crease. */
+  .fold-wiggle { transform-box: view-box; transform-origin: 201px 63px; animation: fold-lift 4.2s ease-in-out infinite; }
+  @keyframes fold-lift {
+    0%, 52%, 100% { transform: matrix(1, 0, 0, 1, 0, 0); }
+    66% { transform: matrix(0.675, 0.325, 0.325, 0.675, 0, 0); }
+    78% { transform: matrix(1.04, -0.04, -0.04, 1.04, 0, 0); }
+    88% { transform: matrix(0.96, 0.04, 0.04, 0.96, 0, 0); }
+  }
+  /* the caliper's jaw slides along the beam and back; the drone's rotors blur as they spin (D-055) */
+  .caliper-slide { animation: caliper-slide 9s ease-in-out infinite; }
+  @keyframes caliper-slide { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(52px); } }
+  .rotor-spin { transform-box: fill-box; transform-origin: center; animation: rotor-spin 0.5s linear infinite; }
+  @keyframes rotor-spin { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.18); } }
+
+  /* long frames (components/ui/FrameArt.jsx, frame.js, DECISIONS D-056): a box of any size drawn as a workshop
+     object behind its content. The transparent border keeps content clear of each object's fixed parts. */
+  .frame {
+    --tone: var(--accent);
+    --shape-fill: color-mix(in oklab, var(--tone) 6%, var(--card));
+    position: relative;
+    isolation: isolate;
+    border: 0 solid transparent;
+  }
+  .frame-conveyor, .frame-toolbox, .frame-rack { --tone: var(--muted); }
+  .frame-clipboard { --tone: var(--brass); }
+  [data-theme="dark"] .frame { --shape-fill: color-mix(in oklab, var(--tone) 11%, var(--card)); }
+  /* secondary text sits on a gradient here: faded ink, not --muted (as in the shapes, D-053) */
+  .frame > :not(.frame-art) { --muted: color-mix(in oklab, var(--ink) 68%, transparent); }
+  /* fields keep a solid surface, so a field reads as a field on any gradient */
+  .frame :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { background-color: var(--card); }
+  .frame-track { border-width: 10px 6px; }
+  .frame-conveyor { border-width: 6px 6px 28px; }
+  .frame-toolbox { border-width: 25px 4px 4px; }
+  .frame-clipboard { border-width: 28px 4px 14px; }
+  .frame-bolt { border-width: 4px 26px 20px; }
+  .frame-caliper { border-width: 4px 44px 20px 4px; }
+  @media (width >= 40rem) { .frame-caliper { border-right-width: 60px; } }
+  .frame-rack { border-width: 6px 6px 12px; }
+  .frame-bin { border-width: 22px 4px 10px; }
+  .frame-tower { border-width: 6px 26px; }
+  .frame-cogstack { border-width: 10px 26px; }
+  .frame-bin, .frame-tower { --tone: var(--brass); }
+  .frame-bin[data-active] { --tone: var(--accent); } /* the part is in the cart */
+  /* dark mode: brass outlines read brown on the blue gradients, so frames and shapes take a pale steel blue there
+     (D-058). Brass stays on tags and badges, where it still marks urgency and low stock. */
+  [data-theme="dark"] :is(.frame-clipboard, .frame-bin, .frame-tower, .shape[data-tone="brass"]) { --tone: #8fb4f0; }
+  [data-theme="dark"] .frame-bin[data-active] { --tone: var(--accent); }
+  /* a deeper shade over the gradient, for profiles (D-058): off unless the frame has .is-deep */
+  .shape-shade > * { fill: none; stroke: none; }
+  .is-deep .shape-shade > * { fill: rgb(28 48 120 / 0.1); }
+  [data-theme="dark"] .is-deep .shape-shade > * { fill: rgb(0 0 0 / 0.3); }
+  .frame-art { position: absolute; z-index: -1; pointer-events: none; }
+  .frame-art > svg { display: block; overflow: visible; } /* no halo (D-059) */
+  .frame-art .shape-outline > * { stroke-width: 4px; }
+  .frame-wire { fill: none; stroke: var(--tone); stroke-width: 3.5px; stroke-linecap: round; }
+  /* D-065: outlines are black in light mode and white in dark, whatever the object's tone. The tone still tints
+     the fill and the inner details. */
+  :is(.shape-outline > *, .frame-wire) { stroke: var(--outline); }
+  .shape-detail > .tear-line { stroke-dasharray: 2 5; stroke-linecap: round; }
+
+  /* their motion: slow and small, the machinery idling (D-056) */
+  .rivet-turn, .roller-turn, .rack-gear { transform-box: fill-box; transform-origin: center; }
+  .rivet-turn { animation: turn 18s linear infinite; }
+  .rivet-turn.is-reverse { animation-direction: reverse; }
+  .roller-turn { animation: turn 1.8s linear infinite; }
+  .shape-detail > .belt-run { stroke-dasharray: 9 7; stroke-width: 2px; opacity: 0.8; animation: belt-run 0.9s linear infinite; }
+  @keyframes belt-run { to { stroke-dashoffset: -16; } }
+  .handle-lift { animation: handle-lift 7s ease-in-out infinite; }
+  @keyframes handle-lift { 0%, 62%, 100% { transform: translateY(0); } 72% { transform: translateY(-4px); } 82% { transform: translateY(0.5px); } 88% { transform: translateY(0); } }
+  .clip-swing { transform-box: view-box; animation: clip-swing 5.5s ease-in-out infinite; }
+  @keyframes clip-swing { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+  .thread-run { animation: thread-run 2.6s linear infinite; }
+  @keyframes thread-run { to { transform: translateY(-20px); } } /* one thread pitch, so the loop has no seam */
+  .caliper-run { animation: caliper-run 12s ease-in-out infinite; }
+  @keyframes caliper-run { 0%, 8%, 100% { transform: translateY(0); } 50%, 58% { transform: translateY(var(--travel, 0px)); } }
+  .nut-drop { transform-box: fill-box; transform-origin: center; opacity: 0; animation: nut-drop 9s ease-in infinite; }
+  @keyframes nut-drop {
+    0% { opacity: 0; transform: translateY(-28px) rotate(0deg); }
+    3% { opacity: 1; }
+    10% { transform: translateY(0) rotate(150deg); animation-timing-function: ease-out; }
+    14% { transform: translateY(-6px) rotate(180deg); animation-timing-function: ease-in; }
+    18% { transform: translateY(0) rotate(200deg); }
+    70% { opacity: 1; transform: translateY(0) rotate(200deg); }
+    78%, 100% { opacity: 0; transform: translateY(0) rotate(200deg); }
+  }
+  .tower-turn { transform-box: fill-box; transform-origin: center; animation: turn 20s linear infinite; }
+  .tower-turn.is-reverse { animation-direction: reverse; }
+  .rack-run { animation: rack-run 1.6s linear infinite; }
+  @keyframes rack-run { to { transform: translateX(16px); } } /* one tooth pitch */
+  .rack-gear { animation: turn 12.8s linear infinite reverse; } /* eight teeth, one tooth per rack step */
+
+  @media (prefers-reduced-motion: reduce) {
+    .cog-node-gear, .nut-turn, .socket-turn, .cog-turn, .wheel-turn, .fold-wiggle, .caliper-slide, .rotor-spin,
+    .rivet-turn, .roller-turn, .belt-run, .handle-lift, .clip-swing, .thread-run, .caliper-run, .rack-run, .rack-gear,
+    .nut-drop, .tower-turn { animation: none; }
+  }
+
+  /* a flat-top hexagon, the logo's nut: account initials in the app shell (components/layout/AppLayout.jsx) */
+  .hex { clip-path: polygon(25% 6.7%, 75% 6.7%, 100% 50%, 75% 93.3%, 25% 93.3%, 0 50%); }
+}

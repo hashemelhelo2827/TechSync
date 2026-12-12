@@ -1,0 +1,293 @@
+import { delay, http, HttpResponse } from 'msw'
+import { db, findBy, nextId, save } from '../db.js'
+import { blank, clean, currentUserId, fail } from './http.js'
+import { bonusOf, payBonus, returnRedemption } from '../rewards.js'
+
+// Fake Company endpoints (PLAN.md §4 "Company"). Shapes: docs/api/CONTRACT.md "Company".
+
+const SELLS = ['supplier_only', 'both']
+const EMPLOYS = ['technician_only', 'both']
+const ORDER_STEPS = { placed: ['shipped', 'cancelled'], shipped: ['delivered'] } // DECISIONS D-035
+
+// The signed-in company, or the error response to send instead.
+function me(request, { needs } = {}) {
+  const id = currentUserId(request)
+  if (!id) return { error: fail(401, 'Your session has ended. Sign in again.') }
+  const t = db()
+  const company = t.companies.find((c) => c.user_id === id)
+  if (!company) return { error: fail(403, 'Only company accounts can do this.') }
+  if (needs === 'sells' && !SELLS.includes(company.company_type)) {
+    return { error: fail(403, 'Only companies that sell spare parts have an inventory and orders.') }
+  }
+  if (needs === 'employs' && !EMPLOYS.includes(company.company_type)) {
+    return { error: fail(403, 'Only companies that employ technicians can link them.') }
+  }
+  return { t, company, user: t.users.find((u) => u.user_id === id) }
+}
+
+const person = (t, id) => {
+  const u = t.users.find((x) => x.user_id === id)
+  return u && { user_id: u.user_id, user_type: u.user_type, first_name: u.first_name, last_name: u.last_name }
+}
+
+const inventoryItem = (t, cp) => {
+  const part = t.parts.find((p) => p.part_id === cp.part_id)
+  return { ...part, unit_price: cp.unit_price, stock_qty: cp.stock_qty, reorder_level: cp.reorder_level, is_listed: cp.is_listed }
+}
+
+const orderView = (t, o) => ({
+  ...o,
+  // a payout bonus TechSync added to this order's payment (D-076), or 0
+  bonus: (() => { const p = t.payments.find((x) => x.order_id === o.order_id); return p ? bonusOf(t, p) : 0 })(),
+  placed_by: person(t, o.placed_by_user_id),
+  items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
+    part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
+  })),
+})
+
+const technicianView = (t, tech) => {
+  const u = t.users.find((x) => x.user_id === tech.user_id)
+  return {
+    user_id: u.user_id, first_name: u.first_name, last_name: u.last_name, email: u.email, phone_number: u.phone_number,
+    address_governorate: u.address_governorate, is_verified: u.is_verified, created_at: u.created_at,
+    years_of_experience: tech.years_of_experience, rating_cache: tech.rating_cache,
+    skills: t.technician_skills.filter((s) => s.technician_id === u.user_id).map((s) => s.skill),
+  }
+}
+
+const companyView = (user, company) => {
+  const { hashed_password: _hidden, ...u } = user
+  return { ...u, ...company }
+}
+
+// Money as the server sends numeric(12,2): a number with at most two decimals.
+const money = (v) => Math.round(Number(v) * 100) / 100
+const count = (v) => Number(v)
+const isCount = (v) => Number.isInteger(count(v)) && count(v) >= 0
+
+function inventoryErrors(body, { partial = false } = {}) {
+  const fields = {}
+  const check = (key, ok, message) => { if ((!partial || key in body) && !ok) fields[key] = message }
+  check('unit_price', !blank(body.unit_price) && Number(body.unit_price) > 0, 'Enter a price above zero.')
+  check('stock_qty', !blank(body.stock_qty) && isCount(body.stock_qty), 'Enter a whole number, zero or more.')
+  check('reorder_level', !blank(body.reorder_level) && isCount(body.reorder_level), 'Enter a whole number, zero or more.')
+  return fields
+}
+
+export const companyHandlers = [
+  http.get('*/companies/me', async ({ request }) => {
+    await delay()
+    const { error, user, company } = me(request)
+    if (error) return error
+    return HttpResponse.json({ company: companyView(user, company) })
+  }),
+
+  http.put('*/companies/me', async ({ request }) => {
+    await delay()
+    const { error, t, user, company } = me(request)
+    if (error) return error
+    const body = await request.json()
+    const fields = {}
+    for (const key of ['company_name', 'company_type', 'registration_number', 'tax_number', 'owner_first_name', 'owner_last_name', 'first_name', 'last_name', 'phone_number']) {
+      if (key in body && blank(body[key])) fields[key] = 'Required.'
+    }
+    if ('company_type' in body && !['technician_only', 'supplier_only', 'both'].includes(body.company_type)) fields.company_type = 'Choose what your company does.'
+    const others = t.companies.filter((c) => c.user_id !== company.user_id)
+    for (const [key, message] of [
+      ['company_name', 'A company with this name is already on TechSync.'],
+      ['registration_number', 'This registration number is already registered.'],
+      ['tax_number', 'This tax number is already registered.'],
+      ['website', 'Another company already uses this website.'],
+    ]) {
+      if (!blank(body[key]) && findBy(others, key, body[key])) fields[key] ??= message
+    }
+    if (!blank(body.phone_number) && findBy(t.users.filter((u) => u.user_id !== user.user_id), 'phone_number', body.phone_number)) {
+      fields.phone_number ??= 'An account already uses this phone number.'
+    }
+    if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
+
+    for (const key of ['company_name', 'company_type', 'registration_number', 'tax_number', 'website', 'business_category', 'owner_first_name', 'owner_last_name']) {
+      if (key in body) company[key] = clean(body[key])
+    }
+    for (const key of ['first_name', 'last_name', 'phone_number', 'address_governorate', 'address_district', 'address_city', 'address_street', 'bio']) {
+      if (key in body) user[key] = clean(body[key])
+    }
+    user.updated_at = new Date().toISOString()
+    save()
+    return HttpResponse.json({ company: companyView(user, company) })
+  }),
+
+  http.get('*/companies/me/inventory', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const items = t.company_parts.filter((cp) => cp.company_id === company.user_id).map((cp) => inventoryItem(t, cp))
+    return HttpResponse.json({ items })
+  }),
+
+  // One part's price, stock, reorder level or listing (Company functionality 4).
+  http.put('*/companies/me/inventory', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const body = await request.json()
+    const row = t.company_parts.find((cp) => cp.company_id === company.user_id && cp.part_id === Number(body.part_id))
+    if (!row) return fail(404, "That part isn't in your inventory.")
+    const fields = inventoryErrors(body, { partial: true })
+    if (Object.keys(fields).length) return fail(422, 'Some values need fixing.', fields)
+    if ('unit_price' in body) row.unit_price = money(body.unit_price)
+    if ('stock_qty' in body) row.stock_qty = count(body.stock_qty)
+    if ('reorder_level' in body) row.reorder_level = count(body.reorder_level)
+    if ('is_listed' in body) row.is_listed = Boolean(body.is_listed)
+    save()
+    return HttpResponse.json({ item: inventoryItem(t, row) })
+  }),
+
+  // A new part in the catalog (Company functionality 3). Parts are shared between companies, so a part
+  // with the same brand and model number is reused and only the company's own row is added.
+  http.post('*/companies/me/parts', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const body = await request.json()
+    const fields = inventoryErrors(body)
+    if (blank(body.name)) fields.name = 'Enter the part name.'
+    if (!blank(body.weight_grams) && !(Number.isInteger(Number(body.weight_grams)) && Number(body.weight_grams) > 0)) {
+      fields.weight_grams = 'Enter the weight in whole grams.'
+    }
+    if (Object.keys(fields).length) return fail(422, 'Some values need fixing.', fields)
+
+    let part = !blank(body.brand) && !blank(body.model_number)
+      ? t.parts.find((p) => findBy([p], 'brand', body.brand) && findBy([p], 'model_number', body.model_number))
+      : null
+    if (part && t.company_parts.some((cp) => cp.company_id === company.user_id && cp.part_id === part.part_id)) {
+      return fail(409, 'This part is already in your inventory.', { model_number: 'You already list this brand and model number. Edit it in the inventory instead.' })
+    }
+    if (!part) {
+      part = {
+        part_id: nextId(t.parts, 'part_id'), name: body.name.trim(), colour: clean(body.colour),
+        weight_grams: blank(body.weight_grams) ? null : Number(body.weight_grams), brand: clean(body.brand), model_number: clean(body.model_number),
+      }
+      t.parts.push(part)
+    }
+    const row = {
+      company_id: company.user_id, part_id: part.part_id, unit_price: money(body.unit_price),
+      stock_qty: count(body.stock_qty), reorder_level: count(body.reorder_level), is_listed: body.is_listed ?? true,
+    }
+    t.company_parts.push(row)
+    save()
+    return HttpResponse.json({ item: inventoryItem(t, row) }, { status: 201 })
+  }),
+
+  http.get('*/companies/me/orders', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const orders = t.orders.filter((o) => o.company_id === company.user_id)
+      .sort((a, b) => b.order_date.localeCompare(a.order_date))
+      .map((o) => orderView(t, o))
+    return HttpResponse.json({ orders })
+  }),
+
+  // Moves an order along placed -> shipped -> delivered, or cancels a placed one (D-035).
+  http.patch('*/companies/me/orders/:id', async ({ request, params }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const order = t.orders.find((o) => o.order_id === Number(params.id) && o.company_id === company.user_id)
+    if (!order) return fail(404, "That order isn't one of yours.")
+    const { status } = await request.json()
+    if (!(ORDER_STEPS[order.status] ?? []).includes(status)) {
+      return fail(422, `A ${order.status} order can't be marked ${status}.`)
+    }
+    order.status = status
+    // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047).
+    const payment = t.payments.find((p) => p.order_id === order.order_id && p.status === 'held')
+    if (payment && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
+    if (payment && status === 'cancelled') { payment.status = 'refunded'; returnRedemption(t, payment) }
+    // sp_place_order took the stock when the order was placed; a cancelled order puts it back.
+    if (status === 'cancelled') {
+      for (const line of t.order_items.filter((i) => i.order_id === order.order_id)) {
+        const row = t.company_parts.find((cp) => cp.company_id === line.company_id && cp.part_id === line.part_id)
+        if (row) row.stock_qty += line.qty
+      }
+    }
+    save()
+    return HttpResponse.json({ order: orderView(t, order) })
+  }),
+
+  // Linked technicians and the requests waiting for an answer (Company functionality C2, D-031).
+  http.get('*/companies/me/technicians', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'employs' })
+    if (error) return error
+    const mine = (key) => t.technicians.filter((x) => x[key] === company.user_id).map((x) => technicianView(t, x))
+    return HttpResponse.json({ members: mine('company_id'), requests: mine('pending_company_id') })
+  }),
+
+  http.post('*/companies/me/technicians', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'employs' })
+    if (error) return error
+    const { technician_id, decision } = await request.json()
+    const tech = t.technicians.find((x) => x.user_id === Number(technician_id) && x.pending_company_id === company.user_id)
+    if (!tech) return fail(404, 'This technician has no request waiting for you.')
+    if (!['accept', 'decline'].includes(decision)) return fail(422, 'Choose accept or decline.')
+    if (decision === 'accept') tech.company_id = company.user_id
+    tech.pending_company_id = null
+    save()
+    return HttpResponse.json({ technician: technicianView(t, tech), decision })
+  }),
+
+  // Reviews about the company, its technicians and the parts it sells (Company functionality C4).
+  http.get('*/companies/me/reviews', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request)
+    if (error) return error
+    const techIds = new Set(t.technicians.filter((x) => x.company_id === company.user_id).map((x) => x.user_id))
+    const partIds = new Set(t.company_parts.filter((cp) => cp.company_id === company.user_id).map((cp) => cp.part_id))
+    const subjectOf = (r) => {
+      if (r.company_id === company.user_id) return { type: 'company', id: company.user_id, name: company.company_name }
+      if (techIds.has(r.technician_id)) {
+        const u = t.users.find((x) => x.user_id === r.technician_id)
+        return { type: 'technician', id: u.user_id, name: `${u.first_name} ${u.last_name}` }
+      }
+      if (partIds.has(r.part_id)) return { type: 'part', id: r.part_id, name: t.parts.find((p) => p.part_id === r.part_id).name }
+      return null
+    }
+    const reviews = t.reviews.map((r) => ({ r, subject: subjectOf(r) })).filter((x) => x.subject)
+      .sort((a, b) => b.r.review_date.localeCompare(a.r.review_date))
+      .map(({ r, subject }) => ({
+        review_id: r.review_id, rating: r.rating, comment: r.comment, review_date: r.review_date, order_id: r.order_id,
+        reviewer: person(t, r.reviewer_id), subject,
+      }))
+    return HttpResponse.json({ reviews })
+  }),
+
+  // Sales from shipped and delivered orders, the last six calendar months (Company functionality 7).
+  http.get('*/companies/me/sales', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'sells' })
+    if (error) return error
+    const now = new Date()
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1))
+      return d.toISOString().slice(0, 7)
+    })
+    const sold = t.orders.filter((o) => o.company_id === company.user_id && ['shipped', 'delivered'].includes(o.status) && months.includes(o.order_date.slice(0, 7)))
+    const byMonth = months.map((month) => {
+      const inMonth = sold.filter((o) => o.order_date.startsWith(month))
+      return { month, revenue: money(inMonth.reduce((s, o) => s + o.total_price, 0)), orders: inMonth.length }
+    })
+    const lines = t.order_items.filter((i) => sold.some((o) => o.order_id === i.order_id))
+    const byPart = new Map()
+    for (const i of lines) {
+      const row = byPart.get(i.part_id) ?? { part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: 0, revenue: 0 }
+      row.qty += i.qty
+      row.revenue = money(row.revenue + i.qty * i.unit_price_at_order)
+      byPart.set(i.part_id, row)
+    }
+    const top_parts = [...byPart.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5)
+    return HttpResponse.json({ months: byMonth, top_parts })
+  }),
+]

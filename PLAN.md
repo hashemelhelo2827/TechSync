@@ -20,7 +20,7 @@ Also: ≥20 meaningful tuples in major tables, no hardcoded passwords, first adm
 | W6 | Money: `payments` table (escrow lifecycle), amount verified against accepted bid / order total by trigger. |
 | W7 | Reviews support 5 subjects: **customer, technician, company, part (product), service** — 5 nullable FKs + `CHECK (exactly one non-null)`. |
 | W8 | `reviewer_id` + optional `service_request_id`/`order_id` context. The subject is whichever of the five FKs is set — never a separate discriminator column. |
-| W9 | Points/badges: data-driven rules + append-only ledger + tier derived from lifetime. Core now, rewards/redemption as stretch. |
+| W9 | Points/badges: badges and challenges as data + append-only ledger + tier derived from lifetime; points are spent on rewards (discounts at checkout, D-075). |
 | W10 | UI English, seed data Egyptian and realistic. |
 | W11 | Raw `pg` (no ORM). `bcryptjs` + `jsonwebtoken`. `zod` validation. `recharts` for charts. |
 | W12 | Local Postgres + npm scripts; `.env` for credentials, including `DEMO_PASSWORD` for the seed. |
@@ -37,8 +37,8 @@ Also: ≥20 meaningful tuples in major tables, no hardcoded passwords, first adm
 | 1 | `users` | account supertype (`user_type`, email/phone UQ, password_hash, address, bio, is_active, is_verified) |
 | 2 | `staff` | role admin/support, privilege, department_shift |
 | 3 | `customers` | subtype (PK=FK), preferred_language |
-| 4 | `technicians` | subtype, experience_years, is_active, company_id NULL, rating cache; skills and qualifications live in their own tables |
-| 5 | `companies` | subtype, registration/tax UQ, company_type, category, owner name, website |
+| 4 | `technicians` | subtype, experience_years, is_active, company_id NULL (NULL = freelance; set only when the company accepts — D-031), pending_company_id NULL (company named at sign-up, awaiting acceptance — D-031), rating cache; skills and qualifications live in their own tables |
+| 5 | `companies` | subtype, company_name UQ (D-030), registration/tax UQ, company_type, category, owner name, website |
 | 6 | `technician_skills` | multivalued skill (technician_id, skill) |
 | 7 | `technician_qualifications` | multivalued qualification (technician_id, qualification) |
 | 8 | `family_links` | recursive customer → customer |
@@ -60,20 +60,20 @@ Also: ≥20 meaningful tuples in major tables, no hardcoded passwords, first adm
 | 24 | `invoices` | technician-submitted invoice per request |
 | 25 | `reviews` | reviewer + 5-subject XOR + optional request/order context |
 | 26 | `chat_sessions` | initiator_id, receiver_id, status |
-| 27 | `messages` | (session_id, message_id), sender_role, content, sent_at, is_read |
+| 27 | `messages` | (session_id, message_id), sender_role, content, is_read, created_at (the send time; report §3.12 row 27, Q-013) |
 | 28 | `badges` | name, icon_url, criteria, category, metric, threshold, points_value, prerequisite_badge_id, tier |
 | 29 | `user_badges` | earns + earned_date, points snapshot, source |
-| 30 | `point_rules` | action, base_points, daily_cap, role, is_negative |
+| 30 | `point_rules` | action, base_points, daily_cap, role, is_negative (no rows: points come from badges and challenges, D-075) |
 | 31 | `points_ledger` | append-only delta, reason, source, expires_at |
-| 32 | `tiers` | name, min_lifetime_points, privileges jsonb |
+| 32 | `tiers` | name, min_lifetime_points, privileges jsonb (left `{}`; tiers are standing only, D-075) |
 | 33 | `challenges` / `user_challenges` | time-bound quests + progress |
-| 34 | `rewards` / `redemptions` | stretch |
+| 34 | `rewards` / `redemptions` | rewards: name, point_cost, discount_egp, applies_to (services/orders/payouts), stock · redemptions: user, reward, redeemed_at, status, payment_id (D-075, D-076) |
 | 35 | `support_tickets` | support/complaint + escalation |
 | 36 | `disputes` | payment/job dispute + resolution |
 | 37 | `audit_logs` | actor, action, entity, before/after (optional per TA edit 5) |
 | 38 | `notifications` | award/tier/bid events |
 
-Stretch (only if time): `rewards`, `redemptions`, `audit_logs` full UI, chat attachments.
+Stretch (only if time): `audit_logs` full UI, chat attachments.
 
 ### 3.2 Stored procedures (`017_procedures.sql`) — 9 procs, ≥5 required
 
@@ -86,10 +86,10 @@ Stretch (only if time): `rewards`, `redemptions`, `audit_logs` full UI, chat att
 | 5 | `sp_accept_bid(bid_id, customer_id)` | **complex** | bids (accept/reject), service_requests, technician_slots, payments, notifications, points |
 | 6 | `sp_place_order(buyer_id, company_id, items jsonb, address)` | **complex** | orders, order_items, company_parts (stock), payments, points; rejects a line that is not in `company_id`'s inventory |
 | 7 | `sp_complete_job(request_id, actor_id)` | **complex** | service_requests, request_events, payments (release), invoices, reviews eligibility, points, challenges |
-| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | point_rules, points_ledger, badges, user_badges, user_challenges, notifications, tiers |
-| 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications, point_rules/points_ledger |
+| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075) |
+| 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications |
 
-`sp_award_points` also runs daily-cap and idempotency checks; `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
+`sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
 
 ### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
 
@@ -108,13 +108,13 @@ Detailed (table + group by + sort):
 10. `v_rep_service_jobs` — request, customer, technician, service, category, governorate, status, amount.
 11. `v_rep_points_ledger` — user, rule, delta, source, date, running balance.
 
-All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts).
+All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts). `GET /api/reports` returns the managerial bodies and the detailed row counts in one call for the page's list (D-060). Response shapes: `docs/api/CONTRACT.md` "Reports".
 
 ### 3.4 Seed (requirement: ≥20 meaningful tuples in major tables)
 
 - 2 governorates+districts, 6 categories, 14 services, 25 parts.
 - 4 customers, 6 technicians (with skills + slots), 2 companies (one `both`, one `supplier_only`), 3 staff (1 admin, 2 support).
-- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 8 badges, 12 point_rules, 4 tiers, 4 challenges, 120 ledger rows.
+- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 4 challenges, 6 rewards, ledger rows for each badge held (D-075).
 
 Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at seed time. No plaintext password is stored in the repository.
 
@@ -122,16 +122,16 @@ Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at s
 
 ## 4. API surface
 
-Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /me/password`.
+Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /me` (own details, customers, technicians and staff, D-047, D-073), `PUT /me/password`.
 
 | Group | Endpoints |
 |---|---|
-| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` · `GET /requests/mine` · `GET /requests/:id` · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
-| Technician | `PUT /me/technician` · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` · `POST /orders` · `GET /me/stats` |
-| Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/order-items/:id` · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
-| Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/point-rules`, `/staff/badges`, `/staff/challenges` |
-| Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` · `GET /support/users/:id` |
-| Common | `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `GET /me/points` · `GET /me/badges` · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+| Customer | `GET /technicians` (skill, gov, rating, availability) · `GET /technicians/:id` · `POST /requests` (with `slot_id` = direct booking, D-044) · `GET /requests/mine` (technicians: their jobs, D-044) · `GET /requests/:id` (with its status events, D-044; staff read any request, D-064) · `PATCH /requests/:id` · `POST /bids/:id/accept` · `POST /requests/:id/pay` (optional `redemption_id`, D-075) · `POST /reviews` · `GET /orders/mine` · `GET /payments/mine` |
+| Technician | `GET/PUT /me/technician` (D-047) · `GET/POST/DELETE /technicians/me/slots` · `GET /requests/open` · `POST /requests/:id/bids` · `POST /requests/:id/accept|decline` · `PATCH /jobs/:id/status` · `POST /jobs/:id/invoice` · `GET /parts` (customers too, D-047) · `POST /orders` (payment held until delivery, D-047; optional `redemption_id`, D-075) · `GET /me/stats` |
+| Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
+| Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` (D-066) · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/rewards` (D-075) · `CRUD /staff/badges`, `/staff/challenges` (D-070; server notes: `docs/api/BACKEND_HANDOFF.md`, D-071) |
+| Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` (D-064) · `GET /support/users/:id` (served to the one staff account with the Staff rows, D-059; shapes in `docs/api/CONTRACT.md` "Staff", D-063) |
+| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `PATCH /chats/:id` (close or archive, Q-012) · `GET /me/points` · `GET /me/badges` (D-068) · `GET /rewards` · `POST /rewards/:id/redeem` (D-075) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
 
 ---
 
@@ -140,14 +140,15 @@ Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth
 Files: `db/migrations/014_gamification.sql`, `017/018` procs/triggers, `server/src/services/points.service.js`, `server/src/routes/gamification.routes.js`, `client/src/pages/profile/{Badges,PointsLedger,Stats}.jsx`, `client/src/pages/shared/{Leaderboard,Challenges,Rewards}.jsx`, `client/src/pages/staff/RuleBuilder.jsx`, `client/src/components/{PointsRing,BadgeCard,ProgressBar}.jsx`.
 
 Logic:
-1. **Rules as data** — `point_rules(action, base_points, daily_cap, applies_to_role)`: job_completed +100 (tech), order_delivered +40 (buyer), line_fulfilled +60 (company), review_5star_received +25, review_written +10, request_on_time +30, referral_first_job +150, dispute_lost −200, late_completion −30, cancellation_after_accept −50.
-2. **Ledger** — every delta appended; balance = SUM(delta); expiry write-off rows keep the invariant.
-3. **Daily cap + idempotency** — one award per `(action, source_type, source_id, user)`; cap checked inside the proc.
+1. **Badges give the points** (D-075) — each badge's `points_value` is credited once when it is earned, and a finished challenge pays its `reward_points`. `point_rules` stays in the schema with no rows, so no per-action award fires.
+2. **Ledger** — every delta appended, spends on rewards included (`source_type` `redemptions`); balance = SUM(delta); expiry write-off rows keep the invariant.
+3. **Idempotency** — one award per `(source_type, source_id, user)`: a badge once (`user_badges` PK), a challenge reward once.
 4. **Badges** — metric+threshold rows, prerequisite chain, awarded once (`UNIQUE(user_id,badge_id)`), points snapshot stored on `user_badges`.
-5. **Tiers** — Bronze/Silver/Gold/Royal from lifetime (never decreases); privileges jsonb per tier.
+5. **Tiers** — Bronze/Silver/Gold/Royal from lifetime (never decreases); standing only, `privileges` left `{}`.
 6. **Challenges** — join/enrol, progress increments on the same domain events, pay once.
 7. **Anti-gaming** — no self-review/self-order points, completed/delivered states only, every award traceable.
-8. **Surfaces** — profile ring + balance + badge shelf, progress bars, leaderboard (month/role/governorate), Staff rule builder with preview.
+8. **Surfaces** — profile ring + balance + badge shelf, progress bars, rewards to spend points on, leaderboard (month/role/governorate), Staff rule builder (rewards, badges, challenges) with preview.
+9. **Rewards** (D-075) — points buy a reward (a fixed EGP discount on a service payment for customers, or on a parts order for technicians); the redemption is `pending` until used at checkout, then `fulfilled` with its `payment_id`; a refund returns it to `pending`. The payment keeps the full amount, the payee is paid in full and the buyer pays the amount less the discount. Companies buy **payout bonuses** instead (D-076): the oldest waiting one is added to the next payment released to them (a delivered order, or a job finished by one of their technicians).
 
 ---
 
@@ -156,30 +157,30 @@ Logic:
 Legend: `R` = route, `P` = page, `S` = SQL object.
 
 **Customer (10)**
-1 register/login/profile → `POST /auth/register`, `PUT /me` · Login/Register/Profile · `sp_register_user`
+1 register/login/profile → `POST /auth/register`, `PUT /me` · Login/Register/Settings (D-048) · `sp_register_user`
 2 search technicians → `GET /technicians` · SearchTechnicians · `v_technician_search`
 3 post request → `POST /requests` · NewRequest · `service_requests`+`request_events`
 4 technician profiles/reviews → `GET /technicians/:id` · TechnicianProfile · `reviews`
-5 book / accept bid → `POST /slots/:id/book`, `POST /bids/:id/accept` · TechnicianProfile, RequestDetail · `sp_accept_bid`
-6 track status → `GET /requests/:id/events` · RequestDetail · `request_events`
-7 escrow payment → `POST /requests/:id/pay` · Checkout · `sp_accept_bid`/`payments`
+5 book / accept bid → `POST /requests` with `slot_id` (D-044), `POST /bids/:id/accept` · TechnicianProfile, NewRequest, RequestDetail · `sp_accept_bid`
+6 track status → `GET /requests/:id` (its `events`, D-044), `GET /requests/mine` · RequestDetail, Overview (D-048) · `request_events`
+7 escrow payment → `POST /requests/:id/pay` (with a reward, D-075) · Checkout · `sp_accept_bid`/`payments`
 8 review technician → `POST /reviews` · WriteReview · `reviews` XOR
-9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · Payments, MyOrders
+9 history/invoices/tracking → `GET /payments/mine`, `GET /orders/mine` · MyPayments, MyOrders (shared, D-048)
 10 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
 
 **Technician (12)**
 1 register + verification → `POST /auth/register` · Register · `sp_register_user`
-2 profile/certs/experience → `PUT /me/technician` · Profile
+2 profile/certs/experience → `GET/PUT /me/technician` (D-047) · Profile
 3 availability → `GET/POST/DELETE /technicians/me/slots` · Availability · `sp_set_availability`
 4 browse + bid → `GET /requests/open`, `POST /requests/:id/bids` · OpenRequests · `bids`
 5 accept/decline → `POST /requests/:id/accept|decline` · MyJobs · `sp_respond_booking`
-6 manage jobs/progress → `PATCH /jobs/:id/status` · MyJobs · `request_events`
-7 supplier catalog → `GET /parts` · PartsCatalog · `company_parts`
-8 place/track orders → `POST /orders` (one company per order), `GET /orders/mine` · PartsCatalog/MyOrders · `sp_place_order`
+6 manage jobs/progress → `GET /requests/mine`, `PATCH /jobs/:id/status` · MyJobs, JobDetail · `request_events`, `sp_complete_job`
+7 supplier catalog → `GET /parts` · Parts · `company_parts`
+8 place/track orders → `POST /orders` (one company per order; the cart places one per company, D-048), `GET /orders/mine` · Parts/MyOrders · `sp_place_order`
 9 submit invoice → `POST /jobs/:id/invoice` · SubmitInvoice · `invoices`
-10 reviews/badges → `GET /me/reviews`, `GET /me/badges` · Profile/Badges · `reviews`
-11 password/profile → `PUT /me/password` · Settings · `sp_change_password`
-12 stats/gamification → `GET /me/stats`, `GET /me/points` · Stats/PointsLedger · `v_rep_points`
+10 reviews/badges → `GET /technicians/:id` (its `reviews`, D-048), `GET /me/badges` · Profile/Badges · `reviews`
+11 password/profile → `PUT /me/password`, `PUT /me` · Settings · `sp_change_password`
+12 stats/gamification → `GET /me/stats`, `GET /me/points` · Overview (D-048)/PointsLedger · `v_rep_points`
 
 **Company / ex-Supplier (8 + 5)**
 1 register + verification → `POST /auth/register` · Register
@@ -187,23 +188,23 @@ Legend: `R` = route, `P` = page, `S` = SQL object.
 3 catalog post → `POST /companies/me/parts` · Inventory
 4 prices/stock → `PUT /companies/me/inventory` · Inventory
 5 inventory levels/reorder → `GET /companies/me/inventory` · Inventory
-6 receive POs/fulfil → `GET /companies/me/orders`, `PATCH .../order-items/:id` · CompanyOrders
+6 receive POs/fulfil → `GET /companies/me/orders`, `PATCH /companies/me/orders/:id` (placed → shipped → delivered, or cancelled; D-035) · CompanyOrders
 7 sales reports → `GET /companies/me/sales` · SalesAnalytics
 8 settings → `PUT /me/password` · Settings
 C1 profile fields (reg/tax/website/type/owner)
-C2 link technicians (company_type gate) → `POST /companies/me/technicians` · MyTechnicians
-C3 monitor schedules/bids/jobs/inventory/orders → `/companies/me/dashboard` · dashboard cards
+C2 link technicians (company_type gate; includes accepting or declining sign-up requests, D-031) → `GET/POST /companies/me/technicians` · MyTechnicians
+C3 monitor schedules/bids/jobs/inventory/orders → `GET /companies/me/orders`, `/inventory`, `/sales`, `/technicians` (no dashboard endpoint, Q-004) · company Overview
 C4 reviews of technicians → `GET /companies/me/reviews` · CompanyReviews
-C5 settings
+C5 settings → `PUT /me/password` · Settings (details stay on CompanyProfile, D-073)
 
 **Admin (8)**
-1 login/manage account · Login
+1 login/manage account · Login, Settings → `PUT /me` (D-073)
 2 create admins/permissions → `POST /staff/admins` · Admins · `sp_create_admin`
 3 managerial reports → `GET /reports/managerial/:key` · Reports
 4 detailed reports → `GET /reports/detailed/:key` · Reports
 5 manage users → `PATCH /staff/users/:id` · Users
 6 monitor transactions/disputes → `GET /staff/payments`, `/staff/disputes` · PaymentsMonitor, Disputes
-7 password
+7 password → `PUT /me/password` · Settings · `sp_change_password`
 8 audit/analytics → `GET /staff/audit` · AuditLog · `audit_logs`
 
 **Support (8)**
@@ -214,7 +215,7 @@ C5 settings
 5 escalate → `PATCH /support/tickets/:id` (escalated)
 6 read-only reports → `GET /reports/*` (role guard) · Reports
 7 support/feedback reports → `v_rep_users`/tickets summary · Reports
-8 password
+8 password/account settings → `PUT /me/password`, `PUT /me` · Settings (D-073)
 
 **All users:** chat (`chat_sessions`, `messages`) · badges (`user_badges`).
 
@@ -242,8 +243,10 @@ The lane that owns each wave, its peer reviewer and the test script that proves 
 2. **Company functionality 2** says "link technicians *and suppliers*" — under the 4-type model a company cannot group suppliers; interpret as "link technicians; supply capability is `company_type=supplier_only|both`". State as an assumption.
 3. **Schema report is outstanding** (user will supply at the end). Diff it against `db/migrations` and adjust naming before submission.
 4. **Asset model**: app uses `assets`+`vehicles`+`household_assets` (household jobs); the old report only has Vehicle — keep the narrative consistent.
-5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table.
+5. **Audit logs** are optional (TA edit 5) but Admin functionality 8 asks to view them → implement a read-only page over a light `audit_logs` table. **Dropped (D-059):** Hashem ruled the audit log out; the frontend has no audit page. Admin and support also share one staff area and one staff account in the frontend (D-059).
 6. **Supplier entity** disappears; any seed/report text referencing "supplier account" becomes "company account with supplier capability".
+7. **Company name** (D-030): `companies.company_name` is new; the schema report carries it (§3.1, §3.12 row 5, §6 note 22, §7.1 C06) and the migration that creates `companies` must add it. A technician's optional company at sign-up is a **request**: it is stored in `technicians.pending_company_id` and becomes `company_id` only when the company accepts it (C2) — D-031.
+8. **API shapes are a frontend draft** (D-033): the client and its fake API (`client/src/mocks/`) follow `docs/api/CONTRACT.md`, which the frontend drafted before the server exists. Until the server owner marks a section **confirmed**, a server that answers differently changes that section first, then the client in the same pull request. The fake API is switched off with `VITE_API_MOCKS=off`.
 
 ---
 
@@ -280,14 +283,16 @@ TechSync/
 │  └─ test/                     API suites
 ├─ client/
 │  ├─ public/                   served as-is
+│  ├─ scripts/                  asset build scripts (role illustrations, D-041, D-043)
 │  └─ src/
 │     ├─ lib/                   api client, auth context, formatters
+│     ├─ mocks/                 fake API (MSW) used until the server is wired in (D-033)
 │     ├─ styles/                Tailwind entry and design tokens
-│     ├─ assets/                images, icons, logos
+│     ├─ assets/                images, icons, logos; roles/ holds the area illustrations (D-038, D-041)
 │     ├─ components/
 │     │  ├─ ui/                 buttons, inputs, cards, modals, tables
 │     │  ├─ layout/             shell, sidebar, topbar, route guards
-│     │  └─ domain/             technicians, bids, slots, parts, points, chat
+│     │  └─ domain/             job progress, request facts, parts, points, chat
 │     ├─ pages/
 │     │  ├─ auth/               login, register
 │     │  ├─ customer/           customer functionalities 1–10
