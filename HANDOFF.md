@@ -21,7 +21,7 @@ Build the full TechSync React frontend (Customer, Technician, Company, Staff are
 2a. ~~Badge points buy rewards~~: done (D-075); companies' payout bonuses are D-076.
 3. **For each item**:
    - a handler, a CONTRACT section and a PLAN §4 note if needed;
-   - a DECISIONS row (**next is D-089**);
+   - a DECISIONS row (**next is D-090**);
    - tests;
    - screenshots in light, dark and at 390px;
    - an update to the status table in `handout.md` (§10) and to `BACKEND_HANDOFF.md`.

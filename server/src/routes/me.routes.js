@@ -1,10 +1,12 @@
 // /me - the caller's own account (docs/api/CONTRACT.md "Account", D-047, D-073).
 
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireType } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import * as auth from '../services/auth.service.js';
+import * as technicians from '../services/technicians.service.js';
 import { passwordSchema, updateMeSchema } from '../validators/auth.js';
+import { updateTechnicianSchema } from '../validators/technician.js';
 
 export const meRouter = Router();
 
@@ -18,4 +20,22 @@ meRouter.put('/', validate(updateMeSchema), async (req, res) => {
 meRouter.put('/password', validate(passwordSchema), async (req, res) => {
   await auth.changePassword(req.user.user_id, req.body.current_password, req.body.new_password);
   res.status(204).end();
+});
+
+// Technician functionality 2 (professional profile) and 12 (stats), D-047/D-083.
+meRouter.get('/technician', requireType('technician'), async (req, res) => {
+  res.status(200).json(await technicians.getMyTechnicianProfile(req.user));
+});
+
+meRouter.put(
+  '/technician',
+  requireType('technician'),
+  validate(updateTechnicianSchema),
+  async (req, res) => {
+    res.status(200).json(await technicians.updateMyTechnicianProfile(req.user, req.body));
+  },
+);
+
+meRouter.get('/stats', requireType('technician'), async (req, res) => {
+  res.status(200).json(await technicians.getMyStats(req.user));
 });

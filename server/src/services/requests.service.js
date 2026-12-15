@@ -9,7 +9,13 @@
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/tx.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
-import { TECHNICIAN_OF, requestDetail, requestViews, technicianIdFor } from './views.js';
+import {
+  TECHNICIAN_OF,
+  loadPersons,
+  requestDetail,
+  requestViews,
+  technicianIdFor,
+} from './views.js';
 
 const NO_REQUEST = 'No request with that number.';
 
@@ -270,6 +276,209 @@ export async function payRequest(user, id, body) {
         [redemptionId, paid[0].payment_id, user.user_id],
       );
     }
+
+    const fresh = await loadRequestRow(client, requestId);
+    return { request: await requestDetail(fresh, user, client) };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Technician side of the loop (Technician functionalities 4, 5, 6, 9).
+
+/** One bid with its technician cardlet, as the detail and bid responses show it. */
+async function bidView(db, bid) {
+  const persons = await loadPersons(db, [bid.technician_id]);
+  const { rows } = await db.query(
+    'SELECT rating_cache, years_of_experience FROM technicians WHERE user_id = $1',
+    [bid.technician_id],
+  );
+  const person = persons.get(bid.technician_id);
+  return {
+    ...bid,
+    technician: person
+      ? {
+          user_id: person.user_id,
+          user_type: person.user_type,
+          first_name: person.first_name,
+          last_name: person.last_name,
+          is_verified: person.is_verified,
+          rating_cache: rows[0]?.rating_cache ?? null,
+          years_of_experience: rows[0]?.years_of_experience ?? null,
+        }
+      : null,
+  };
+}
+
+export async function listOpenRequests(user) {
+  const { rows } = await pool.query(
+    `SELECT * FROM service_requests
+     WHERE status = 'open' AND request_type = 'posted'
+     ORDER BY created_at DESC, service_request_id DESC`,
+  );
+  const views = await requestViews(rows);
+  const { rows: myBids } = rows.length
+    ? await pool.query(
+        'SELECT * FROM bids WHERE request_id = ANY($1) AND technician_id = $2',
+        [rows.map((r) => r.service_request_id), user.user_id],
+      )
+    : { rows: [] };
+  const mineByRequest = new Map(myBids.map((b) => [b.request_id, b]));
+
+  return {
+    requests: rows.map((r) => ({
+      ...views.summary(r, { forOutsider: true }),
+      my_bid: mineByRequest.get(r.service_request_id) ?? null,
+    })),
+  };
+}
+
+export async function createBid(user, id, body) {
+  const requestId = parseId(id);
+
+  return withTransaction(async (client) => {
+    const row = await loadRequestRow(client, requestId, { forUpdate: true });
+    if (!row || row.request_type !== 'posted') throw notFound(NO_REQUEST);
+    if (row.status !== 'open') throw unprocessable('This request has stopped taking bids.');
+
+    const existing = await client.query(
+      'SELECT 1 FROM bids WHERE request_id = $1 AND technician_id = $2',
+      [requestId, user.user_id],
+    );
+    if (existing.rows[0]) throw conflict('You already bid on this request.');
+
+    const { rows } = await client.query(
+      `INSERT INTO bids (request_id, technician_id, estimated_minutes, bid_type, proposed_price)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [requestId, user.user_id, body.estimated_minutes, body.bid_type, body.proposed_price],
+    );
+
+    return { bid: await bidView(client, rows[0]) };
+  });
+}
+
+/** The request behind :id if this technician is on it, or the 404 to send. */
+async function myJob(db, user, id) {
+  const requestId = parseId(id);
+  const row = await loadRequestRow(db, requestId);
+  if (!row || (await technicianIdFor(db, row)) !== user.user_id) {
+    throw notFound("That job isn't yours.");
+  }
+  return row;
+}
+
+export async function acceptBooking(user, id, body) {
+  const requestId = parseId(id);
+
+  return withTransaction(async (client) => {
+    const row = await myJob(client, user, requestId);
+    if (row.request_type !== 'direct' || row.status !== 'open') {
+      throw unprocessable('This booking has already been answered.');
+    }
+
+    await client.query('SELECT sp_respond_booking($1, $2, true, $3, $4)', [
+      requestId,
+      user.user_id,
+      body.proposed_price,
+      body.estimated_minutes,
+    ]);
+
+    const fresh = await loadRequestRow(client, requestId);
+    return { request: await requestDetail(fresh, user, client) };
+  });
+}
+
+export async function declineBooking(user, id) {
+  const requestId = parseId(id);
+
+  await withTransaction(async (client) => {
+    const row = await myJob(client, user, requestId);
+    if (row.request_type !== 'direct' || row.status !== 'open') {
+      throw unprocessable('This booking has already been answered.');
+    }
+
+    await client.query('SELECT sp_respond_booking($1, $2, false, NULL, NULL)', [
+      requestId,
+      user.user_id,
+    ]);
+  });
+}
+
+/** Start once paid; complete once invoiced (`sp_complete_job`, D-076 inside). */
+export async function updateJobStatus(user, id, body) {
+  const requestId = parseId(id);
+
+  return withTransaction(async (client) => {
+    const row = await myJob(client, user, requestId);
+
+    if (body.status === 'in_progress') {
+      if (row.status !== 'assigned') {
+        throw unprocessable('Only an assigned job can be started.');
+      }
+      const held = await client.query(
+        "SELECT 1 FROM payments WHERE service_request_id = $1 AND status = 'held'",
+        [requestId],
+      );
+      if (!held.rows[0]) {
+        throw unprocessable("The customer hasn't paid into escrow yet. Start once they have.");
+      }
+      const { rows } = await client.query(
+        `UPDATE service_requests SET status = 'in_progress'
+         WHERE service_request_id = $1 RETURNING *`,
+        [requestId],
+      );
+      await client.query(
+        "INSERT INTO request_events (request_id, status, actor_user_id) VALUES ($1, 'in_progress', $2)",
+        [requestId, user.user_id],
+      );
+      return { request: await requestDetail(rows[0], user, client) };
+    }
+
+    // completed
+    if (row.status !== 'in_progress') {
+      throw unprocessable('Only a job in progress can be completed.');
+    }
+    const invoice = await client.query(
+      'SELECT 1 FROM invoices WHERE request_id = $1',
+      [requestId],
+    );
+    if (!invoice.rows[0]) {
+      throw unprocessable('Submit your invoice before completing the job.');
+    }
+
+    await client.query('SELECT sp_complete_job($1, $2)', [requestId, user.user_id]);
+    const fresh = await loadRequestRow(client, requestId);
+    return { request: await requestDetail(fresh, user, client) };
+  });
+}
+
+/** Technician functionality 9: bill the held escrow amount (C25: one per job). */
+export async function createInvoice(user, id) {
+  const requestId = parseId(id);
+
+  return withTransaction(async (client) => {
+    const row = await myJob(client, user, requestId);
+
+    const existing = await client.query('SELECT 1 FROM invoices WHERE request_id = $1', [
+      requestId,
+    ]);
+    if (existing.rows[0]) throw conflict('This job is already invoiced.');
+    if (row.status !== 'in_progress') {
+      throw unprocessable('You can invoice a job once you have started it.');
+    }
+
+    const held = await client.query(
+      "SELECT amount FROM payments WHERE service_request_id = $1 AND status = 'held'",
+      [requestId],
+    );
+    if (!held.rows[0]) {
+      throw unprocessable('You can invoice a job once you have started it.');
+    }
+
+    await client.query(
+      `INSERT INTO invoices (request_id, technician_id, amount)
+       VALUES ($1, $2, $3)`,
+      [requestId, user.user_id, held.rows[0].amount],
+    );
 
     const fresh = await loadRequestRow(client, requestId);
     return { request: await requestDetail(fresh, user, client) };

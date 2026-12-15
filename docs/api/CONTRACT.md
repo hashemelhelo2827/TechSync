@@ -305,11 +305,15 @@ RequestDetail }`. `422` once work has started or for any other body. Editing oth
 
 ### `GET /requests/open`
 
+**Confirmed** (D-089).
+
 Technician functionality 4. Technician accounts only. Requests with `status = open` and `request_type =
 posted`: `{ requests: (RequestSummary & { my_bid: Bid | null })[] }`, newest first, where `my_bid` is this
 technician's own bid on it, in any status.
 
 ### `POST /requests/:id/bids`
+
+**Confirmed** (D-089).
 
 Technician functionality 4. Body `{ bid_type: "fixed" | "hourly", proposed_price: > 0, estimated_minutes:
 integer > 0 }` (§7.1 C12). For an hourly bid, `proposed_price` is the estimated total, so bids compare.
@@ -343,6 +347,8 @@ caller's, is already used, or is for parts orders. Cancelling the request refund
 
 ### `POST /requests/:id/accept` · `POST /requests/:id/decline`
 
+**Confirmed** (D-089).
+
 Technician functionality 5, `sp_respond_booking`, for a `direct` request that is still `open` and whose slot
 is this technician's. **Accept** takes `{ proposed_price, estimated_minutes }` and records it as the request's
 accepted bid (`bid_type = fixed`), so the escrow amount has its source (T2, D-044); the request becomes
@@ -350,6 +356,8 @@ accepted bid (`bid_type = fixed`), so the escrow amount has its source (T2, D-04
 `404` when the booking isn't this technician's; `422` when it was already answered.
 
 ### `PATCH /jobs/:id/status`
+
+**Confirmed** (D-089).
 
 Technician functionality 6. `:id` is the `service_request_id`; the request must be this technician's job
 (`404` otherwise). Body `{ status }`:
@@ -362,6 +370,8 @@ Technician functionality 6. `:id` is the `service_request_id`; the request must 
 Adds the event. `200 { request: RequestDetail }`.
 
 ### `POST /jobs/:id/invoice`
+
+**Confirmed** (D-089).
 
 Technician functionality 9. No body. Allowed while the job is `in_progress`. `amount` is the held payment's
 amount, so the invoice always matches what escrow releases; `status = submitted`. One per request (§7.1 C25,
@@ -422,6 +432,8 @@ A signed-in **technician** account (`403` otherwise).
 
 ### `GET /technicians/me/slots` · `POST /technicians/me/slots` · `DELETE /technicians/me/slots/:id`
 
+**Confirmed** (D-089).
+
 Technician functionality 3, `sp_set_availability`. `GET`: slots that end today or later, soonest first, each
 with `request` (`{ service_request_id, status, service, customer }` when a request holds it, else `null`).
 `POST` body `{ start_time, end_time, is_blocked }` (ISO times; `is_blocked` = time off): start in the future,
@@ -430,12 +442,16 @@ end after start (§7.1 C07), no overlap with the technician's other slots (C08/C
 
 ### `GET /me/technician` · `PUT /me/technician`
 
+**Confirmed** (D-089).
+
 Technician functionality 2. `{ technician: { user_id, bio, is_verified, years_of_experience, is_active,
 rating_cache, company_id, pending_company_id, skills: [string], qualifications: [string] } }`. `PUT` takes any
 of `years_of_experience` (integer 0–70), `is_active`, `bio`, `skills`, `qualifications`; the lists replace the
 stored ones, trimmed and without case-insensitive repeats. `200` with the same shape.
 
 ### `GET /me/stats`
+
+**Confirmed** (D-089).
 
 Technician functionality 12. `{ completed_jobs, active_jobs, bookings_waiting, earned, in_escrow, bids_sent,
 bids_won, bids_pending, rating_cache, months: [{ month: "YYYY-MM", jobs, earned }] }`, the last six months
@@ -447,11 +463,15 @@ Customers and technicians.
 
 ### `GET /parts`
 
+**Confirmed** (D-089).
+
 Technician functionality 7. Query `q` (matches name, brand, model number or company). Listed parts
 (`is_listed`) of companies with `company_type` `supplier_only` or `both`: the `parts` row plus
 `company { user_id, company_name }`, `unit_price`, `stock_qty`. `200 { items }`.
 
 ### `POST /orders`
+
+**Confirmed** (D-089).
 
 Technician functionality 8, and customers too (report §5 item 24, D-078), `sp_place_order`. One company per order (D-006). Body `{ company_id,
 items: [{ part_id, qty }], location_governorate, location_district, location_city, location_street,

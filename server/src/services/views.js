@@ -263,3 +263,43 @@ export async function paymentBonuses(db, paymentIds) {
 async function query(db, text, params) {
   return db.query(text, params);
 }
+
+/** An order as its buyer sees it: seller, lines, and the settling payment. */
+export async function buyerOrder(db, order) {
+  const [items, comp, payment] = await Promise.all([
+    db.query(
+      `SELECT i.part_id, p.name, i.qty, i.unit_price_at_order
+       FROM order_items i JOIN parts p ON p.part_id = i.part_id
+       WHERE i.order_id = $1 ORDER BY i.part_id`,
+      [order.order_id],
+    ),
+    db.query('SELECT user_id, company_name FROM companies WHERE user_id = $1', [
+      order.company_id,
+    ]),
+    db.query(
+      'SELECT payment_id, method, status FROM payments WHERE order_id = $1 ORDER BY payment_id LIMIT 1',
+      [order.order_id],
+    ),
+  ]);
+
+  let paymentView = null;
+  if (payment.rows[0]) {
+    const discounts = await paymentDiscounts(db, [payment.rows[0].payment_id]);
+    paymentView = {
+      payment_id: payment.rows[0].payment_id,
+      method: payment.rows[0].method,
+      status: payment.rows[0].status,
+      discount: discounts.get(payment.rows[0].payment_id) ?? 0,
+    };
+  }
+
+  return {
+    ...order,
+    company: {
+      user_id: order.company_id,
+      company_name: comp.rows[0]?.company_name ?? null,
+    },
+    items: items.rows,
+    payment: paymentView,
+  };
+}

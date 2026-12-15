@@ -1,7 +1,7 @@
-// /requests - post or book, track, cancel, pay (Customer functionalities
-// 3, 5, 6, 7; docs/api/CONTRACT.md "Job loop").
-// Technician-side routes (`/open`, `/:id/bids`, `/:id/accept|decline`) join in
-// the technician PR, ahead of `/:id`.
+// /requests - post or book, track, cancel, pay, and the technician side:
+// browse open work, bid, answer a direct booking (Customer 3, 5, 6, 7;
+// Technician 4, 5; docs/api/CONTRACT.md "Job loop"). `/open` and `/mine` are
+// registered ahead of `/:id`.
 
 import { Router } from 'express';
 import { requireAuth, requireType } from '../middleware/auth.js';
@@ -12,6 +12,7 @@ import {
   createRequestSchema,
   payRequestSchema,
 } from '../validators/jobs.js';
+import { bidSchema, respondBookingSchema } from '../validators/technician.js';
 
 export const requestsRouter = Router();
 
@@ -30,6 +31,39 @@ requestsRouter.post(
 requestsRouter.get('/mine', requireType('customer', 'technician'), async (req, res) => {
   res.status(200).json(await requests.listMyRequests(req.user));
 });
+
+requestsRouter.get('/open', requireType('technician'), async (req, res) => {
+  res.status(200).json(await requests.listOpenRequests(req.user));
+});
+
+requestsRouter.post(
+  '/:id/bids',
+  requireType('technician'),
+  validate(bidSchema),
+  async (req, res) => {
+    const { bid } = await requests.createBid(req.user, req.params.id, req.body);
+    res.status(201).json({ bid });
+  },
+);
+
+requestsRouter.post(
+  '/:id/accept',
+  requireType('technician'),
+  validate(respondBookingSchema),
+  async (req, res) => {
+    const { request } = await requests.acceptBooking(req.user, req.params.id, req.body);
+    res.status(200).json({ request });
+  },
+);
+
+requestsRouter.post(
+  '/:id/decline',
+  requireType('technician'),
+  async (req, res) => {
+    await requests.declineBooking(req.user, req.params.id);
+    res.status(204).end();
+  },
+);
 
 requestsRouter.get('/:id', async (req, res) => {
   res.status(200).json(await requests.getRequest(req.user, req.params.id));

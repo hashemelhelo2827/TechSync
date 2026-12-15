@@ -8,8 +8,9 @@
 // technicians who are active on both rows appear.
 
 import { pool } from '../db/pool.js';
-import { notFound } from '../utils/errors.js';
-import { FREE_SLOT } from './views.js';
+import { withTransaction } from '../db/tx.js';
+import { conflict, notFound, unprocessable } from '../utils/errors.js';
+import { FREE_SLOT, TECHNICIAN_OF, loadPersons } from './views.js';
 
 export function parseTechnicianFilters(query) {
   const skill = typeof query.skill === 'string' ? query.skill.trim() : '';
@@ -135,5 +136,240 @@ export async function getTechnicianProfile(id, db = pool) {
     technician: { ...rows[0], qualifications: qualifications.rows[0].qualifications },
     reviews: reviews.rows,
     slots: slots.rows,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The technician's own availability and profile (Technician 2, 3; `/me`).
+
+async function slotView(db, slot) {
+  const { rows } = await db.query(
+    `SELECT r.service_request_id, r.status, s.name AS service_name, r.customer_id
+     FROM service_requests r JOIN services s ON s.service_id = r.service_id
+     WHERE r.slot_id = $1`,
+    [slot.slot_id],
+  );
+  if (!rows[0]) return { ...slot, request: null };
+
+  const persons = await loadPersons(db, [rows[0].customer_id]);
+  const customer = persons.get(rows[0].customer_id);
+  return {
+    ...slot,
+    request: {
+      service_request_id: rows[0].service_request_id,
+      status: rows[0].status,
+      service: rows[0].service_name,
+      customer: customer
+        ? {
+            user_id: customer.user_id,
+            user_type: customer.user_type,
+            first_name: customer.first_name,
+            last_name: customer.last_name,
+          }
+        : null,
+    },
+  };
+}
+
+export async function listMySlots(user) {
+  const { rows } = await pool.query(
+    `SELECT * FROM technician_slots
+     WHERE technician_id = $1 AND end_time > date_trunc('day', now())
+     ORDER BY start_time`,
+    [user.user_id],
+  );
+  return { slots: await Promise.all(rows.map((s) => slotView(pool, s))) };
+}
+
+export async function createSlot(user, body) {
+  const start = new Date(body.start_time);
+  const end = new Date(body.end_time);
+  const fields = {};
+  if (Number.isNaN(start.getTime())) fields.start_time = 'Choose when it starts.';
+  else if (start <= new Date()) fields.start_time = 'Choose a time that is still ahead.';
+  if (Number.isNaN(end.getTime())) fields.end_time = 'Choose when it ends.';
+  else if (!fields.start_time && end <= start) fields.end_time = 'It has to end after it starts.';
+  if (Object.keys(fields).length) throw unprocessable('Some details need fixing.', fields);
+
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT sp_set_availability($1, $2, $3, $4) AS slot_id',
+      [user.user_id, start.toISOString(), end.toISOString(), body.is_blocked ?? false],
+    );
+    const { rows: slots } = await client.query(
+      'SELECT * FROM technician_slots WHERE slot_id = $1',
+      [rows[0].slot_id],
+    );
+    return { slot: await slotView(client, slots[0]) };
+  });
+}
+
+export async function deleteSlot(user, id) {
+  const numId = Number(id);
+  if (!Number.isInteger(numId) || numId <= 0) throw notFound("That time isn't yours.");
+
+  await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT * FROM technician_slots WHERE slot_id = $1 AND technician_id = $2 FOR UPDATE',
+      [numId, user.user_id],
+    );
+    if (!rows[0]) throw notFound("That time isn't yours.");
+
+    const held = await client.query(
+      'SELECT 1 FROM service_requests WHERE slot_id = $1',
+      [numId],
+    );
+    if (held.rows[0]) {
+      throw conflict(
+        'A customer booked this time, so it stays. Decline the booking to free it.',
+      );
+    }
+
+    await client.query('DELETE FROM technician_slots WHERE slot_id = $1', [numId]);
+  });
+}
+
+async function myProfile(user, db = pool) {
+  const { rows } = await db.query(
+    `SELECT u.bio, u.is_verified, t.years_of_experience, t.is_active, t.rating_cache,
+            t.company_id, t.pending_company_id,
+            coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills
+                      WHERE technician_id = t.user_id), ARRAY[]::text[]) AS skills,
+            coalesce((SELECT array_agg(qualification ORDER BY qualification)
+                      FROM technician_qualifications
+                      WHERE technician_id = t.user_id), ARRAY[]::text[]) AS qualifications
+     FROM technicians t JOIN users u ON u.user_id = t.user_id
+     WHERE t.user_id = $1`,
+    [user.user_id],
+  );
+  return { user_id: user.user_id, ...rows[0] };
+}
+
+export async function getMyTechnicianProfile(user) {
+  return { technician: await myProfile(user) };
+}
+
+export async function updateMyTechnicianProfile(user, patch) {
+  return withTransaction(async (client) => {
+    if ('years_of_experience' in patch && patch.years_of_experience != null) {
+      await client.query(
+        'UPDATE technicians SET years_of_experience = $2 WHERE user_id = $1',
+        [user.user_id, patch.years_of_experience],
+      );
+    }
+    if ('is_active' in patch && patch.is_active != null) {
+      await client.query('UPDATE technicians SET is_active = $2 WHERE user_id = $1', [
+        user.user_id,
+        patch.is_active,
+      ]);
+    }
+    if ('bio' in patch) {
+      await client.query('UPDATE users SET bio = $2, updated_at = now() WHERE user_id = $1', [
+        user.user_id,
+        patch.bio === '' ? null : patch.bio,
+      ]);
+    }
+    if ('skills' in patch && patch.skills != null) {
+      await client.query('DELETE FROM technician_skills WHERE technician_id = $1', [
+        user.user_id,
+      ]);
+      if (patch.skills.length) {
+        await client.query(
+          `INSERT INTO technician_skills (technician_id, skill)
+           SELECT $1, value FROM unnest($2::text[]) AS value`,
+          [user.user_id, patch.skills],
+        );
+      }
+    }
+    if ('qualifications' in patch && patch.qualifications != null) {
+      await client.query('DELETE FROM technician_qualifications WHERE technician_id = $1', [
+        user.user_id,
+      ]);
+      if (patch.qualifications.length) {
+        await client.query(
+          `INSERT INTO technician_qualifications (technician_id, qualification)
+           SELECT $1, value FROM unnest($2::text[]) AS value`,
+          [user.user_id, patch.qualifications],
+        );
+      }
+    }
+    return { technician: await myProfile(user, client) };
+  });
+}
+
+/**
+ * Technician functionality 12: counts, escrow figures and the last six months
+ * by completion month (the mock's computation, in SQL).
+ */
+export async function getMyStats(user) {
+  const id = user.user_id;
+  const monthKey = `to_char(happened_at AT TIME ZONE 'UTC', 'YYYY-MM')`;
+
+  const [counts, bids, months] = await Promise.all([
+    pool.query(
+      `SELECT
+         count(*) FILTER (WHERE status = 'completed')::int AS completed_jobs,
+         count(*) FILTER (WHERE status IN ('assigned', 'in_progress'))::int AS active_jobs,
+         count(*) FILTER (WHERE status = 'open' AND request_type = 'direct')::int AS bookings_waiting
+       FROM service_requests WHERE ${TECHNICIAN_OF} = $1`,
+      [id],
+    ),
+    pool.query(
+      `SELECT
+         count(*)::int AS bids_sent,
+         count(*) FILTER (WHERE b.status = 'accepted')::int AS bids_won,
+         count(*) FILTER (WHERE b.status = 'pending')::int AS bids_pending
+       FROM bids b
+       JOIN service_requests r ON r.service_request_id = b.request_id
+       WHERE b.technician_id = $1 AND r.request_type = 'posted'`,
+      [id],
+    ),
+    pool.query(
+      `SELECT ${monthKey} AS month,
+              count(DISTINCT e.request_id)::int AS jobs,
+              coalesce(sum(p.amount) FILTER (WHERE p.status = 'released'), 0) AS earned
+       FROM request_events e
+       JOIN service_requests ON service_requests.service_request_id = e.request_id
+       LEFT JOIN payments p ON p.service_request_id = service_requests.service_request_id
+       WHERE e.status = 'completed' AND ${TECHNICIAN_OF} = $1
+       GROUP BY 1`,
+      [id],
+    ),
+  ]);
+
+  const paid = await pool.query(
+    `SELECT
+       coalesce(sum(amount) FILTER (WHERE status = 'released'), 0) AS earned,
+       coalesce(sum(amount) FILTER (WHERE status = 'held'), 0) AS in_escrow
+     FROM payments WHERE payee_technician_id = $1`,
+    [id],
+  );
+  const tech = await pool.query(
+    'SELECT rating_cache FROM technicians WHERE user_id = $1',
+    [id],
+  );
+
+  const byMonth = new Map(months.rows.map((m) => [m.month, m]));
+  const now = new Date();
+  const monthList = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1));
+    return d.toISOString().slice(0, 7);
+  });
+
+  return {
+    completed_jobs: counts.rows[0].completed_jobs,
+    active_jobs: counts.rows[0].active_jobs,
+    bookings_waiting: counts.rows[0].bookings_waiting,
+    earned: Number(paid.rows[0].earned),
+    in_escrow: Number(paid.rows[0].in_escrow),
+    bids_sent: bids.rows[0].bids_sent,
+    bids_won: bids.rows[0].bids_won,
+    bids_pending: bids.rows[0].bids_pending,
+    rating_cache: tech.rows[0]?.rating_cache ?? null,
+    months: monthList.map((month) => ({
+      month,
+      jobs: byMonth.get(month)?.jobs ?? 0,
+      earned: Number(byMonth.get(month)?.earned ?? 0),
+    })),
   };
 }

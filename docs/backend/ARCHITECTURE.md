@@ -31,6 +31,7 @@ Built as of **D-081** (2026-12-15):
 | `GET /health` | done |
 | CORS (`CLIENT_ORIGIN` allowlist, credentials off) | done (D-088) |
 | Money path: `GET /services`, `GET /technicians`, `GET /technicians/:id`, `POST /requests`, `GET /requests/mine`, `GET /requests/:id`, `PATCH /requests/:id` (cancel), `POST /bids/:id/accept`, `POST /requests/:id/pay`, `POST /reviews`, `GET /payments/mine`, `GET /orders/mine` | done (D-088); the CONTRACT sections are marked Confirmed |
+| Technician lane: `GET/POST/DELETE /technicians/me/slots`, `GET/PUT /me/technician`, `GET /requests/open`, `POST /requests/:id/bids`, `POST /requests/:id/accept|decline`, `PATCH /jobs/:id/status`, `POST /jobs/:id/invoice`, `GET /parts`, `POST /orders`, `GET /me/stats` | done (D-089); the CONTRACT sections are marked Confirmed. Hashem's lane (26 endpoints incl. auth/me) is complete; company/staff/support/chat/gamification/reports are Youssef's (PLAN.md §10.2) |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
 | `019` views | not yet |
 | Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |

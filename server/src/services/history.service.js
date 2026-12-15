@@ -6,7 +6,7 @@
 // reward `discount`; each order carries its company, lines and payment.
 
 import { pool } from '../db/pool.js';
-import { loadPersons, paymentDiscounts } from './views.js';
+import { buyerOrder, loadPersons, paymentDiscounts } from './views.js';
 
 export async function listMyPayments(user) {
   const { rows: payments } = await pool.query(
@@ -125,66 +125,6 @@ export async function listMyOrders(user) {
      ORDER BY order_date DESC, order_id DESC`,
     [user.user_id],
   );
-  if (!orders.length) return { orders: [] };
 
-  const orderIds = orders.map((o) => o.order_id);
-  const [items, payments] = await Promise.all([
-    pool.query(
-      `SELECT i.order_id, i.part_id, p.name, i.qty, i.unit_price_at_order
-       FROM order_items i JOIN parts p ON p.part_id = i.part_id
-       WHERE i.order_id = ANY($1) ORDER BY i.part_id`,
-      [orderIds],
-    ),
-    pool.query(
-      `SELECT DISTINCT ON (order_id) payment_id, order_id, method, status
-       FROM payments WHERE order_id = ANY($1) ORDER BY order_id, payment_id`,
-      [orderIds],
-    ),
-  ]);
-
-  const companyIds = [...new Set(orders.map((o) => o.company_id))];
-  const { rows: companies } = await pool.query(
-    'SELECT user_id, company_name FROM companies WHERE user_id = ANY($1)',
-    [companyIds],
-  );
-  const companyById = new Map(companies.map((c) => [c.user_id, c]));
-  const paymentByOrder = new Map(payments.rows.map((p) => [p.order_id, p]));
-  const discounts = await paymentDiscounts(
-    pool,
-    payments.rows.map((p) => p.payment_id),
-  );
-
-  const itemsByOrder = new Map();
-  for (const item of items.rows) {
-    const list = itemsByOrder.get(item.order_id) ?? [];
-    list.push({
-      part_id: item.part_id,
-      name: item.name,
-      qty: item.qty,
-      unit_price_at_order: item.unit_price_at_order,
-    });
-    itemsByOrder.set(item.order_id, list);
-  }
-
-  return {
-    orders: orders.map((o) => {
-      const payment = paymentByOrder.get(o.order_id);
-      return {
-        ...o,
-        company: {
-          user_id: o.company_id,
-          company_name: companyById.get(o.company_id)?.company_name ?? null,
-        },
-        items: itemsByOrder.get(o.order_id) ?? [],
-        payment: payment
-          ? {
-              payment_id: payment.payment_id,
-              method: payment.method,
-              status: payment.status,
-              discount: discounts.get(payment.payment_id) ?? 0,
-            }
-          : null,
-      };
-    }),
-  };
+  return { orders: await Promise.all(orders.map((o) => buyerOrder(pool, o))) };
 }
