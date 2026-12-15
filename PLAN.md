@@ -265,12 +265,13 @@ TechSync/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
 │  ├─ api/                      endpoint contract consumed by the client
+│  ├─ backend/                  how the server is built, and why
 │  └─ design/                   UI art direction, palette record, image prompts
 ├─ db/
 │  ├─ migrations/               numbered: schema → procedures → triggers → views
 │  ├─ seed/                     reference data, then demo business data
 │  ├─ scripts/                  create / migrate / seed / reset runners
-│  ├─ tests/                    SQL assertion suites
+│  ├─ tests/                    document invariants (`npm run check`) and SQL assertion suites
 │  └─ backup/                   generated pg_dump for demos (gitignored)
 ├─ server/
 │  ├─ src/
@@ -331,6 +332,11 @@ Rules that follow from the tree:
 | `018` | triggers `T1`–`T7` (report §7) |
 | `019` | the 11 report views (§3.3) |
 | `db/seed/` | reference data, then demo data (§3.4) |
+
+Files are named `<number>_<subject>.sql` (`001_extensions.sql`,
+`002_accounts.sql`, …). The table above fixes the order and the grouping, not the
+number of files inside a group; a migration is never edited once it has run on
+`main`, so a correction is always the next number.
 
 ## 10. Ownership, peer review and tests
 

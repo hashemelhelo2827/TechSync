@@ -1,0 +1,317 @@
+# TechSync backend — how it works and why
+
+This is the working reference for the server: what runs, in what order, and the
+reason each rule exists. It describes code that is in the repository; when the two
+disagree, the code is wrong and this file says which rule it broke.
+
+Sources of truth it defers to, and never replaces:
+
+| Question | Answer lives in |
+|---|---|
+| Tables, columns, types, status values | `docs/schema/TechSync_Schema_Functionality_Report.md` §3.11, §3.12, §3.12.2 |
+| Constraints `C01`–`C32`, triggers `T1`–`T7` | same, §7 |
+| Endpoints and their request/response shapes | `PLAN.md` §4, then `docs/api/CONTRACT.md` |
+| Why a design choice was made | `DECISIONS.md` |
+
+---
+
+## 1. Scope of this document
+
+Built as of **D-081** (2026-12-15):
+
+| Piece | State |
+|---|---|
+| `db/scripts/` — create, migrate, seed, reset, test runners | done |
+| Migrations `001`–`004`: `users`, `staff`, `customers`, `companies`, `technicians`, `technician_skills`, `technician_qualifications` | done |
+| `sp_register_user`, `sp_change_password` | **not yet** — they arrive with `017_procedures.sql`. Until then `auth.service.js` does the same work in one transaction; see §6 |
+| `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
+| `PUT /me`, `PUT /me/password` | done |
+| `GET /health` | done |
+| Migrations `005`–`016`, `017` procedures, `018` triggers, `019` views, seed | not yet |
+
+The remaining 33 relations, the nine procedures, the seven triggers, the eleven
+report views and the demo seed land in the next pull requests, in the order
+`PLAN.md` §7 sets out.
+
+---
+
+## 2. The path of a request
+
+```
+HTTP request
+  │
+  ├─ express.json()            parse the body, reject malformed JSON (400)
+  │
+  ├─ router                    routes/*.routes.js  — one router per PLAN.md §4 group
+  │    ├─ requireAuth          Bearer token -> users row -> req.user (§5)
+  │    ├─ requireType(...)     403 unless the account type is allowed (§5)
+  │    └─ validate(schema)     zod -> req.body, or 422 { fields } (§4)
+  │
+  ├─ service                   services/*.service.js — the only place with SQL
+  │    └─ withTransaction()    BEGIN … COMMIT / ROLLBACK when >1 table (§6)
+  │
+  ├─ db/pool.js                one pg.Pool, int8 and numeric parsed to numbers (§7)
+  │
+  └─ errorHandler              AppError or pg error -> { error: { message, fields } }
+```
+
+A concrete trace — `POST /auth/register` for a technician who named a company:
+
+1. `validate(registerSchema)` picks the `technician` arm of the discriminated
+   union, trims every string, lower-cases the email, drops blank optional text to
+   `null`, and de-duplicates `skills` case-insensitively.
+2. `auth.register` hashes the password with bcrypt (`BCRYPT_ROUNDS`, default 12).
+3. `withTransaction` opens a connection and `BEGIN`.
+4. `INSERT INTO users` returns the new `user_id`.
+5. `INSERT INTO technicians` with `years_of_experience`, leaving `company_id`
+   null — a technician is freelance until a company accepts them (D-031).
+6. `INSERT INTO technician_skills` / `technician_qualifications` via `unnest`,
+   one statement each.
+7. `findCompanyTakingTechnicians` looks the name up case-insensitively and
+   requires `company_type IN ('technician_only','both')`. No match is a `422`
+   with `fields.pending_company_name`, which rolls the whole transaction back —
+   no half-made account exists to sign in with.
+8. On a match, `pending_company_id` is set. The company later accepts through
+   `POST /companies/me/technicians`, which moves it to `company_id`.
+9. `COMMIT`, then `loadUser` re-reads the row and `toPublicUser` strips the hash.
+10. `201 { token, user }`, where the token is a signed JWT carrying the id only.
+
+---
+
+## 3. Configuration
+
+One `.env` at the repository root serves the server and the `db/scripts` runners.
+`.env.example` documents every key; `.env` is gitignored and never printed.
+
+| Key | Used for |
+|---|---|
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | the development database |
+| `PGDATABASE_TEST` | the suite's database; `db:test` drops and rebuilds only this one |
+| `PORT` | the API port (4000 in `.env.example`) |
+| `JWT_SECRET` | token signing; at least 32 characters, validated at startup |
+| `JWT_EXPIRES_IN` | token lifetime, `7d` by default |
+| `BCRYPT_ROUNDS` | hashing cost, 10–15, 12 by default |
+| `DEMO_PASSWORD` | one password for every seeded account, hashed at seed time |
+
+`server/src/config/env.js` validates all of it with zod **before** the app is
+built, so a missing password fails at startup with a sentence that says what to
+fix. `NODE_ENV=test` switches the pool to `PGDATABASE_TEST` and refuses to start
+if it is missing.
+
+---
+
+## 4. Errors
+
+Every failure leaves as the same shape, because the client shows `message` as
+written and puts each `fields[field]` under its input:
+
+```json
+{ "error": { "message": "That email is already in use.",
+             "fields": { "email": "This email is already in use." } } }
+```
+
+| Status | Meaning | Raised by |
+|---|---|---|
+| `400` | the body was not valid JSON, or was too large | `express.json()`, translated in `middleware/errors.js` |
+| `401` | not signed in, expired token, or a disabled account reading `/auth/me` | `middleware/auth.js` |
+| `403` | signed in but the account type may not do this; a disabled account signing in | `requireType`, `auth.service.login` |
+| `404` | no such endpoint, or no such row that belongs to the caller | `not-found.js`, services |
+| `409` | a UNIQUE value is taken, or a delete is blocked by rows pointing at it | PostgreSQL `23505`, `23503` |
+| `422` | the request breaks a rule the schema or the domain enforces | `validate()`, services, PostgreSQL `23514`, `23502`, `22P02` |
+
+`middleware/errors.js` translates PostgreSQL errors by code, and for `23505` it
+reads the constraint name to name the field:
+
+| Constraint | Field |
+|---|---|
+| `uq_users_email` | `email` |
+| `uq_users_phone_number` | `phone_number` |
+| `uq_companies_company_name` | `company_name` |
+| `uq_companies_registration_number` | `registration_number` |
+| `uq_companies_tax_number` | `tax_number` |
+| `uq_companies_website` | `website` |
+
+An unlisted unique constraint still answers `409`, just without a field. Anything
+that is not recognised becomes a `500` with a neutral message, and the real error
+is logged server-side: the client never sees a stack trace or a SQL fragment.
+
+---
+
+## 5. Authentication
+
+**Tokens.** A JWT whose payload carries one thing — the account id as `sub`.
+Nothing else is trusted from the token, so a change to `user_type`, a company
+link or `is_active` takes effect on the next request instead of when the token
+expires. `POST /auth/logout` answers `204` and stores nothing: there is no
+server-side session to revoke, and the client forgets the token either way.
+
+**Every protected request** re-reads the account (`middleware/auth.js`):
+
+1. `Authorization: Bearer <token>` → verify signature and expiry.
+2. `SELECT` the `users` row joined to its subtype, so `req.user` is the full
+   `User` shape of the contract.
+3. A missing row, a bad token or a disabled account is a `401`.
+4. `requireType('customer')` and friends answer `403` — the caller is known, the
+   action is not allowed. `requireStaff()` accepts both `admin` and `support`,
+   because one staff area serves both (D-059).
+
+**Why `403` at login but `401` afterwards.** The contract is explicit in both
+places: a disabled account that signs in gets `403` ("I know you, you may not
+come in"), while `GET /auth/me` answers `401` so the client clears its token. The
+two messages differ on purpose.
+
+**Password storage.** bcrypt only. `users.hashed_password` has `CHECK
+(char_length(...) >= 20)` (C03), so a code path that forgot to hash is rejected by
+the database rather than stored. No response ever contains the column:
+`toPublicUser` builds the object field by field instead of spreading the row.
+
+---
+
+## 6. Transactions
+
+`withTransaction(work)` takes one client from the pool, runs `BEGIN`, hands the
+client to `work`, then `COMMIT`s — or `ROLLBACK`s and rethrows. Services receive
+that client as their `db` argument, so every statement in the unit of work uses
+the same connection.
+
+Two operations use it today:
+
+| Operation | Why it needs one |
+|---|---|
+| `register` | `users` + a subtype row + skills/qualifications + the company request must all land or none |
+| `updateMe` | `users` and, for a customer, `customers.preferred_language` |
+
+`login`, `changePassword` and the reads are single statements and use the pool
+directly.
+
+**The stored-procedure plan.** `PLAN.md` §3.2 makes `sp_register_user` and
+`sp_change_password` the written path for these two operations. They belong in
+`017_procedures.sql`, and a migration is never edited once it has run on `main`
+(PLAN.md §9 rule 5), so 017 must arrive with all nine procedures at once. Rather
+than ship a half-filled 017, the two operations live in `auth.service.js` for
+now and move into the procedures when 017 lands. The service signature does not
+change, so the routes and tests do not either.
+
+---
+
+## 7. Data access and types
+
+- **Raw `pg`, no ORM** (W11). SQL lives in `services/`, never in `routes/` (§9
+  rule 1). A router parses, authorises and answers; a service owns the queries.
+- **`bigint` and `numeric` are parsed to JavaScript numbers once**, in
+  `db/pool.js`, because the contract gives ids and amounts as numbers and the
+  alternative is a `Number()` at every call site. The catch: a numeric sum above
+  2^53 would lose precision; no amount in this system comes close.
+- **Timestamps** stay `Date` objects and serialise to ISO strings.
+- **Naming.** Every field the API returns is a report §3.12 column name. Where a
+  derived name is needed (`direction`, `bonus`, `discount`), it is named in
+  `CONTRACT.md` first.
+
+---
+
+## 8. Database rules and why they exist
+
+The migrations implement the report's list exactly — no rule is added because it
+seemed sensible, and none is skipped. Constraint names follow
+`ck_<table>_<rule>`, `uq_<table>_<columns>`, `fk_<table>_<target>` so an error
+message names the rule that refused the row.
+
+Implemented so far:
+
+| Rule | Table | Enforces |
+|---|---|---|
+| C01 | `users` | email and phone are unique — no shared logins |
+| C02 | `users` | `user_type` is one of the four account types |
+| C03 | `users` | the password column holds a bcrypt hash, not a password |
+| C04 | `staff` | `role` is `admin` or `support`; they are one entity (§5 item 22) |
+| C05 | `companies` | `company_type` is one of the three |
+| C06 | `companies` | `company_name` (D-030) and the two registry keys are unique |
+
+Delete behaviour follows §7.3 per relation rather than one global rule. A subtype
+row (`staff`, `customers`, `companies`, `technicians`) is a pure child of `users`
+and goes with it; transactional tables point at `users` with `RESTRICT`, so an
+account that has ever ordered, completed or earned cannot be deleted at all and is
+disabled with `is_active` instead. `technicians.company_id` and
+`pending_company_id` are `SET NULL`, so a company that disappears leaves its
+technicians freelance — a state the model already allows.
+
+Not implemented yet: C07–C32, T1–T7, and the `017`/`018`/`019` migrations.
+
+---
+
+## 9. Tests
+
+`npm test` at the root runs three layers in order, and a red one stops the chain:
+
+```
+npm run check        db/tests/invariants.test.mjs    documents and migrations agree
+npm run db:test      db/tests/*.test.sql             the schema matches the report
+npm run server:test  server/test/*.test.js           the API works against PostgreSQL
+```
+
+**`npm run check`** parses the report and `PLAN.md` — never a copy of them — and
+asserts: §3.11 and §3.12 list the same 40 relations with contiguous ids, every
+table in `PLAN.md` §3.1 is in both, `PLAN.md` §3.2 names nine procedures,
+`C01`–`C32` and `T1`–`T7` are all present, the migrations are numbered without a
+gap, and `DECISIONS.md` ids are unique. This is the AGENTS.md §6 invariant suite.
+
+**`db/tests/*.test.sql`** rebuild `techsync_test` from the migrations, then run
+every file inside a transaction that is rolled back. Assertions are `DO` blocks
+that `RAISE EXCEPTION`, so they behave the same under `npm run db:test` and under
+`psql -v ON_ERROR_STOP=1 -f`. `schema.test.sql` checks both directions: every
+expected column exists with the right type, **and** no column exists that §3.12
+does not list. It also proves C02, C03 and C06 reject what they should, rather
+than merely existing.
+
+**`server/test/*.test.js`** run with `node --test` and `supertest` against
+`techsync_test`, truncating the account tables between tests. They cover the whole
+account story: sign-up for the three types, the company request, duplicate
+values, missing fields, login, disabled accounts, `me`, editing details, changing
+the password and logging out.
+
+**Authorship.** `PLAN.md` §10.3 gives the test script for a lane to the lane's
+peer: the graded suite for Hashem's routes is Youssef's. What is here is the
+harness plus smoke coverage, so the code can be proven while it is written; the
+suite is handed over before the pull request is approved.
+
+---
+
+## 10. Runbook
+
+First time:
+
+```powershell
+# once, as a PostgreSQL superuser
+psql -U postgres -c "CREATE ROLE techsync LOGIN PASSWORD 'techsync_dev_pw';"
+psql -U postgres -c "CREATE DATABASE techsync_dev  OWNER techsync;"
+psql -U postgres -c "CREATE DATABASE techsync_test OWNER techsync;"
+
+copy .env.example .env      # then fill in PGPASSWORD and JWT_SECRET
+
+npm install                 # root: pg, bcryptjs for the runners
+npm --prefix server install
+npm run db:create           # verifies both databases exist
+npm run db:migrate
+npm test
+npm run dev                 # http://localhost:4000/health
+```
+
+Daily:
+
+| Command | Does |
+|---|---|
+| `npm run db:migrate` | applies any new `db/migrations/*.sql`, each in its own transaction |
+| `npm run db:seed` | loads `db/seed/*.sql` (nothing yet) |
+| `npm run db:reset` | drops `public` in the dev database, migrates, seeds — the demo rehearsal |
+| `npm run db:test` | rebuilds `techsync_test` and runs the SQL assertions |
+| `npm run check` | the document invariants |
+| `npm test` | all three layers |
+| `npm run dev` | the API with `--watch` |
+
+**Where the migration record lives.** `techsync_meta.schema_migrations`, not
+`public`. `public` therefore holds exactly the 40 relations of the report and
+nothing else, which keeps `\dt` and the schema assertions honest.
+
+**Checked on PostgreSQL 18.7.** `PLAN.md` names 16 as the version; nothing in the
+schema uses syntax that 16 lacks, and the two extensions it needs (`pg_trgm`,
+`btree_gist`) ship with both.
