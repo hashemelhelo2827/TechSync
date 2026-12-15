@@ -28,11 +28,11 @@ Built as of **D-081** (2026-12-15):
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
-| Migrations `010`–`016`, `017` procedures, `018` triggers, `019` views, seed | not yet |
+| Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
+| `017` procedures, `018` triggers, `019` views, seed | not yet |
 
-The remaining 23 relations, the nine procedures, the seven triggers, the eleven
-report views and the demo seed land in the next pull requests, in the order
-`PLAN.md` §7 sets out.
+The nine procedures, the seven triggers, the eleven report views and the seed
+land in the next pull requests, in the order `PLAN.md` §7 sets out.
 
 ---
 
@@ -231,6 +231,28 @@ Implemented so far:
 | C08 | `technician_slots` | `(technician_id, start_time)` is unique — the documented partial key |
 | C09 | `technician_slots` | `EXCLUDE` — two slots of one technician cannot overlap (`btree_gist`, from `001`) |
 | C28 | `family_links` | `customer_a_id < customer_b_id`, so a pair cannot be stored in both orders |
+| C10 | `service_requests` | `slot_id` unique — the slot↔request 1:1, booked state derived |
+| C11 | `service_requests` | `status`, `request_type`, `priority_level` in their §3.12.2 domains |
+| C12 | `bids` | `proposed_price > 0` and `estimated_minutes > 0` |
+| C13 | `bids` | partial unique index on `request_id` where `status = 'accepted'` |
+| C14 | `orders` | `(order_id, company_id)` unique — the composite FK target |
+| C15 | `orders` | `total_price >= 0` |
+| C16 | `order_items` | PK `(order_id, part_id)`; composite FKs pin the line to the order's company and its listing |
+| C17 | `order_items` | `qty > 0` and `unit_price_at_order >= 0` |
+| C18 | `payments` | exactly one of `order_id`, `service_request_id` is set |
+| C19 | `payments` | the payee always matches the subject |
+| C20 | `payments` | `amount > 0`; `method` and `status` in their §3.12.2 domains |
+| C21 | `reviews` | exactly one of the five subjects is set |
+| C22 | `reviews` | `rating BETWEEN 1 AND 5` |
+| C23 | `messages` | PK `(session_id, message_id)`; `sender_role IN ('i','r')`; content non-empty |
+| C24 | `chat_sessions` | `initiator_id <> receiver_id` |
+| C25 | `invoices` | `request_id` unique — one invoice per job |
+| C26 | `badges` | `name`, `icon_url`, `criteria` each unique |
+| C27 | `user_badges` | PK `(user_id, badge_id)` — one award per badge per user |
+| C29 | `disputes` | at least one of `payment_id`, `request_id` is set |
+| C30 | `points_ledger` | `DO INSTEAD NOTHING` rules on UPDATE/DELETE; T7 (018) raises as well |
+| C31 | `rewards` | `point_cost > 0`, `discount_egp > 0`, `stock >= 0`; `applies_to` domain |
+| C32 | `redemptions` | `(payment_id, user_id)` unique; fulfilled exactly when a payment is named |
 
 Delete behaviour follows §7.3 per relation rather than one global rule. A subtype
 row (`staff`, `customers`, `companies`, `technicians`) is a pure child of `users`
@@ -249,7 +271,16 @@ children and `CASCADE` from both parents (sales history is protected by
 `staff_manages_user` is timestamped management history and `RESTRICT`s both
 of its parents.
 
-Not implemented yet: C10–C27 and C29–C32, T1–T7, and the `017`/`018`/`019` migrations.
+Migrations `010`–`016` add the remaining §7.3 pairs they create (`payments`
+subjects, `bids`/`request_events` children, review contexts `SET NULL`,
+`messages` session CASCADE, `points_ledger` user and `redemptions` payment
+RESTRICT, `audit_logs` actor SET NULL, `notifications` user CASCADE) and, for
+the pairs §7.3 does not name, the rules recorded in **D-085**: history and
+evidence pairs `RESTRICT`, and the two nullable operational references
+(`request_events.actor_user_id`, `support_tickets.assigned_staff_id`)
+`SET NULL`.
+
+Not implemented yet: T1–T7, and the `017`/`018`/`019` migrations.
 
 ---
 
@@ -274,11 +305,13 @@ every file inside a transaction that is rolled back. Assertions are `DO` blocks
 that `RAISE EXCEPTION`, so they behave the same under `npm run db:test` and under
 `psql -v ON_ERROR_STOP=1 -f`. `schema.test.sql` checks both directions: every
 expected column exists with the right type, **and** no column exists that §3.12
-does not list. It also proves C02, C03, C06, C07–C09 and C28 reject what they
-should, rather than merely existing — including the D-082 delete rules:
-`family_links` cascades with its customer, `staff_manages_user` history and
-an asset's owner customer `RESTRICT` deletion (`23001`, not `23503`, for an
-explicit `ON DELETE RESTRICT`).
+does not list. It also proves C02, C03, C06–C09, C10–C13, C16–C27, C28 and
+C29–C32 reject what they should, rather than merely existing — including the
+D-082/D-085 delete rules: `family_links` cascades with its customer,
+`staff_manages_user` history and an asset's owner customer `RESTRICT`
+deletion (`23001`, not `23503`, for an explicit `ON DELETE RESTRICT`), and
+C30's rules turn a ledger UPDATE/DELETE into a no-op (T7, in `018`, raises as
+well).
 
 **`server/test/*.test.js`** run with `node --test` and `supertest` against
 `techsync_test`, truncating the account tables between tests. They cover the whole
