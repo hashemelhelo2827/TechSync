@@ -358,7 +358,7 @@ D-018 stays a one-off.
 
 | Person | Database | Server | Client | Functionalities |
 |---|---|---|---|---|
-| Hashem | migrations `001`–`018`, reference seed, `db/scripts/` | auth, me, customer, technician; requests, bids, jobs, payments, reviews, all 9 procedures | — | Customer 1–10 · Technician 1–12 |
+| Hashem | migrations `001`–`018`, reference seed, `db/scripts/` | auth, me (incl. `GET /me/stats`, D-083), customer, technician; requests, bids, jobs, payments, reviews, `GET /services` (D-083), all 9 procedures | — | Customer 1–10 · Technician 1–12 |
 | Youssef | migration `019` (views), demo seed, `db/tests/` | chat, company, staff, support, gamification, reports, notifications | — | Company 1–8 + C1–C5 · Admin 1–8 · Support 1–8 · chat, gamification, reports |
 | Mostafa | — | — | scaffold, `lib/`, `components/{ui,layout}`, `pages/{auth,customer,technician}`, chat and profile pages | Customer 1–10 · Technician 1–12 (UI) |
 | Moaz | — | — | data-display components, `pages/{company,staff,support}`, `Reports`, gamification pages | Company · Admin · Support (UI) · 8 managerial + 3 detailed reports · badges, points, tiers, challenges |
@@ -374,7 +374,8 @@ chat and gamification surfaces. Every one of the 40 relations, 9 procedures and
 | Schema | `db/tests/` | 40 relations, §3.11 / §3.12 parity, `C01`–`C30`, `T1`–`T7`, ≥20 rows per major table | Youssef |
 | Procedures | `db/tests/` | every `sp_*` runs inside a `BEGIN … ROLLBACK` block | Youssef |
 | Views | `db/tests/` | the 11 report views return rows on seed data | Youssef |
-| API | `server/test/` | Youssef's routes: company, staff, support, chat, gamification, reports, and their role guards | Hashem |
+| API (4a) | `server/test/routes.youssef.test.js` | Youssef's routes: company, staff, support, chat, gamification, reports, and their role guards | Hashem |
+| API (4b) | `server/test/routes.hashem.test.js` | Hashem's routes: auth, me, customer, technician, requests, bids, jobs, payments, reviews, and their role guards | Youssef |
 | Components | `client/test/` | Moaz's pages and components | Mostafa |
 | Components | `client/test/` | Mostafa's shell, auth, customer and technician pages | Moaz |
 | End-to-end | `e2e/` | request → bid → accept → escrow → complete → review | Mostafa |

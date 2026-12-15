@@ -23,13 +23,14 @@ Built as of **D-081** (2026-12-15):
 |---|---|
 | `db/scripts/` — create, migrate, seed, reset, test runners | done |
 | Migrations `001`–`004`: `users`, `staff`, `customers`, `companies`, `technicians`, `technician_skills`, `technician_qualifications` | done |
+| Migrations `005`–`009`: `family_links`, `staff_manages_user`, `assets`, `vehicles`, `household_assets`, `categories`, `services`, `parts`, `company_parts`, `technician_slots` (C07–C09, C28; D-082) | done |
 | `sp_register_user`, `sp_change_password` | **not yet** — they arrive with `017_procedures.sql`. Until then `auth.service.js` does the same work in one transaction; see §6 |
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
-| Migrations `005`–`016`, `017` procedures, `018` triggers, `019` views, seed | not yet |
+| Migrations `010`–`016`, `017` procedures, `018` triggers, `019` views, seed | not yet |
 
-The remaining 33 relations, the nine procedures, the seven triggers, the eleven
+The remaining 23 relations, the nine procedures, the seven triggers, the eleven
 report views and the demo seed land in the next pull requests, in the order
 `PLAN.md` §7 sets out.
 
@@ -226,6 +227,10 @@ Implemented so far:
 | C04 | `staff` | `role` is `admin` or `support`; they are one entity (§5 item 22) |
 | C05 | `companies` | `company_type` is one of the three |
 | C06 | `companies` | `company_name` (D-030) and the two registry keys are unique |
+| C07 | `technician_slots` | `end_time > start_time` |
+| C08 | `technician_slots` | `(technician_id, start_time)` is unique — the documented partial key |
+| C09 | `technician_slots` | `EXCLUDE` — two slots of one technician cannot overlap (`btree_gist`, from `001`) |
+| C28 | `family_links` | `customer_a_id < customer_b_id`, so a pair cannot be stored in both orders |
 
 Delete behaviour follows §7.3 per relation rather than one global rule. A subtype
 row (`staff`, `customers`, `companies`, `technicians`) is a pure child of `users`
@@ -235,7 +240,16 @@ disabled with `is_active` instead. `technicians.company_id` and
 `pending_company_id` are `SET NULL`, so a company that disappears leaves its
 technicians freelance — a state the model already allows.
 
-Not implemented yet: C07–C32, T1–T7, and the `017`/`018`/`019` migrations.
+Migrations `005`–`009` add the §7.3 pairs they create (`assets` owner and
+`services` category `RESTRICT`; `vehicles`/`household_assets` subtype and
+`technician_slots` `CASCADE`) and, for the pairs §7.3 does not name, the rules
+recorded in **D-082**: `family_links` and `company_parts` are pure junction
+children and `CASCADE` from both parents (sales history is protected by
+`order_items`' `RESTRICT` to `parts` in `012`, not here), while
+`staff_manages_user` is timestamped management history and `RESTRICT`s both
+of its parents.
+
+Not implemented yet: C10–C27 and C29–C32, T1–T7, and the `017`/`018`/`019` migrations.
 
 ---
 
@@ -260,8 +274,11 @@ every file inside a transaction that is rolled back. Assertions are `DO` blocks
 that `RAISE EXCEPTION`, so they behave the same under `npm run db:test` and under
 `psql -v ON_ERROR_STOP=1 -f`. `schema.test.sql` checks both directions: every
 expected column exists with the right type, **and** no column exists that §3.12
-does not list. It also proves C02, C03 and C06 reject what they should, rather
-than merely existing.
+does not list. It also proves C02, C03, C06, C07–C09 and C28 reject what they
+should, rather than merely existing — including the D-082 delete rules:
+`family_links` cascades with its customer, `staff_manages_user` history and
+an asset's owner customer `RESTRICT` deletion (`23001`, not `23503`, for an
+explicit `ON DELETE RESTRICT`).
 
 **`server/test/*.test.js`** run with `node --test` and `supertest` against
 `techsync_test`, truncating the account tables between tests. They cover the whole
@@ -270,9 +287,11 @@ values, missing fields, login, disabled accounts, `me`, editing details, changin
 the password and logging out.
 
 **Authorship.** `PLAN.md` §10.3 gives the test script for a lane to the lane's
-peer: the graded suite for Hashem's routes is Youssef's. What is here is the
-harness plus smoke coverage, so the code can be proven while it is written; the
-suite is handed over before the pull request is approved.
+peer, split by D-084: row 4a (Youssef's routes, written by Hashem) and row 4b
+(Hashem's routes, written by Youssef). What is here is the harness plus smoke
+coverage for the account routes, so the code can be proven while it is
+written; the graded suites land in `routes.hashem.test.js` and
+`routes.youssef.test.js` before the lanes they prove are approved.
 
 ---
 
