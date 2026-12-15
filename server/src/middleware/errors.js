@@ -15,6 +15,17 @@ const UNIQUE_FIELDS = {
   uq_companies_registration_number: 'registration_number',
   uq_companies_tax_number: 'tax_number',
   uq_companies_website: 'website',
+  uq_vehicles_plate_number: 'plate_number',
+  uq_household_assets_serial_number: 'serial_number',
+  uq_categories_name: 'name',
+  uq_technician_slots_technician_id_start_time: 'start_time',
+  uq_service_requests_slot_id: 'slot_id',
+  uq_badges_name: 'name',
+  uq_badges_icon_url: 'icon_url',
+  uq_badges_criteria: 'criteria',
+  uq_point_rules_action: 'action',
+  uq_tiers_min_lifetime_points: 'min_lifetime_points',
+  uq_redemptions_payment_id_user_id: 'redemption_id',
 };
 
 const label = (field) => field.replaceAll('_', ' ');
@@ -32,6 +43,11 @@ function fromPostgres(error) {
       return unprocessable('One of those values is not allowed.');
     case '23503':
       return conflict('That refers to something that no longer exists.');
+    case '23P01':
+      // An EXCLUDE violation: two of a technician's slots cannot overlap (C09).
+      return conflict('This overlaps a time you already have.', {
+        start_time: 'This overlaps a time you already have.',
+      });
     case '23502': {
       const field = error.column;
       return unprocessable('A required value is missing.', field ? { [field]: 'This is required.' } : undefined);

@@ -24,15 +24,16 @@ Built as of **D-081** (2026-12-15):
 | `db/scripts/` — create, migrate, seed, reset, test runners | done |
 | Migrations `001`–`004`: `users`, `staff`, `customers`, `companies`, `technicians`, `technician_skills`, `technician_qualifications` | done |
 | Migrations `005`–`009`: `family_links`, `staff_manages_user`, `assets`, `vehicles`, `household_assets`, `categories`, `services`, `parts`, `company_parts`, `technician_slots` (C07–C09, C28; D-082) | done |
-| `sp_register_user`, `sp_change_password` | **not yet** — they arrive with `017_procedures.sql`. Until then `auth.service.js` does the same work in one transaction; see §6 |
+| `017_procedures.sql`: all nine `sp_*` (`sp_register_user` … `sp_respond_booking`) | done (D-086) |
+| `018_triggers.sql`: T1–T7 | done (D-086) |
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
-| `017` procedures, `018` triggers, `019` views, seed | not yet |
+| `019` views, seed | not yet |
 
-The nine procedures, the seven triggers, the eleven report views and the seed
-land in the next pull requests, in the order `PLAN.md` §7 sets out.
+The eleven report views and the seed land in the next pull requests, in the
+order `PLAN.md` §7 sets out.
 
 ---
 
@@ -63,19 +64,19 @@ A concrete trace — `POST /auth/register` for a technician who named a company:
    `null`, and de-duplicates `skills` case-insensitively.
 2. `auth.register` hashes the password with bcrypt (`BCRYPT_ROUNDS`, default 12).
 3. `withTransaction` opens a connection and `BEGIN`.
-4. `INSERT INTO users` returns the new `user_id`.
-5. `INSERT INTO technicians` with `years_of_experience`, leaving `company_id`
-   null — a technician is freelance until a company accepts them (D-031).
-6. `INSERT INTO technician_skills` / `technician_qualifications` via `unnest`,
-   one statement each.
-7. `findCompanyTakingTechnicians` looks the name up case-insensitively and
-   requires `company_type IN ('technician_only','both')`. No match is a `422`
+4. `findCompanyTakingTechnicians` looks the named company up case-insensitively
+   and requires `company_type IN ('technician_only','both')`. No match is a `422`
    with `fields.pending_company_name`, which rolls the whole transaction back —
-   no half-made account exists to sign in with.
-8. On a match, `pending_company_id` is set. The company later accepts through
+   no half-made account exists to sign in with. On a match, its id becomes the
+   procedure's `p_pending_company_id`: a request to join, not employment
+   (D-031, D-086). The company later accepts through
    `POST /companies/me/technicians`, which moves it to `company_id`.
-9. `COMMIT`, then `loadUser` re-reads the row and `toPublicUser` strips the hash.
-10. `201 { token, user }`, where the token is a signed JWT carrying the id only.
+5. `sp_register_user(...)` inserts the `users` row, the subtype row (leaving
+   `company_id` null — a technician is freelance until a company accepts them,
+   D-031) and the skills/qualifications, and returns the new `user_id`. A UNIQUE
+   violation here is the `409` the errors middleware names by constraint.
+6. `COMMIT`, then `loadUser` re-reads the row and `toPublicUser` strips the hash.
+7. `201 { token, user }`, where the token is a signed JWT carrying the id only.
 
 ---
 
@@ -175,23 +176,26 @@ client to `work`, then `COMMIT`s — or `ROLLBACK`s and rethrows. Services recei
 that client as their `db` argument, so every statement in the unit of work uses
 the same connection.
 
-Two operations use it today:
+Three operations use it today:
 
 | Operation | Why it needs one |
 |---|---|
-| `register` | `users` + a subtype row + skills/qualifications + the company request must all land or none |
+| `register` | the company-name lookup, the hashing done by the service, and `sp_register_user`'s `users` + subtype + skills inserts must all land or none |
 | `updateMe` | `users` and, for a customer, `customers.preferred_language` |
+| the money-path writes (Step 4–5) | a procedure call plus its surrounding checks/notifications are one unit |
 
-`login`, `changePassword` and the reads are single statements and use the pool
-directly.
+`login` and the reads are single statements and use the pool directly.
+`changePassword` verifies the current password in the service (so the 422
+names its field) and then makes one `sp_change_password` call through the pool.
 
-**The stored-procedure plan.** `PLAN.md` §3.2 makes `sp_register_user` and
-`sp_change_password` the written path for these two operations. They belong in
-`017_procedures.sql`, and a migration is never edited once it has run on `main`
-(PLAN.md §9 rule 5), so 017 must arrive with all nine procedures at once. Rather
-than ship a half-filled 017, the two operations live in `auth.service.js` for
-now and move into the procedures when 017 lands. The service signature does not
-change, so the routes and tests do not either.
+**Stored procedures (D-086).** Migration `017` defines all nine `sp_*` of
+`PLAN.md` §3.2, because a migration is never edited once it has run on `main`
+(PLAN.md §9 rule 5) and 017 therefore had to arrive complete. The services
+pre-check the rules so errors can name their fields; the procedures re-check
+them as a backstop and raise `23514`. `sp_award_points` is the points engine:
+challenges first, badges to a fixed point, every ledger row's `rule_id` NULL
+(D-075). Payment creation stays at checkout, not in `sp_accept_bid`, because
+the method is chosen there (D-044); trigger T2 guards the amount either way.
 
 ---
 
@@ -280,7 +284,17 @@ evidence pairs `RESTRICT`, and the two nullable operational references
 (`request_events.actor_user_id`, `support_tickets.assigned_staff_id`)
 `SET NULL`.
 
-Not implemented yet: T1–T7, and the `017`/`018`/`019` migrations.
+Implemented by `018` (triggers raise `23514`, surfaced as 422; the services
+pre-check the same rules for field-named messages): T1 recomputes
+`orders.total_price` from its lines; T2 requires a payment's amount to equal
+the accepted bid or the order total; T3 refuses a company/staff buyer; T4
+refuses a self-review; T5 verifies the session a message's `sender_role`
+names; T6 assigns the per-session `message_id` under an advisory lock; T7
+raises on any `points_ledger` UPDATE/DELETE (C30's rules fire first for plain
+statements). `017`'s nine procedures are proven, with T1–T7, in
+`db/tests/procedures.test.sql`.
+
+Not implemented yet: the `019` views migration.
 
 ---
 

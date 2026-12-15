@@ -1,9 +1,10 @@
 // Accounts: sign up, sign in, edit details, change the password.
 //
-// `register` and `changePassword` are the two operations that belong to a stored
-// procedure (PLAN.md §3.2 rows 1-2). Until `017_procedures.sql` exists they run
-// here inside `withTransaction`; that is a temporary home, not a design choice
-// (see the note in db/tx.js).
+// `register` and `changePassword` run through `sp_register_user` and
+// `sp_change_password` (PLAN.md §3.2 rows 1-2, migration 017), inside
+// `withTransaction` so the password hashing done here and the procedure's
+// inserts are one unit of work. The customer asking to change the password is
+// still verified here, so the field-named 422s stay exact.
 
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
@@ -21,12 +22,20 @@ export async function register(input) {
   const hashedPassword = await bcrypt.hash(input.password, env.BCRYPT_ROUNDS);
 
   const user = await withTransaction(async (client) => {
+    // D-031: the company the technician named is a request, not a link, and an
+    // unknown name is a field error — so it is resolved here, before the
+    // procedure writes anything. The company accepts it later through
+    // POST /companies/me/technicians.
+    let pendingCompanyId = null;
+    if (input.user_type === 'technician' && input.pending_company_name) {
+      pendingCompanyId = await findCompanyTakingTechnicians(client, input.pending_company_name);
+    }
+
     const { rows } = await client.query(
-      `INSERT INTO users
-         (user_type, email, phone_number, hashed_password, first_name, last_name,
-          address_governorate, address_district, address_city, address_street, bio)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING user_id`,
+      `SELECT sp_register_user(
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+         $12, $13, $14, $15, $16,
+         $17, $18, $19, $20, $21, $22, $23, $24) AS user_id`,
       [
         input.user_type,
         input.email,
@@ -39,72 +48,23 @@ export async function register(input) {
         input.address_city ?? null,
         input.address_street ?? null,
         input.bio ?? null,
+        input.preferred_language ?? null,
+        input.years_of_experience ?? null,
+        input.skills ?? [],
+        input.qualifications ?? [],
+        pendingCompanyId,
+        input.company_name ?? null,
+        input.company_type ?? null,
+        input.registration_number ?? null,
+        input.tax_number ?? null,
+        input.website ?? null,
+        input.business_category ?? null,
+        input.owner_first_name ?? null,
+        input.owner_last_name ?? null,
       ],
     );
 
-    const userId = rows[0].user_id;
-
-    if (input.user_type === 'customer') {
-      await client.query(
-        'INSERT INTO customers (user_id, preferred_language) VALUES ($1, $2)',
-        [userId, input.preferred_language ?? 'en'],
-      );
-    }
-
-    if (input.user_type === 'company') {
-      await client.query(
-        `INSERT INTO companies
-           (user_id, company_name, registration_number, tax_number, website,
-            business_category, company_type, owner_first_name, owner_last_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          userId,
-          input.company_name,
-          input.registration_number,
-          input.tax_number,
-          input.website ?? null,
-          input.business_category ?? null,
-          input.company_type,
-          input.owner_first_name,
-          input.owner_last_name,
-        ],
-      );
-    }
-
-    if (input.user_type === 'technician') {
-      await client.query(
-        'INSERT INTO technicians (user_id, years_of_experience) VALUES ($1, $2)',
-        [userId, input.years_of_experience ?? 0],
-      );
-
-      if (input.skills?.length) {
-        await client.query(
-          `INSERT INTO technician_skills (technician_id, skill)
-           SELECT $1, value FROM unnest($2::text[]) AS value`,
-          [userId, input.skills],
-        );
-      }
-
-      if (input.qualifications?.length) {
-        await client.query(
-          `INSERT INTO technician_qualifications (technician_id, qualification)
-           SELECT $1, value FROM unnest($2::text[]) AS value`,
-          [userId, input.qualifications],
-        );
-      }
-
-      // D-031: the company the technician named is a request, not a link. The
-      // company accepts it through POST /companies/me/technicians.
-      if (input.pending_company_name) {
-        const companyId = await findCompanyTakingTechnicians(client, input.pending_company_name);
-        await client.query(
-          'UPDATE technicians SET pending_company_id = $2 WHERE user_id = $1',
-          [userId, companyId],
-        );
-      }
-    }
-
-    return loadUser(userId, client);
+    return loadUser(rows[0].user_id, client);
   });
 
   return { token: signToken(user.user_id), user };
@@ -228,8 +188,5 @@ export async function changePassword(userId, currentPassword, newPassword) {
   }
 
   const hashedPassword = await bcrypt.hash(newPassword, env.BCRYPT_ROUNDS);
-  await pool.query(
-    'UPDATE users SET hashed_password = $2, updated_at = now() WHERE user_id = $1',
-    [userId, hashedPassword],
-  );
+  await pool.query('SELECT sp_change_password($1, $2)', [userId, hashedPassword]);
 }
