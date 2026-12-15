@@ -8,6 +8,8 @@ process.env.NODE_ENV = 'test';
 // Tests hash passwords too, and 12 rounds per sign-up is a slow suite.
 process.env.BCRYPT_ROUNDS = '10';
 
+import request from 'supertest';
+
 const { pool } = await import('../src/db/pool.js');
 const { createApp } = await import('../src/app.js');
 
@@ -85,4 +87,81 @@ export function technicianPayload(overrides = {}) {
     qualifications: ['Grade A licence'],
     ...overrides,
   };
+}
+
+/** Sign an account up through the real endpoint; returns `{ token, user, payload }`. */
+export async function signUpAccount(payload) {
+  const response = await request(app).post('/auth/register').send(payload).expect(201);
+  return { token: response.body.token, user: response.body.user, payload };
+}
+
+export const signUpCustomer = (overrides) => signUpAccount(customerPayload(overrides));
+export const signUpTechnician = (overrides) => signUpAccount(technicianPayload(overrides));
+export const signUpCompany = (overrides) => signUpAccount(companyPayload(overrides));
+
+/** The Authorization header for a token from any sign-up/login helper. */
+export const bearer = (token) => ({ Authorization: `Bearer ${token}` });
+
+/** A unique-ish label for catalog rows that must not collide between tests. */
+export function uniqueName(prefix = 'row') {
+  return `${prefix} ${nextId()}`;
+}
+
+/** Insert a category + service (catalog rows survive the users truncate). */
+export async function makeService(overrides = {}) {
+  const categoryName = overrides.category ?? uniqueName('Category');
+  const { rows: cats } = await pool.query(
+    `INSERT INTO categories (name, default_duration_minutes)
+     VALUES ($1, 60)
+     ON CONFLICT (name) DO NOTHING
+     RETURNING category_id, name`,
+    [categoryName],
+  );
+  let category = cats[0];
+  if (!category) {
+    const found = await pool.query('SELECT category_id, name FROM categories WHERE name = $1', [
+      categoryName,
+    ]);
+    category = found.rows[0];
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO services (category_id, name, base_price, estimated_duration_minutes)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [
+      category.category_id,
+      overrides.name ?? uniqueName('Service'),
+      overrides.base_price ?? 500,
+      overrides.estimated_duration_minutes ?? 60,
+    ],
+  );
+  return { category, service: rows[0] };
+}
+
+/** Insert an availability slot `daysAhead` from now (default: in two days). */
+export async function makeSlot(technicianId, { daysAhead = 2, isBlocked = false } = {}) {
+  const start = new Date(Date.now() + daysAhead * 86_400_000);
+  const end = new Date(start.getTime() + 2 * 3_600_000);
+  const { rows } = await pool.query(
+    `INSERT INTO technician_slots (technician_id, start_time, end_time, is_blocked)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [technicianId, start.toISOString(), end.toISOString(), isBlocked],
+  );
+  return rows[0];
+}
+
+/** Insert a bid row directly (bidding itself is the technician PR's endpoint). */
+export async function makeBid(requestId, technicianId, overrides = {}) {
+  const { rows } = await pool.query(
+    `INSERT INTO bids (request_id, technician_id, estimated_minutes, bid_type, proposed_price, status)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+    [
+      requestId,
+      technicianId,
+      overrides.estimated_minutes ?? 60,
+      overrides.bid_type ?? 'fixed',
+      overrides.proposed_price ?? 700,
+      overrides.status ?? 'pending',
+    ],
+  );
+  return rows[0];
 }

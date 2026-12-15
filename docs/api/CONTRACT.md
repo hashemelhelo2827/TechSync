@@ -4,10 +4,13 @@ The request and response shape of every `PLAN.md` §4 endpoint, for the client (
 This file is a **projection of §4**: it never adds an endpoint, and when the two disagree §4 wins.
 Field names are the column names of report §3.12; allowed values are report §3.12.2.
 
-> **Status: draft from the frontend (DECISIONS D-033).** The client and its fake API
-> (`client/src/mocks/`) use these shapes today. The server owner (Hashem, W4) confirms each
-> section or changes it here first; the client then follows in the same pull request.
-> A section marked **confirmed** is binding for both sides.
+> **Status: draft from the frontend (DECISIONS D-033), confirmed section by section
+> as the server lands.** The client and its fake API (`client/src/mocks/`) use these
+> shapes today. The server owner (Hashem, W4) confirms each section or changes it
+> here first; the client then follows in the same pull request.
+> A section marked **Confirmed** is binding for both sides: the server answers
+> exactly as written there (Auth/Account since D-081; Job loop and the Account
+> history endpoints since D-088).
 
 ## Conventions
 
@@ -193,6 +196,9 @@ a `request_events` row with its actor.
 
 ### Shared shapes
 
+**Confirmed** (D-088): the server returns exactly these shapes for the endpoints
+confirmed below.
+
 **Person**: `{ user_id, user_type, first_name, last_name }` from `users`.
 
 **TechnicianCard**: `user_id`, `first_name`, `last_name`, `address_governorate`, `bio`, `is_verified` (users),
@@ -229,11 +235,15 @@ A slot is **free** when it is not `is_blocked`, starts in the future, and no req
 
 ### `GET /services`
 
+**Confirmed** (D-088).
+
 Any signed-in user. `{ categories: [{ category_id, name, default_duration_minutes }], services: [{ service_id,
 category_id, name, base_price, estimated_duration_minutes }] }`. The request form needs `service_id`
 (§3.12 row 18, NOT NULL); added to `PLAN.md` §4 by D-044.
 
 ### `GET /technicians`
+
+**Confirmed** (D-088).
 
 Customer functionality 2. Query, all optional: `skill` (part of a skill, case-insensitive; the server uses the
 trigram index, D-011), `governorate` (exact `users.address_governorate`), `min_rating` (number;
@@ -243,12 +253,16 @@ trigram index, D-011), `governorate` (exact `users.address_governorate`), `min_r
 
 ### `GET /technicians/:id`
 
+**Confirmed** (D-088).
+
 Customer functionalities 4 and 5. `{ technician: TechnicianCard & { qualifications: string[] }, reviews:
 [{ review_id, rating, comment, review_date, service_request_id, reviewer: Person }], slots: [{ slot_id,
 start_time, end_time }] }`. `reviews` are those whose subject is this technician, newest first; `slots` are
 the free ones, soonest first. `404` for an unknown id.
 
 ### `POST /requests`
+
+**Confirmed** (D-088).
 
 Customer functionality 3, and 5 when `slot_id` is given. Customer accounts only (`403`). Body:
 
@@ -267,17 +281,23 @@ value, including `fields.slot_id` when the slot was just taken.
 
 ### `GET /requests/mine`
 
+**Confirmed** (D-088).
+
 Customer: the requests they sent. Technician: their jobs, which are requests where they hold the accepted bid
 or the booked slot (a direct booking waiting for an answer is included). Other account types get `403`.
 `{ requests: RequestSummary[] }`, newest first.
 
 ### `GET /requests/:id`
 
+**Confirmed** (D-088).
+
 Customer functionality 6 (replaces `GET /requests/:id/events`, D-044). `{ request: RequestDetail }` for the
 request's customer, its technician, any technician while it is `open` and `posted` (so they can bid), or the staff account
 (every bid and the street, to monitor it; D-064). `404` otherwise.
 
 ### `PATCH /requests/:id`
+
+**Confirmed** (D-088).
 
 The customer cancels: body `{ status: "cancelled" }`, allowed while `open` or `assigned`. Pending bids become
 `rejected`, a `held` payment becomes `refunded`, and the slot is freed (`slot_id = null`). `200 { request:
@@ -298,12 +318,16 @@ request is no longer `open`, or with `fields` for bad values; `404` for a direct
 
 ### `POST /bids/:id/accept`
 
+**Confirmed** (D-088).
+
 Customer functionality 5, `sp_accept_bid`. The request's customer only. The bid becomes `accepted`, every
 other `pending` bid on the request `rejected`, the request `assigned`, and an event is added. No payment row
 is created here, because `payments.method` is NOT NULL and the customer has not chosen one yet (D-044).
 `200 { request: RequestDetail }`. `422` if the request already has a technician.
 
 ### `POST /requests/:id/pay`
+
+**Confirmed** (D-088).
 
 Customer functionality 7. Body `{ method: "card" | "wallet", redemption_id? }`. Cash is refused (`422`), because cash cannot
 be held in escrow. Allowed when the request is `assigned` and has no live payment. Inserts the `payments`
@@ -345,6 +369,8 @@ amount, so the invoice always matches what escrow releases; `status = submitted`
 
 ### `POST /reviews`
 
+**Confirmed** (D-088).
+
 Customer functionality 8. Body: exactly one subject of `customer_id`, `technician_id`, `company_id`,
 `part_id`, `service_id` (§7.1 C21), plus `rating` (integer 1–5, C22), `comment` (optional), and the optional
 context `service_request_id` / `order_id`. **Drafted so far:** a customer's review of the technician of a
@@ -374,6 +400,8 @@ account. Email is not changed here. `200 { user: User }` (a customer's `User` ca
 
 ### `GET /payments/mine`
 
+**Confirmed** (D-088).
+
 Customer functionality 9. Payments the caller made, and for a technician also those paid to them, newest
 first. Each is a `payments` row plus `direction` (`out` | `in`), `subject`
 `{ type: "request" | "order", id, name, counterpart }` (the service or the company; `counterpart` is the
@@ -381,6 +409,8 @@ other person of a job), `invoice` (`{ invoice_id, amount, status, submitted_at }
 reward took off, `0` if none; D-075). For `direction` `out` the caller paid `amount - discount`. `200 { payments }`.
 
 ### `GET /orders/mine`
+
+**Confirmed** (D-088).
 
 Customer functionality 9, Technician 8. Orders the caller placed, newest first: the `orders` row plus
 `company { user_id, company_name }`, `items [{ part_id, name, qty, unit_price_at_order }]` and

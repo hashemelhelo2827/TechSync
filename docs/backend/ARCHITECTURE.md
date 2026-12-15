@@ -29,6 +29,8 @@ Built as of **D-081** (2026-12-15):
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
+| CORS (`CLIENT_ORIGIN` allowlist, credentials off) | done (D-088) |
+| Money path: `GET /services`, `GET /technicians`, `GET /technicians/:id`, `POST /requests`, `GET /requests/mine`, `GET /requests/:id`, `PATCH /requests/:id` (cancel), `POST /bids/:id/accept`, `POST /requests/:id/pay`, `POST /reviews`, `GET /payments/mine`, `GET /orders/mine` | done (D-088); the CONTRACT sections are marked Confirmed |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
 | `019` views | not yet |
 | Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |
@@ -96,6 +98,7 @@ One `.env` at the repository root serves the server and the `db/scripts` runners
 | `JWT_EXPIRES_IN` | token lifetime, `7d` by default |
 | `BCRYPT_ROUNDS` | hashing cost, 10–15, 12 by default |
 | `DEMO_PASSWORD` | one password for every seeded account, hashed at seed time |
+| `CLIENT_ORIGIN` | comma-separated CORS allowlist for browser origins; unset means only `http://localhost:5173` (D-088) |
 
 `server/src/config/env.js` validates all of it with zod **before** the app is
 built, so a missing password fails at startup with a sentence that says what to
