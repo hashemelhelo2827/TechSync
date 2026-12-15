@@ -31,6 +31,10 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters.'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
+
+  // Comma-separated browser origins allowed by CORS (Step 4, D-088). Optional:
+  // unset means only the Vite dev client.
+  CLIENT_ORIGIN: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -45,6 +49,13 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+/** The CORS allowlist: trimmed `CLIENT_ORIGIN` entries, or the dev client alone. */
+export const clientOrigins = (env.CLIENT_ORIGIN ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+if (clientOrigins.length === 0) clientOrigins.push('http://localhost:5173');
 
 if (env.NODE_ENV === 'test' && !env.PGDATABASE_TEST) {
   throw new Error('[env] NODE_ENV=test needs PGDATABASE_TEST; the suite drops that schema.');
