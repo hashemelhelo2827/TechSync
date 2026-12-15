@@ -1,0 +1,11 @@
+TechSync — Team 15, Cairo University, Faculty of Engineering
+Computer Engineering Department
+
+Hashem Elhelo      GitHub: hashemelhelo2827     University ID: ______________
+Youssef            GitHub: Youssef9151          University ID: ______________
+Mostafa            GitHub: mostafaelshazly1     University ID: ______________
+Moaz               GitHub: Moaz-Amr-Mohammed   University ID: ______________
+
+Note: university IDs are not recorded anywhere in this repository; the
+maintainer fills them in here before hand-in (D-090). GitHub logins are
+from PLAN.md section 10.1.

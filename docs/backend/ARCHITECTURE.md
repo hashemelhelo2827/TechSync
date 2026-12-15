@@ -17,7 +17,8 @@ Sources of truth it defers to, and never replaces:
 
 ## 1. Scope of this document
 
-Built as of **D-081** (2026-12-15):
+Built as of **D-089** (2026-12-15) — Hashem's lane complete; the W8 hand-in
+pass is D-090:
 
 | Piece | State |
 |---|---|

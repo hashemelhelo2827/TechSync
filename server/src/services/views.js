@@ -40,16 +40,15 @@ export async function requestViews(rows, db = pool) {
   const serviceIds = [...new Set(rows.map((r) => r.service_id))];
   const slotIds = [...new Set(rows.map((r) => r.slot_id).filter((v) => v != null))];
 
-  const [services, acceptedBids, bidCounts, slots, payments, invoices, reviews] =
-    await Promise.all([
-      query(db, 'SELECT s.*, c.name AS category_name FROM services s JOIN categories c ON c.category_id = s.category_id WHERE s.service_id = ANY($1)', [serviceIds]),
-      query(db, "SELECT * FROM bids WHERE request_id = ANY($1) AND status = 'accepted'", [requestIds]),
-      query(db, "SELECT request_id, count(*)::int AS n FROM bids WHERE request_id = ANY($1) AND status <> 'rejected' GROUP BY request_id", [requestIds]),
-      query(db, 'SELECT slot_id, technician_id, start_time, end_time FROM technician_slots WHERE slot_id = ANY($1)', [slotIds]),
-      query(db, "SELECT DISTINCT ON (service_request_id) * FROM payments WHERE service_request_id = ANY($1) AND status <> 'refunded' ORDER BY service_request_id, payment_id", [requestIds]),
-      query(db, 'SELECT * FROM invoices WHERE request_id = ANY($1)', [requestIds]),
-      query(db, 'SELECT * FROM reviews WHERE service_request_id = ANY($1)', [requestIds]),
-    ]);
+  // Sequential on purpose: `db` may be one transaction client, and a single
+  // pg client cannot run concurrent queries.
+  const services = await query(db, 'SELECT s.*, c.name AS category_name FROM services s JOIN categories c ON c.category_id = s.category_id WHERE s.service_id = ANY($1)', [serviceIds]);
+  const acceptedBids = await query(db, "SELECT * FROM bids WHERE request_id = ANY($1) AND status = 'accepted'", [requestIds]);
+  const bidCounts = await query(db, "SELECT request_id, count(*)::int AS n FROM bids WHERE request_id = ANY($1) AND status <> 'rejected' GROUP BY request_id", [requestIds]);
+  const slots = await query(db, 'SELECT slot_id, technician_id, start_time, end_time FROM technician_slots WHERE slot_id = ANY($1)', [slotIds]);
+  const payments = await query(db, "SELECT DISTINCT ON (service_request_id) * FROM payments WHERE service_request_id = ANY($1) AND status <> 'refunded' ORDER BY service_request_id, payment_id", [requestIds]);
+  const invoices = await query(db, 'SELECT * FROM invoices WHERE request_id = ANY($1)', [requestIds]);
+  const reviews = await query(db, 'SELECT * FROM reviews WHERE service_request_id = ANY($1)', [requestIds]);
 
   const serviceById = new Map(services.rows.map((s) => [s.service_id, s]));
   const acceptedByRequest = new Map(acceptedBids.rows.map((b) => [b.request_id, b]));
@@ -124,13 +123,14 @@ export async function requestDetail(row, viewer, db = pool) {
   const seesAll = viewer.user_id === row.customer_id || viewer.user_type === 'staff';
   const onJob = views.technicianIdOf(row) === viewer.user_id;
 
-  const [eventsResult, bidsResult] = await Promise.all([
-    db.query(
-      'SELECT * FROM request_events WHERE request_id = $1 ORDER BY happened_at, event_id',
-      [row.service_request_id],
-    ),
-    db.query('SELECT * FROM bids WHERE request_id = $1 ORDER BY bid_id', [row.service_request_id]),
-  ]);
+  const eventsResult = await db.query(
+    'SELECT * FROM request_events WHERE request_id = $1 ORDER BY happened_at, event_id',
+    [row.service_request_id],
+  );
+  const bidsResult = await db.query(
+    'SELECT * FROM bids WHERE request_id = $1 ORDER BY bid_id',
+    [row.service_request_id],
+  );
 
   const bidderIds = bidsResult.rows.map((b) => b.technician_id);
   const persons = await loadPersons(db, [
@@ -266,21 +266,19 @@ async function query(db, text, params) {
 
 /** An order as its buyer sees it: seller, lines, and the settling payment. */
 export async function buyerOrder(db, order) {
-  const [items, comp, payment] = await Promise.all([
-    db.query(
-      `SELECT i.part_id, p.name, i.qty, i.unit_price_at_order
-       FROM order_items i JOIN parts p ON p.part_id = i.part_id
-       WHERE i.order_id = $1 ORDER BY i.part_id`,
-      [order.order_id],
-    ),
-    db.query('SELECT user_id, company_name FROM companies WHERE user_id = $1', [
-      order.company_id,
-    ]),
-    db.query(
-      'SELECT payment_id, method, status FROM payments WHERE order_id = $1 ORDER BY payment_id LIMIT 1',
-      [order.order_id],
-    ),
+  const items = await db.query(
+    `SELECT i.part_id, p.name, i.qty, i.unit_price_at_order
+     FROM order_items i JOIN parts p ON p.part_id = i.part_id
+     WHERE i.order_id = $1 ORDER BY i.part_id`,
+    [order.order_id],
+  );
+  const comp = await db.query('SELECT user_id, company_name FROM companies WHERE user_id = $1', [
+    order.company_id,
   ]);
+  const payment = await db.query(
+    'SELECT payment_id, method, status FROM payments WHERE order_id = $1 ORDER BY payment_id LIMIT 1',
+    [order.order_id],
+  );
 
   let paymentView = null;
   if (payment.rows[0]) {
