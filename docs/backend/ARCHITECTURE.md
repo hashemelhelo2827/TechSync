@@ -30,10 +30,12 @@ Built as of **D-081** (2026-12-15):
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
-| `019` views, seed | not yet |
+| `019` views | not yet |
+| Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |
+| Demo seed `db/seed/demo.mjs` | Youssef's follow-up — the runner contract is ready (§10) |
 
-The eleven report views and the seed land in the next pull requests, in the
-order `PLAN.md` §7 sets out.
+The eleven report views and the demo seed land in the next pull requests, in
+the order `PLAN.md` §7 sets out.
 
 ---
 
@@ -367,7 +369,7 @@ Daily:
 | Command | Does |
 |---|---|
 | `npm run db:migrate` | applies any new `db/migrations/*.sql`, each in its own transaction |
-| `npm run db:seed` | loads `db/seed/*.sql` (nothing yet) |
+| `npm run db:seed` | loads `db/seed/*.sql`, then `db/seed/demo.mjs` if present (D-087) |
 | `npm run db:reset` | drops `public` in the dev database, migrates, seeds — the demo rehearsal |
 | `npm run db:test` | rebuilds `techsync_test` and runs the SQL assertions |
 | `npm run check` | the document invariants |
@@ -377,6 +379,19 @@ Daily:
 **Where the migration record lives.** `techsync_meta.schema_migrations`, not
 `public`. `public` therefore holds exactly the 40 relations of the report and
 nothing else, which keeps `\dt` and the schema assertions honest.
+
+**The seed contract (D-087).** `npm run db:seed` runs in two phases: every
+`db/seed/*.sql` in filename order, each in its own transaction (the reference
+half, `001_reference.sql`, is idempotent — natural-key guards, safe to re-run);
+then, if `db/seed/demo.mjs` exists, the runner dynamic-imports it and calls
+its default export with the connected client — `export default async function
+seed(client)` — inside one runner-owned transaction. The demo module must not
+COMMIT or ROLLBACK itself; it reads `DEMO_PASSWORD` from the environment and
+`bcrypt`-hashes it at seed time, so no plaintext or reusable hash is ever
+committed. The runner refuses to start phase 2 when `DEMO_PASSWORD` is unset,
+with the fix named in the error. Verified against a throwaway probe module
+(insert landed, guard fired); the probe was deleted, Youssef's real demo seed
+is his follow-up PR.
 
 **Checked on PostgreSQL 18.7.** `PLAN.md` names 16 as the version; nothing in the
 schema uses syntax that 16 lacks, and the two extensions it needs (`pg_trgm`,
