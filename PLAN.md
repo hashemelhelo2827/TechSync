@@ -100,13 +100,13 @@ Managerial (cards/charts, min/max/avg/sum):
 4. `v_rep_bids` — bids per request, avg proposed price, acceptance rate.
 5. `v_rep_users` — counts per type, governorate, verification state.
 6. `v_rep_escrow` — held/released/refunded sums, dispute count.
-7. `v_rep_points` — points issued per rule/role, avg per user, top earners.
+7. `v_rep_points` — points issued and spent, by source (badges, challenges, rewards), avg per user, top earners (D-075: no rule awards).
 8. `v_rep_tiers` — users per tier, avg lifetime points.
 
 Detailed (table + group by + sort):
 9. `v_rep_order_lines` — order, company, part, qty, unit price, line total (group by company).
 10. `v_rep_service_jobs` — request, customer, technician, service, category, governorate, status, amount.
-11. `v_rep_points_ledger` — user, rule, delta, source, date, running balance.
+11. `v_rep_points_ledger` — user, delta, source, date, running balance (no `rule` column: `points_ledger.rule_id` is always null, D-075).
 
 All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts). `GET /api/reports` returns the managerial bodies and the detailed row counts in one call for the page's list (D-060). Response shapes: `docs/api/CONTRACT.md` "Reports".
 
@@ -206,7 +206,7 @@ C5 settings → `PUT /me/password` · Settings (details stay on CompanyProfile, 
 5 manage users → `PATCH /staff/users/:id` · Users
 6 monitor transactions/disputes → `GET /staff/payments`, `/staff/disputes` · PaymentsMonitor, Disputes
 7 password → `PUT /me/password` · Settings · `sp_change_password`
-8 audit/analytics → `GET /staff/audit` · AuditLog · `audit_logs`
+8 audit/analytics → `GET /staff/audit` (endpoint only; the AuditLog page was dropped, D-059) · platform analytics via `GET /reports/*` · `audit_logs`
 
 **Support (8)**
 1 login · Login
