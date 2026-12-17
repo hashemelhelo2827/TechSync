@@ -116,7 +116,7 @@ All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` wi
 
 - 2 governorates+districts, 5 categories, 10 services, 15 parts. (Counts corrected to the fake API's literals, which the reference seed loads verbatim — D-087.)
 - 4 customers, 6 technicians (with skills + slots), 2 companies (one `both`, one `supplier_only`), 3 staff (1 admin, 2 support).
-- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 6 challenges, 8 rewards, ledger rows for each badge held (D-075). (Challenge and reward counts corrected to the fake API's literals — D-087.)
+- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 6 challenges, 8 rewards, ledger rows for each badge held (D-075). (Challenge and reward counts corrected to the fake API's literals — D-087.) The demo seed (`db/seed/demo.mjs`, D-097) loads the fake API's demo data and adds rows until each count here is met. The counts are minimums: the fake API already has 3 companies (also a `technician_only` one), 24 orders with 41 lines, 36 payments, 7 tickets and 4 disputes.
 
 Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at seed time. No plaintext password is stored in the repository.
 

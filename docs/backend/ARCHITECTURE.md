@@ -41,10 +41,9 @@ pass is D-090:
 | Staff and Support (Youssef's lane, built by Moaz, D-096): `GET /staff/users`, `PATCH /staff/users/:id`, `POST /staff/admins` (`sp_create_admin`), `GET /staff/payments`, `GET/PATCH /staff/disputes`, `GET /staff/audit`, `GET /support/users/:id`, `GET /support/requests`, `GET/PATCH /support/tickets`, and the rule builder's CRUD `/staff/rewards`, `/staff/badges`, `/staff/challenges` (`routes/staff.routes.js`, `services/staff.service.js`, `services/staffPoints.service.js`) | done (D-096); CONTRACT "Staff" and "Staff: points rules" are Confirmed |
 | `019` views: the eleven `v_rep_*` of `PLAN.md` §3.3, served by `GET /reports`, `/reports/managerial/:key`, `/reports/detailed/:key` | done (D-092); CONTRACT "Reports" is Confirmed |
 | Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |
-| Demo seed `db/seed/demo.mjs` | Youssef's follow-up — the runner contract is ready (§10) |
+| Demo seed `db/seed/demo.mjs`: the fake API's `seed()` loaded into the real tables (keys remapped through the catalog's foreign keys, reference rows matched by natural key), plus the rows `PLAN.md` §3.4 counts beyond it; `server/test/seed.test.js` checks the counts | done (D-097) |
 
-The eleven report views and the demo seed land in the next pull requests, in
-the order `PLAN.md` §7 sets out.
+Every endpoint of `PLAN.md` §4 is served, and the demo seed loads (D-091–D-097).
 
 ---
 
@@ -400,8 +399,8 @@ COMMIT or ROLLBACK itself; it reads `DEMO_PASSWORD` from the environment and
 `bcrypt`-hashes it at seed time, so no plaintext or reusable hash is ever
 committed. The runner refuses to start phase 2 when `DEMO_PASSWORD` is unset,
 with the fix named in the error. Verified against a throwaway probe module
-(insert landed, guard fired); the probe was deleted, Youssef's real demo seed
-is his follow-up PR.
+(insert landed, guard fired); the probe was deleted. The real demo seed
+landed with D-097 and follows this contract.
 
 **Checked on PostgreSQL 18.7.** `PLAN.md` names 16 as the version; nothing in the
 schema uses syntax that 16 lacks, and the two extensions it needs (`pg_trgm`,

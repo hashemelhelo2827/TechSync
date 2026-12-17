@@ -88,11 +88,15 @@ technician, company, staff** (admin/support are staff roles). Sign up through
 `POST /staff/admins`, never self-registered). The first administrator is
 seeded by the demo seed; every later admin goes through `sp_create_admin`.
 
-The demo business seed (`db/seed/demo.mjs`, Youssef's lane per `PLAN.md`
-§10.2) creates the demo accounts with the password from `DEMO_PASSWORD`,
-hashed at seed time — no password exists in this repository. Until it lands,
-create accounts through the sign-up form/API; the reference catalog (services,
-parts, badges, tiers, challenges, rewards) loads with `db:reset` today.
+The demo business seed (`db/seed/demo.mjs`, D-097) loads the fake API's own
+demo data, the same people, jobs, orders and chats the client shows with mocks
+on, plus the rows `PLAN.md` §3.4 counts beyond it. Every demo account signs in
+with the password from `DEMO_PASSWORD`, hashed at seed time, so no password
+exists in this repository. The sign-in page's demo accounts are
+`mariam.elsayed@techsync.test` (customer), `ahmed.mostafa@techsync.test`
+(technician), `hany@deltaautocare.test` (company) and
+`nour.hassan@techsync.test` (admin); `karim.adel@techsync.test` and
+`dina.samir@techsync.test` are the support staff.
 
 ## What is implemented
 
