@@ -13,7 +13,7 @@ export async function requireAuth(req, _res, next) {
   const header = req.get('authorization') ?? '';
   const [scheme, token] = header.split(' ');
 
-  if (!/^Bearer$/i.test(scheme ?? '') || !token) throw unauthorized();
+  if (!/^Bearer$/i.test(scheme ?? '') || !token) throw unauthorized('Your session has ended. Sign in again.');
 
   let userId;
   try {

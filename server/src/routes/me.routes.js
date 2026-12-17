@@ -17,7 +17,7 @@ meRouter.put('/', validate(updateMeSchema), async (req, res) => {
   res.status(200).json({ user });
 });
 
-meRouter.put('/password', validate(passwordSchema), async (req, res) => {
+meRouter.put('/password', validate(passwordSchema, 'The password was not changed.'), async (req, res) => {
   await auth.changePassword(req.user.user_id, req.body.current_password, req.body.new_password);
   res.status(204).end();
 });

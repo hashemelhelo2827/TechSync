@@ -5,7 +5,7 @@
 
 import { Router } from 'express';
 import { requireAuth, requireType } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { DETAILS_MESSAGE, validate } from '../middleware/validate.js';
 import * as requests from '../services/requests.service.js';
 import {
   cancelRequestSchema,
@@ -82,7 +82,7 @@ requestsRouter.patch(
 requestsRouter.post(
   '/:id/pay',
   requireType('customer'),
-  validate(payRequestSchema),
+  validate(payRequestSchema, (fields) => fields.method ?? DETAILS_MESSAGE),
   async (req, res) => {
     const { request } = await requests.payRequest(req.user, req.params.id, req.body);
     res.status(201).json({ request });

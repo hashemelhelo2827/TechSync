@@ -146,7 +146,7 @@ describe('POST /auth/login', () => {
       .send({ email: payload.email, password: 'not-the-password' })
       .expect(401);
 
-    assert.equal(response.body.error.message, 'That email and password do not match an account.');
+    assert.equal(response.body.error.message, "That email and password don't match an account.");
     assert.equal(response.body.error.fields, undefined);
   });
 
