@@ -456,4 +456,45 @@ BEGIN
     END LOOP;
 END $$;
 
+-- sp_award_points with reviews on file (020, D-093): the five-star streak is
+-- counted, the badge granted once, and a broken streak grants nothing.
+DO $$
+DECLARE
+    hash constant text := '$2b$12$0123456789012345678901234567890123456789012345678901';
+    tech bigint; tech2 bigint; cust bigint; streak bigint;
+BEGIN
+    SELECT sp_register_user('technician', 'st-tech@example.com', '+201000000951', hash, 'St', 'Tech',
+        NULL, NULL, NULL, NULL, NULL, NULL, 2, '{}', '{}', NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL) INTO tech;
+    SELECT sp_register_user('technician', 'st-tech2@example.com', '+201000000952', hash, 'St', 'Tech2',
+        NULL, NULL, NULL, NULL, NULL, NULL, 2, '{}', '{}', NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL) INTO tech2;
+    SELECT sp_register_user('customer', 'st-cust@example.com', '+201000000953', hash, 'St', 'Cust',
+        NULL, NULL, NULL, NULL, NULL, 'en', NULL, '{}', '{}', NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL) INTO cust;
+    INSERT INTO badges (name, icon_url, criteria, category, metric, threshold, points_value, tier_label)
+    VALUES ('Streak test', '/badges/streak-test.svg', 'Two five-star reviews in a row.', 'technician', 'five_star_streak', 2, 40, 'Gold')
+    RETURNING badge_id INTO streak;
+
+    INSERT INTO reviews (reviewer_id, rating, technician_id, review_date) VALUES
+        (cust, 5, tech, now() - interval '2 days'),
+        (cust, 5, tech, now() - interval '1 day'),
+        (cust, 5, tech2, now() - interval '2 days'),
+        (cust, 3, tech2, now() - interval '1 day');
+
+    PERFORM sp_award_points(tech, 'review_received', NULL, NULL);
+    PERFORM sp_award_points(tech, 'review_received', NULL, NULL);
+    PERFORM sp_award_points(tech2, 'review_received', NULL, NULL);
+
+    IF (SELECT count(*) FROM user_badges WHERE user_id = tech AND badge_id = streak) <> 1 THEN
+        RAISE EXCEPTION 'sp_award_points did not grant the five-star streak badge exactly once';
+    END IF;
+    IF (SELECT count(*) FROM points_ledger WHERE user_id = tech AND source_type = 'user_badges' AND source_id = streak) <> 1 THEN
+        RAISE EXCEPTION 'the streak badge should write one ledger row';
+    END IF;
+    IF EXISTS (SELECT 1 FROM user_badges WHERE user_id = tech2 AND badge_id = streak) THEN
+        RAISE EXCEPTION 'a streak broken by the newest review must not earn the badge';
+    END IF;
+END $$;
+
 ROLLBACK;

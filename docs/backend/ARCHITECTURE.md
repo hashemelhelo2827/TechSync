@@ -27,6 +27,7 @@ pass is D-090:
 | Migrations `005`–`009`: `family_links`, `staff_manages_user`, `assets`, `vehicles`, `household_assets`, `categories`, `services`, `parts`, `company_parts`, `technician_slots` (C07–C09, C28; D-082) | done |
 | `017_procedures.sql`: all nine `sp_*` (`sp_register_user` … `sp_respond_booking`) | done (D-086) |
 | `018_triggers.sql`: T1–T7 | done (D-086) |
+| `020_fix_award_points.sql`: `sp_award_points` replaced, its five-star streak loop corrected | done (D-093) |
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |

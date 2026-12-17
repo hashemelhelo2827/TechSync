@@ -89,7 +89,7 @@ Stretch (only if time): `audit_logs` full UI, chat attachments.
 | 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075) |
 | 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications |
 
-`sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
+`sp_award_points` is replaced by `020_fix_award_points.sql` (D-093), which corrects its five-star streak loop and changes nothing else. `sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
 
 ### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
 
@@ -333,6 +333,7 @@ Rules that follow from the tree:
 | `017` | the 9 stored procedures (§3.2) |
 | `018` | triggers `T1`–`T7` (report §7) |
 | `019` | the 11 report views (§3.3) |
+| `020`+ | corrections to earlier migrations, one number each (rule 5): `020` replaces `sp_award_points` (D-093) |
 | `db/seed/` | reference data, then demo data (§3.4) |
 
 Files are named `<number>_<subject>.sql` (`001_extensions.sql`,
