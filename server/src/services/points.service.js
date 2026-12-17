@@ -21,6 +21,25 @@ export const CHALLENGE_METRICS = {
   orders_fulfilled: ['company'],
 };
 
+/**
+ * The metrics a staff-made badge can count, and who each applies to (D-068,
+ * Q-010). The three without data (on-time, 24-hour dispatch, partner rating)
+ * are left out: only staff grant those badges.
+ */
+export const BADGE_METRICS = {
+  first_completion: ['customer'],
+  jobs_completed: ['customer', 'technician'],
+  reviews_written: ['customer', 'technician', 'company'],
+  assets_serviced: ['customer'],
+  jobs_paid: ['customer'],
+  lifetime_points: ['customer', 'technician', 'company'],
+  verified: ['technician', 'company'],
+  service_categories: ['technician'],
+  five_star_streak: ['technician'],
+  active_listings: ['company'],
+  orders_fulfilled: ['company'],
+};
+
 /** Which accounts can use a reward of each kind (D-075, D-076, D-078). */
 export const USABLE_BY = { services: ['customer'], orders: ['technician', 'customer'], payouts: ['company'] };
 

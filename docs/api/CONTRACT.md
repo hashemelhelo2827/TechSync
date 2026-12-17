@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094; Chats since D-095).
+> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094; Chats since D-095; Staff and Staff: points rules since D-096).
 
 ## Conventions
 
@@ -657,6 +657,9 @@ column the report cannot be grouped by. Sorting is done on the page.
 
 ## Staff
 
+**Confirmed** (D-096), with the fake API's rules and messages: every endpoint here and under "Staff: points rules" answers
+`403` "Only staff can do this." to any other account.
+
 Served to the one staff account (D-059), whatever its `staff.role`: every endpoint here answers `403` to anyone
 else. A **person** is `{ user_id, user_type, first_name, last_name, company_name }` (`company_name` only for a
 company). Pages: `pages/staff/{Overview,Users,Disputes,Tickets,Admins}.jsx` (D-063), `pages/staff/Requests.jsx` (D-064), `pages/staff/Payments.jsx` (D-066), `pages/staff/RuleBuilder.jsx` (D-070).
@@ -724,6 +727,12 @@ Body `{ status?, assign_to_me?, is_escalated? }`. Moves: `open` → `in_progress
 `in_progress` → `resolved` or `closed`; `resolved` → `closed`. `resolved` and `closed` set `closed_at`;
 `in_progress` assigns the caller if nobody has it. `assign_to_me` sets `assigned_staff_id` to the caller. A
 finished ticket can't be escalated (`422`). Returns `{ ticket }` in the shape above.
+
+### `GET /staff/audit`
+
+PLAN.md §4 "Staff", §5 item 8 (endpoint only: the frontend has no audit page, D-059). `{ logs: [...] }`, newest first: every
+`audit_logs` row (report §3.12 row 39) plus `actor` (a person, or `null` when the row has no actor). Today only
+`sp_create_admin` writes rows (`action` `create_admin`). The fake API has no handler for it.
 
 ## Staff: points rules
 

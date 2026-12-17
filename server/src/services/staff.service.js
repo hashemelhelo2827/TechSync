@@ -1,0 +1,340 @@
+// The staff desk: accounts, admins, payments, disputes, audit (PLAN.md §4
+// "Staff") and support: tickets, requests, one account (§4 "Support"). One
+// staff area serves admin and support alike (D-059). Shapes:
+// docs/api/CONTRACT.md "Staff"; rules and messages mirror
+// `client/src/mocks/handlers/staff.js`.
+
+import bcrypt from 'bcryptjs';
+import { env } from '../config/env.js';
+import { pool } from '../db/pool.js';
+import { withTransaction } from '../db/tx.js';
+import { conflict, notFound, unprocessable } from '../utils/errors.js';
+import { persons } from './chats.service.js';
+import { loadAllUserRows, loadUserRow, toPublicUser } from './user.service.js';
+import { paymentBonuses, paymentDiscounts, requestViews } from './views.js';
+
+const blank = (v) => v === undefined || v === null || String(v).trim() === '';
+const clean = (v) => (blank(v) ? null : String(v).trim());
+const words = (s) => String(s).replace('_', ' ');
+
+const DISPUTE_NEXT = { open: ['investigating', 'resolved', 'rejected'], investigating: ['resolved', 'rejected'] };
+const TICKET_NEXT = { open: ['in_progress', 'resolved', 'closed'], in_progress: ['resolved', 'closed'], resolved: ['closed'] };
+
+const personOf = (map, id) => (id == null ? null : (map.get(id) ?? null));
+
+// --- accounts -------------------------------------------------------------
+
+/** The list row: the public user, plus a technician's rating and employer, a staff member's desk fields. */
+async function listRows(db, rawRows) {
+  const techIds = rawRows.filter((r) => r.user_type === 'technician').map((r) => r.user_id);
+  const { rows: techs } = await db.query(
+    `SELECT t.user_id, t.rating_cache, c.company_name
+     FROM technicians t LEFT JOIN companies c ON c.user_id = t.company_id
+     WHERE t.user_id = ANY($1)`,
+    [techIds],
+  );
+  const techOf = new Map(techs.map((t) => [t.user_id, t]));
+  return rawRows.map((row) => {
+    const out = toPublicUser(row);
+    if (row.user_type === 'technician') {
+      out.rating_cache = techOf.get(row.user_id)?.rating_cache ?? null;
+      out.company_name = techOf.get(row.user_id)?.company_name ?? null;
+    }
+    return out;
+  });
+}
+
+export async function listUsers(query) {
+  const type = typeof query.type === 'string' && query.type ? query.type : null;
+  const q = typeof query.q === 'string' ? query.q.trim().toLowerCase() : '';
+  const rows = (await loadAllUserRows()).filter((r) => !type || r.user_type === type);
+  const users = (await listRows(pool, rows)).filter(
+    (u) => !q || [u.first_name, u.last_name, u.email, u.phone_number, u.company_name].some((v) => v?.toLowerCase().includes(q)),
+  );
+  return { users };
+}
+
+/** Everything support needs to help one account (Support functionality 4). */
+async function accountDetail(db, id) {
+  const row = await loadUserRow(id, db);
+  if (!row) throw notFound('There is no account with that number.');
+  const [user] = await listRows(db, [row]);
+  const one = async (sql) => (await db.query(sql, [id])).rows[0];
+
+  if (row.user_type === 'technician') {
+    Object.assign(user, await one(
+      `SELECT t.years_of_experience,
+              coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills WHERE technician_id = t.user_id), '{}') AS skills,
+              (SELECT count(*)::int FROM service_requests r JOIN bids b ON b.request_id = r.service_request_id
+                 AND b.status = 'accepted' AND b.technician_id = t.user_id WHERE r.status = 'completed') AS jobs_done,
+              (SELECT coalesce(sum(amount), 0) FROM payments WHERE payee_technician_id = t.user_id AND status = 'released') AS earned
+       FROM technicians t WHERE t.user_id = $1`,
+    ));
+  }
+  if (row.user_type === 'company') {
+    Object.assign(user, await one(
+      `SELECT c.registration_number, c.tax_number, c.website, c.business_category,
+              (SELECT count(*)::int FROM orders WHERE company_id = c.user_id AND status <> 'cancelled') AS orders_sold,
+              (SELECT count(*)::int FROM technicians WHERE company_id = c.user_id) AS technicians,
+              (SELECT coalesce(sum(amount), 0) FROM payments WHERE payee_company_id = c.user_id AND status = 'released') AS earned
+       FROM companies c WHERE c.user_id = $1`,
+    ));
+  }
+  if (row.user_type === 'customer') {
+    Object.assign(user, await one('SELECT count(*)::int AS requests FROM service_requests WHERE customer_id = $1'));
+  }
+
+  const activity = await one(
+    `SELECT (SELECT count(*)::int FROM orders WHERE placed_by_user_id = $1) AS orders_placed,
+            (SELECT coalesce(sum(amount), 0) FROM payments WHERE payer_user_id = $1 AND status <> 'refunded') AS paid,
+            (SELECT count(*)::int FROM reviews WHERE reviewer_id = $1) AS reviews_written,
+            (SELECT count(*)::int FROM support_tickets WHERE author_user_id = $1) AS tickets,
+            (SELECT coalesce(sum(delta), 0)::int FROM points_ledger WHERE user_id = $1) AS points,
+            (SELECT count(*)::int FROM points_ledger WHERE user_id = $1) AS entries,
+            (SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::int FROM points_ledger WHERE user_id = $1) AS lifetime`,
+  );
+  const { rows: tier } = await db.query(
+    'SELECT tier_name FROM tiers WHERE min_lifetime_points <= $1 ORDER BY min_lifetime_points DESC LIMIT 1',
+    [activity.lifetime],
+  );
+  const { rows: history } = await db.query(
+    'SELECT * FROM staff_manages_user WHERE user_id = $1 ORDER BY changed_at DESC',
+    [id],
+  );
+  const staff = await persons(db, [...new Set(history.map((h) => h.staff_id))]);
+  const { entries, lifetime: _l, ...rest } = activity;
+  return {
+    user,
+    activity: { ...rest, tier: entries ? (tier[0]?.tier_name ?? null) : null },
+    history: history.map((h) => ({ ...h, staff: personOf(staff, h.staff_id) })),
+  };
+}
+
+export async function getAccount(id) {
+  return accountDetail(pool, Number(id) || 0);
+}
+
+export async function manageAccount(me, id, body) {
+  return withTransaction(async (db) => {
+    const userId = Number(id) || 0;
+    const { rows } = await db.query('SELECT * FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
+    const u = rows[0];
+    if (!u) throw notFound('There is no account with that number.');
+    const actions = [];
+    if (typeof body.is_active === 'boolean' && body.is_active !== u.is_active) {
+      if (userId === me.user_id && !body.is_active) throw unprocessable('You can’t disable your own account.');
+      actions.push(['is_active', body.is_active, body.is_active ? 'reactivated' : 'deactivated']);
+    }
+    if (typeof body.is_verified === 'boolean' && body.is_verified !== u.is_verified) {
+      actions.push(['is_verified', body.is_verified, body.is_verified ? 'verified' : 'unverified']);
+    }
+    for (const [i, [column, value, action]] of actions.entries()) {
+      await db.query(`UPDATE users SET ${column} = $2, updated_at = now() WHERE user_id = $1`, [userId, value]);
+      // (staff_id, user_id, changed_at) is the key, so two changes in one request get distinct times.
+      await db.query(
+        "INSERT INTO staff_manages_user (staff_id, user_id, action, changed_at) VALUES ($1, $2, $3, now() + $4 * interval '1 microsecond')",
+        [me.user_id, userId, action, i],
+      );
+    }
+    return accountDetail(db, userId);
+  });
+}
+
+// Admin functionality 2: an admin creates another admin (`sp_create_admin`).
+export async function createAdmin(me, body) {
+  const fields = {};
+  for (const [k, label] of [['first_name', 'a first name'], ['last_name', 'a last name'], ['email', 'an email'], ['phone_number', 'a phone number']]) {
+    if (blank(body[k])) fields[k] = `Enter ${label}.`;
+  }
+  if (typeof body.password !== 'string' || body.password.length < 8) fields.password = 'Use at least 8 characters.';
+  if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
+
+  const email = String(body.email).trim().toLowerCase();
+  const phone = String(body.phone_number).trim();
+  const taken = async (col, value) =>
+    (await pool.query(`SELECT 1 FROM users WHERE lower(${col}) = lower($1)`, [value])).rows.length > 0;
+  if (await taken('email', email)) throw conflict('An account already uses this email.', { email: 'An account already uses this email.' });
+  if (await taken('phone_number', phone)) {
+    throw conflict('An account already uses this phone number.', { phone_number: 'An account already uses this phone number.' });
+  }
+  const hashed = await bcrypt.hash(body.password, env.BCRYPT_ROUNDS);
+  const { rows } = await pool.query('SELECT sp_create_admin($1, $2, $3, $4, $5, $6, $7) AS user_id', [
+    email, phone, hashed, clean(body.first_name), clean(body.last_name), clean(body.department_shift), me.user_id,
+  ]);
+  const [user] = await listRows(pool, [await loadUserRow(rows[0].user_id)]);
+  return { user };
+}
+
+// --- money: payments and disputes (Admin 6, Support 3) --------------------
+
+export async function listPayments() {
+  const { rows } = await pool.query('SELECT * FROM payments ORDER BY created_at DESC, payment_id DESC');
+  const ids = rows.map((p) => p.payment_id);
+  const discounts = await paymentDiscounts(pool, ids);
+  const bonuses = await paymentBonuses(pool, ids);
+  const people = await persons(pool, [...new Set(rows.flatMap((p) => [p.payer_user_id, p.payee_technician_id ?? p.payee_company_id]).filter((v) => v != null))]);
+  const { rows: reqs } = await pool.query(
+    `SELECT r.service_request_id, r.status, s.name AS service FROM service_requests r
+     JOIN services s ON s.service_id = r.service_id WHERE r.service_request_id = ANY($1)`,
+    [rows.map((p) => p.service_request_id).filter((v) => v != null)],
+  );
+  const { rows: orders } = await pool.query('SELECT order_id, status FROM orders WHERE order_id = ANY($1)', [
+    rows.map((p) => p.order_id).filter((v) => v != null),
+  ]);
+  const { rows: disputes } = await pool.query('SELECT dispute_id, status, payment_id, request_id FROM disputes ORDER BY dispute_id');
+  const reqOf = new Map(reqs.map((r) => [r.service_request_id, r]));
+  const orderOf = new Map(orders.map((o) => [o.order_id, o]));
+  return {
+    payments: rows.map((p) => {
+      const d = disputes.filter((x) => x.payment_id === p.payment_id || (p.service_request_id && x.request_id === p.service_request_id)).at(-1);
+      return {
+        ...p,
+        discount: discounts.get(p.payment_id) ?? 0,
+        bonus: bonuses.get(p.payment_id) ?? 0,
+        payer: personOf(people, p.payer_user_id),
+        payee: personOf(people, p.payee_technician_id ?? p.payee_company_id),
+        request: reqOf.get(p.service_request_id) ?? null,
+        order: orderOf.get(p.order_id) ?? null,
+        dispute: d ? { dispute_id: d.dispute_id, status: d.status } : null,
+      };
+    }),
+  };
+}
+
+async function disputeViews(db, disputes) {
+  if (!disputes.length) return [];
+  const { rows: pays } = await db.query('SELECT * FROM payments WHERE payment_id = ANY($1)', [
+    disputes.map((d) => d.payment_id).filter((v) => v != null),
+  ]);
+  const payOf = new Map(pays.map((p) => [p.payment_id, p]));
+  const requestIdOf = (d) => d.request_id ?? payOf.get(d.payment_id)?.service_request_id ?? null;
+  const { rows: reqs } = await db.query(
+    `SELECT r.service_request_id, r.status, s.name AS service FROM service_requests r
+     JOIN services s ON s.service_id = r.service_id WHERE r.service_request_id = ANY($1)`,
+    [disputes.map(requestIdOf).filter((v) => v != null)],
+  );
+  const { rows: events } = await db.query(
+    'SELECT request_id, status, happened_at FROM request_events WHERE request_id = ANY($1) ORDER BY happened_at, event_id',
+    [reqs.map((r) => r.service_request_id)],
+  );
+  const { rows: orders } = await db.query('SELECT order_id, status, order_date, company_id FROM orders WHERE order_id = ANY($1)', [
+    pays.map((p) => p.order_id).filter((v) => v != null),
+  ]);
+  const people = await persons(db, [...new Set([
+    ...disputes.map((d) => d.raised_by),
+    ...pays.map((p) => p.payee_technician_id ?? p.payee_company_id),
+    ...orders.map((o) => o.company_id),
+  ].filter((v) => v != null))]);
+  const reqOf = new Map(reqs.map((r) => [r.service_request_id, r]));
+  const orderOf = new Map(orders.map((o) => [o.order_id, o]));
+  return disputes.map((d) => {
+    const p = payOf.get(d.payment_id) ?? null;
+    const r = reqOf.get(requestIdOf(d)) ?? null;
+    const o = p?.order_id ? orderOf.get(p.order_id) : null;
+    return {
+      ...d,
+      raised_by: personOf(people, d.raised_by),
+      payment: p && {
+        payment_id: p.payment_id, amount: p.amount, method: p.method, status: p.status, created_at: p.created_at,
+        payee: personOf(people, p.payee_technician_id ?? p.payee_company_id),
+      },
+      request: r && {
+        ...r,
+        events: events.filter((e) => e.request_id === r.service_request_id).map(({ status, happened_at }) => ({ status, happened_at })),
+      },
+      order: o ? { order_id: o.order_id, status: o.status, order_date: o.order_date, company: personOf(people, o.company_id) } : null,
+    };
+  });
+}
+
+export async function listDisputes() {
+  const { rows } = await pool.query('SELECT * FROM disputes ORDER BY dispute_id');
+  return { disputes: await disputeViews(pool, rows) };
+}
+
+export async function moveDispute(id, body) {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM disputes WHERE dispute_id = $1 FOR UPDATE', [Number(id) || 0]);
+    const d = rows[0];
+    if (!d) throw notFound('There is no dispute with that number.');
+    const { status, resolution } = body;
+    if (!(DISPUTE_NEXT[d.status] ?? []).includes(status)) {
+      throw unprocessable(`A dispute that is ${words(d.status)} can’t become ${words(status)}.`);
+    }
+    let updated;
+    if (['resolved', 'rejected'].includes(status)) {
+      if (blank(resolution)) throw unprocessable('Write what was decided.', { resolution: 'Write what was decided.' });
+      updated = await db.query(
+        'UPDATE disputes SET status = $2, resolution = $3, resolved_at = now() WHERE dispute_id = $1 RETURNING *',
+        [d.dispute_id, status, clean(resolution)],
+      );
+    } else {
+      updated = await db.query('UPDATE disputes SET status = $2 WHERE dispute_id = $1 RETURNING *', [d.dispute_id, status]);
+    }
+    return { dispute: (await disputeViews(db, updated.rows))[0] };
+  });
+}
+
+export async function listAudit() {
+  const { rows } = await pool.query('SELECT * FROM audit_logs ORDER BY created_at DESC, log_id DESC');
+  const people = await persons(pool, [...new Set(rows.map((r) => r.actor_user_id).filter((v) => v != null))]);
+  return { logs: rows.map((r) => ({ ...r, actor: personOf(people, r.actor_user_id) })) };
+}
+
+// --- support: requests and tickets ----------------------------------------
+
+export async function listRequests() {
+  const { rows } = await pool.query('SELECT * FROM service_requests ORDER BY created_at DESC, service_request_id DESC');
+  if (!rows.length) return { requests: [] };
+  const views = await requestViews(rows);
+  // The dispute a request is in: one naming the request, or one over any of its payments; the newest.
+  const { rows: disputes } = await pool.query(
+    `SELECT d.dispute_id, d.status, d.request_id, p.service_request_id AS paid_request_id
+     FROM disputes d LEFT JOIN payments p ON p.payment_id = d.payment_id
+     ORDER BY d.dispute_id`,
+  );
+  return {
+    requests: rows.map((r) => {
+      const id = r.service_request_id;
+      const d = disputes.filter((x) => x.request_id === id || x.paid_request_id === id).at(-1);
+      return { ...views.summary(r), dispute: d ? { dispute_id: d.dispute_id, status: d.status } : null };
+    }),
+  };
+}
+
+async function ticketViews(db, tickets) {
+  const people = await persons(db, [...new Set(tickets.flatMap((x) => [x.author_user_id, x.assigned_staff_id]).filter((v) => v != null))]);
+  return tickets.map((x) => ({ ...x, author: personOf(people, x.author_user_id), assigned_to: personOf(people, x.assigned_staff_id) }));
+}
+
+export async function listTickets() {
+  const { rows } = await pool.query('SELECT * FROM support_tickets ORDER BY created_at DESC, ticket_id DESC');
+  return { tickets: await ticketViews(pool, rows) };
+}
+
+export async function moveTicket(me, id, body) {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM support_tickets WHERE ticket_id = $1 FOR UPDATE', [Number(id) || 0]);
+    const x = rows[0];
+    if (!x) throw notFound('There is no ticket with that number.');
+    if (body.status !== undefined) {
+      if (!(TICKET_NEXT[x.status] ?? []).includes(body.status)) {
+        throw unprocessable(`A ticket that is ${words(x.status)} can’t become ${words(body.status)}.`);
+      }
+      x.status = body.status;
+      if (['resolved', 'closed'].includes(body.status)) x.closed_at ??= new Date();
+      if (body.status === 'in_progress') x.assigned_staff_id ??= me.user_id;
+    }
+    if (body.assign_to_me) x.assigned_staff_id = me.user_id;
+    if (typeof body.is_escalated === 'boolean') {
+      if (['resolved', 'closed'].includes(x.status)) throw unprocessable('This ticket is finished, so it can’t be escalated.');
+      x.is_escalated = body.is_escalated;
+    }
+    const { rows: updated } = await db.query(
+      `UPDATE support_tickets SET status = $2, closed_at = $3, assigned_staff_id = $4, is_escalated = $5
+       WHERE ticket_id = $1 RETURNING *`,
+      [x.ticket_id, x.status, x.closed_at, x.assigned_staff_id, x.is_escalated],
+    );
+    return { ticket: (await ticketViews(db, updated))[0] };
+  });
+}
