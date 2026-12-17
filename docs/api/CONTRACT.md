@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088; Company since D-091; Reports since D-092).
+> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094).
 
 ## Conventions
 
@@ -487,6 +487,12 @@ company is paid the full `total_price`. A cart split over companies sends it wit
 largest). Cancelling the order returns the redemption to `pending`.
 
 ## Points and badges
+
+**Confirmed** (D-094). The server runs `sp_award_points` at the start of every endpoint here, in the same transaction, so
+`earned_now` and `paid_now` list what **that run** granted. Badges and challenges that a domain event already granted
+(`sp_complete_job`, a delivered order, a review) appear in `badges[].earned`, the ledger and `challenges[].joined`, but in no
+`earned_now`/`paid_now` (BACKEND_HANDOFF.md §3.2 item 5). `POST /rewards/:id/redeem`'s `403` message names who the reward is
+for: customers (`services`), technicians and customers (`orders`), companies (`payouts`).
 
 Customer, technician and company accounts (`403` for staff). Report §3.12 rows 28–36, PLAN.md §5, D-068, D-075. Points
 come only from badges and challenges; `point_rules` has no rows and no ledger row names a rule. Both endpoints

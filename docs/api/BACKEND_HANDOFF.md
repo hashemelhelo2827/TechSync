@@ -93,7 +93,8 @@ Q-011 rows wrongly named them, and D-071 corrects this.
      newer than the last `GET /me/points`), or
    - return empty arrays, if notifications cover it instead.
 
-   Say which in `CONTRACT.md` "Points and badges".
+   Say which in `CONTRACT.md` "Points and badges". **Answered (D-094):** the server runs `sp_award_points` on every
+   points read and reports what that run granted; grants made by a domain event are not announced.
 6. **Joining a challenge** is a single INSERT into `user_challenges`: `409` if the user has already joined, `422` once
    the challenge has ended.
 7. **Rewards (D-075).** `POST /rewards/:id/redeem`, in one transaction: check the account type may use it

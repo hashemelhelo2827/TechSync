@@ -8,6 +8,7 @@ process.env.NODE_ENV = 'test';
 // Tests hash passwords too, and 12 rounds per sign-up is a slow suite.
 process.env.BCRYPT_ROUNDS = '10';
 
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 
 const { pool } = await import('../src/db/pool.js');
@@ -164,4 +165,14 @@ export async function makeBid(requestId, technicianId, overrides = {}) {
     ],
   );
   return rows[0];
+}
+
+/** A staff account made the way the demo seed makes the first admin (`sp_create_admin`); returns its token. */
+export async function signInStaff() {
+  const email = uniqueEmail('staff');
+  await pool.query('SELECT sp_create_admin($1, $2, $3, $4, $5, $6, NULL)', [
+    email, uniquePhone(), await bcrypt.hash('correct-horse-1', 10), 'Salma', 'Admin', 'morning',
+  ]);
+  const res = await request(app).post('/auth/login').send({ email, password: 'correct-horse-1' }).expect(200);
+  return res.body.token;
 }

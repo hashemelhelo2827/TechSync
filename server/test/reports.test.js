@@ -4,7 +4,6 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import {
   app,
@@ -15,10 +14,9 @@ import {
   resetDatabase,
   signUpCompany,
   signUpCustomer,
+  signInStaff,
   signUpTechnician,
-  uniqueEmail,
   uniqueName,
-  uniquePhone,
 } from './helpers.js';
 
 const get = (path, token) => request(app).get(path).set(bearer(token));
@@ -29,16 +27,6 @@ const where = { location_governorate: 'Alexandria', location_street: '2 Corniche
 let staff;
 let customer;
 let tech;
-
-/** A staff account made the way the demo seed makes the first admin. */
-export async function signInStaff() {
-  const email = uniqueEmail('staff');
-  await pool.query('SELECT sp_create_admin($1, $2, $3, $4, $5, $6, NULL)', [
-    email, uniquePhone(), await bcrypt.hash('correct-horse-1', 10), 'Salma', 'Admin', 'morning',
-  ]);
-  const res = await request(app).post('/auth/login').send({ email, password: 'correct-horse-1' }).expect(200);
-  return res.body.token;
-}
 
 // One finished job (700), one cancelled request, one delivered order (2 x 100).
 before(async () => {
@@ -79,9 +67,9 @@ before(async () => {
        ($2, 60, 'Challenge completed: test', 'user_challenges', 1)`,
     [customer.user.user_id, tech.user.user_id],
   );
-  await pool.query(
-    "INSERT INTO tiers (tier_name, min_lifetime_points) VALUES ('Bronze', 0), ('Silver', 300) ON CONFLICT DO NOTHING",
-  );
+  // Catalog tables survive the users truncate, so the ladder is set here.
+  await pool.query('TRUNCATE tiers');
+  await pool.query("INSERT INTO tiers (tier_name, min_lifetime_points) VALUES ('Bronze', 0), ('Silver', 300)");
 });
 after(closeDatabase);
 

@@ -6,6 +6,7 @@ import { authRouter } from './auth.routes.js';
 import { bidsRouter } from './bids.routes.js';
 import { catalogRouter } from './catalog.routes.js';
 import { companiesRouter } from './companies.routes.js';
+import { gamificationRouter } from './gamification.routes.js';
 import { jobsRouter } from './jobs.routes.js';
 import { meRouter } from './me.routes.js';
 import { ordersRouter } from './orders.routes.js';
@@ -31,3 +32,5 @@ apiRouter.use('/parts', partsRouter);
 apiRouter.use('/jobs', jobsRouter);
 apiRouter.use('/companies', companiesRouter);
 apiRouter.use('/reports', reportsRouter);
+// Points paths span `/me/*`, `/leaderboard`, `/challenges` and `/rewards`.
+apiRouter.use(gamificationRouter);

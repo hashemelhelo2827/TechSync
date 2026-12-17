@@ -12,6 +12,13 @@ import { person } from './staff.js'
 
 const EARNERS = ['customer', 'technician', 'company']
 
+// Why an account can't use a reward of each kind (D-094; USABLE_BY in mocks/rewards.js).
+const NOT_YOURS = {
+  services: 'Only customers pay for services, so only they can use this reward.',
+  orders: 'Only technicians and customers order parts, so only they can use this reward.',
+  payouts: 'Only companies are paid out, so only they can use this reward.',
+}
+
 function earner(request) {
   const id = currentUserId(request)
   if (!id) return { error: fail(401, 'Your session has ended. Sign in again.') }
@@ -150,7 +157,7 @@ export const pointHandlers = [
     if (error) return error
     const reward = t.rewards.find((r) => r.reward_id === Number(params.id))
     if (!reward) return fail(404, 'There is no reward with that number.')
-    if (!canUse(reward, user.user_type)) return fail(403, reward.applies_to === 'services' ? 'Only customers pay for services, so only they can use this reward.' : 'Only technicians order parts, so only they can use this reward.')
+    if (!canUse(reward, user.user_type)) return fail(403, NOT_YOURS[reward.applies_to])
     if (reward.stock < 1) return fail(409, 'This reward has run out.')
     const balance = balanceOf(t, user.user_id)
     if (balance < reward.point_cost) return fail(422, `You need ${reward.point_cost - balance} more points for this reward.`)
