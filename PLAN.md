@@ -93,6 +93,8 @@ Stretch (only if time): `audit_logs` full UI, chat attachments.
 
 ### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
 
+The managerial views hold one aggregate row per UTC day (count, sum, min, max per group), so the API can apply the reports' `from`/`to` days and fold the days together; the detailed views are one row per line (D-092).
+
 Managerial (cards/charts, min/max/avg/sum):
 1. `v_rep_revenue` — revenue by month, min/max/avg transaction, count.
 2. `v_rep_jobs` — jobs per status, avg completion hours.

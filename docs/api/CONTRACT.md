@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088; Company since D-091).
+> history endpoints since D-088; Company since D-091; Reports since D-092).
 
 ## Conventions
 
@@ -601,6 +601,9 @@ Q-012 (D-075). Either participant closes or archives the session. Body `{ status
 `422` with `fields.status` for any other value, `422` for a move not allowed, `404` as above. `200 { chat }`.
 
 ## Reports
+
+**Confirmed** (D-092): served from the `019` views, with the fake API's shapes, rounding and messages. A `from` or
+`to` that is not a `YYYY-MM-DD` day is `422` with `fields.from` / `fields.to`.
 
 Admin functionalities 3 and 4 (report §2.5; `PLAN.md` §3.3; DECISIONS D-060). Staff only: any other account
 gets `403`. Each report stands for one `v_rep_*` view. Every endpoint takes optional `?from=YYYY-MM-DD` and

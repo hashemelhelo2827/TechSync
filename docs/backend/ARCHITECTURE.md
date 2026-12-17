@@ -35,7 +35,7 @@ pass is D-090:
 | Technician lane: `GET/POST/DELETE /technicians/me/slots`, `GET/PUT /me/technician`, `GET /requests/open`, `POST /requests/:id/bids`, `POST /requests/:id/accept|decline`, `PATCH /jobs/:id/status`, `POST /jobs/:id/invoice`, `GET /parts`, `POST /orders`, `GET /me/stats` | done (D-089); the CONTRACT sections are marked Confirmed. Hashem's lane (26 endpoints incl. auth/me) is complete; company/staff/support/chat/gamification/reports are Youssef's (PLAN.md §10.2) |
 | Company lane (Youssef's, built by Moaz, D-091): `GET/PUT /companies/me`, `GET/PUT /companies/me/inventory`, `POST /companies/me/parts`, `GET /companies/me/orders`, `PATCH /companies/me/orders/:id` (settles the payment, payout bonus, stock back on cancel), `GET/POST /companies/me/technicians`, `GET /companies/me/reviews`, `GET /companies/me/sales` | done (D-091); CONTRACT "Company" is Confirmed |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
-| `019` views | not yet |
+| `019` views: the eleven `v_rep_*` of `PLAN.md` §3.3, served by `GET /reports`, `/reports/managerial/:key`, `/reports/detailed/:key` | done (D-092); CONTRACT "Reports" is Confirmed |
 | Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |
 | Demo seed `db/seed/demo.mjs` | Youssef's follow-up — the runner contract is ready (§10) |
 
@@ -302,7 +302,7 @@ raises on any `points_ledger` UPDATE/DELETE (C30's rules fire first for plain
 statements). `017`'s nine procedures are proven, with T1–T7, in
 `db/tests/procedures.test.sql`.
 
-Not implemented yet: the `019` views migration.
+`019` (D-092) adds the eleven report views. A view takes no parameters, but every report takes `from`/`to` days, so the eight managerial views aggregate per UTC day (count, sum, min, max per group) and `services/reports.service.js` keeps the days in range and folds them: counts and sums add, min and max take the extreme, an average is sum / count. The three detailed views are one row per order line, request and ledger entry; `v_rep_points_ledger`'s running balance is a window over the whole ledger, so a date range never resets it. `db/tests/views.test.sql` proves each view on a fixture with known numbers.
 
 ---
 
