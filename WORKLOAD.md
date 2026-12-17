@@ -42,8 +42,25 @@ Peer reviewer for every PR above, and owner of (§10.2–§10.4):
   suite for Hashem's routes, `server/test/routes.hashem.test.js` (§10.3 row 4b);
 - W8: seed backup (pg_dump), view checks.
 
-Status at this hand-in: not yet started in the repository (no branch); the
-schema (016), procedures (017) and reference seed it depends on are in place.
+Status: Youssef did not start this lane in the repository. **Moaz built it**
+(with Claude Code as an assistant), in stacked pull requests based on one another,
+each reviewed by Hashem:
+
+| Branch | Commit | What |
+|---|---|---|
+| `docs/restore-decisions-d080-d090` | `c51a4ae` | PR #15: restores DECISIONS rows D-080–D-090 lost in a merge |
+| `feat/company-api` | `e2bb053` | Company endpoints (D-091) |
+| `feat/db-report-views` | `4bd9bd1` | Migration `019`, the eleven report views, `/reports` (D-092) |
+| `fix/award-points-streak` | `536d665` | Migration `020`: a bug in `sp_award_points`'s five-star streak loop, found by the points tests (D-093) |
+| `feat/gamification-api` | `29ce67b` | Points, badges, leaderboard, challenges, rewards (D-094) |
+| `feat/chat-api` | `969b83f` | Chats (D-095) |
+| `feat/staff-api` | `71e06b1` | Staff, support and the points rule builder (D-096) |
+| `feat/demo-seed` | `75dad1b` | The demo seed (D-097) |
+| `test/routes-hashem` | `8c8bfde` | The graded peer suite for Hashem's routes, §10.3 row 4b (D-098) |
+
+Each branch has server tests for its endpoints, and the endpoints were compared with
+the fake API by a script that sends the same requests to both and diffs the
+answers. Not done: notifications (`PLAN.md` §4 names no endpoint, CONTRACT has no section, the client has no page).
 
 ## Frontend
 
@@ -63,6 +80,10 @@ schema (016), procedures (017) and reference seed it depends on are in place.
   and the design system (`docs/design/`).
 - Merged via PRs #3 (`a1b449f`, design prompt pack), #4 (`646266b`), #5
   (`659bcf8`).
+- Built Youssef's backend lane (above), and wrote the client peer suite for
+  Mostafa's pages (`shell`, `auth`, `jobs`, `account` and
+  `customerTechnician.test.jsx`; D-099, branch `test/client-mostafa-pages`,
+  `f7d30fa`).
 
 ## Design phase (repository history)
 

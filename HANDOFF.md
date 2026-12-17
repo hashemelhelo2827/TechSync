@@ -1,66 +1,73 @@
-# HANDOFF — TechSync frontend (as of D-078, 2026-12-12)
+# HANDOFF — TechSync (as of D-100, 2026-12-18)
 
 ## 1. Goal
-Build the full TechSync React frontend (Customer, Technician, Company, Staff areas) against an MSW fake API, following `PLAN.md`, the schema report and `docs/api/CONTRACT.md`. Moaz owns both frontend lanes, and the scope is **frontend only**: the fake API stands in for the server.
+TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend is complete against an MSW fake API,
+and the server now serves every endpoint of `PLAN.md` §4 with the fake API's shapes and messages. What remains is
+review, merging and the hand-in items that need the maintainer (§3).
 
 ## 2. State
-- **Merged**: D-072 to D-077 ("FrontEnd completed") are on `main` as PR #4, squash-merged (`646266b`). **Pushed, not merged**: D-078 (customers order parts) on branch `feat/customer-parts`, one commit on top of `main`; open a PR into `main` and squash-merge it (AGENTS.md: agents don't merge). The remote `feat/moaz` holds old pre-squash history and can be deleted. The untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`, `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
-- **Not committed**: nothing.
-- **Tests and lint**: 109/109 tests pass (`npx vitest run`), and `npx oxlint src` is clean. `SEED_VERSION = 12`.
-- **Built**: every sidebar page in all four areas. Settings for Company and Staff is D-073.
-  - **Messages** in all four areas (D-072): `pages/shared/Messages.jsx`, `mocks/handlers/chats.js`, `components/domain/MessageLink.jsx`, CONTRACT "Chats".
-  - **Customer and Technician**: everything, including Points and badges, the leaderboard and challenges (D-068, D-069).
-  - **Rewards** (D-075): points come only from badges and challenges and are spent on discounts (`mocks/rewards.js`, `GET /rewards`, `POST /rewards/:id/redeem`), used at customer Checkout and in the parts cart (`redemption_id`). Customers order parts too, from the shared `pages/shared/Parts.jsx` (D-078). Companies buy payout bonuses, added to their next released payment (D-076).
-  - **Company**: everything.
-  - **Staff** (`/staff`): Overview, Tickets, Service requests, Disputes, Payments, Users, Staff accounts, Reports and Points rules (rewards, badges, challenges; D-070, D-075, `pages/staff/RuleBuilder.jsx`).
-- **Backend handoff**: `docs/api/BACKEND_HANDOFF.md` (D-071) lists everything the server must match. **Update it whenever an endpoint, a server rule or a sample value changes.**
+- **Frontend**: every page in all four areas (Customer, Technician, Company, Staff), built against the fake API
+  (`client/src/mocks/`). 119/119 tests pass (`npx vitest run`), `npx oxlint src` is clean, `SEED_VERSION = 12`.
+- **Server**:
+  - Hashem's lane (auth, account, job loop, technician, parts and orders) is on `main`.
+  - Youssef's lane was built by Moaz (D-091 onwards): company, reports and the `019` views, points, chats, staff and
+    support, and the demo seed. Every CONTRACT section is **Confirmed**.
+  - `npm test` is green: check 15/15, `db:test` 3 files, server 135/135.
+- **Branches**: one stack, each branch based on the previous one, so the DECISIONS rows never conflict. Only the first
+  is pushed (PR #15). Open the rest as pull requests in this order, each with the previous branch as its base, reviewer
+  Hashem:
+  1. `docs/restore-decisions-d080-d090` (PR #15)
+  2. `feat/company-api`
+  3. `feat/db-report-views`
+  4. `fix/award-points-streak`
+  5. `feat/gamification-api`
+  6. `feat/chat-api`
+  7. `feat/staff-api`
+  8. `feat/demo-seed`
+  9. `test/routes-hashem`
+  10. `test/client-mostafa-pages`
+  11. `docs/hand-in-status` (this file, README, WORKLOAD; D-100)
+- **Parity**: a script sends the same requests to the fake API and to the server and compares the answers (it is not
+  in the repository). With the demo seed loaded, 195 steps differ in 10 places:
+  - seven are wording in Hashem's endpoints, where the server's message differs from the mock's, for example
+    `PUT /me` "Please correct the highlighted fields." against "Some details need fixing.";
+  - three are expected: the stock message carries each side's own run tag; `earned_now` (the server grants a badge
+    when it is earned, so a later read reports none); and staff chats, because the script signs in as a different
+    admin on each side.
+- **Not committed**: the untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`,
+  `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
 
 ## 3. Remaining tasks
-1. ~~Messages~~: done (D-072); Close and Archive added with `PATCH /chats/:id` (Q-012, D-075).
-2. ~~Settings for Company and Staff~~: done (D-073). `PUT /me` now serves staff too; companies edit details on their profile.
-2a. ~~Badge points buy rewards~~: done (D-075); companies' payout bonuses are D-076.
-3. **For each item**:
-   - a handler, a CONTRACT section and a PLAN §4 note if needed;
-   - a DECISIONS row (**next is D-091**);
-   - tests;
-   - screenshots in light, dark and at 390px;
-   - an update to the status table in `handout.md` (§10) and to `BACKEND_HANDOFF.md`.
-4. **Waiting on Hashem, not blocking**:
-   - Q-005 (who reviews the frontend PRs): Moaz said not to address it. Q-004 and Q-008–Q-013 are closed (D-075);
-   - how the server reports new badges and challenge payouts (`BACKEND_HANDOFF.md` §3.2 item 5).
-5. Commit or push **only when Moaz says so**: on `feat/moaz`, never `main`.
+1. Push the stack and open its pull requests, but **only when Moaz says so**. Agents never merge or touch `main`.
+2. Decide the seven wording differences in Hashem's endpoints: change the server's messages or the mock's. Either
+   way, CONTRACT says which one is right.
+3. Notifications: `PLAN.md` §10.2 lists them for Youssef's lane, but §4 names no endpoint and CONTRACT has no section.
+   This needs a maintainer decision before any code.
+4. Hashem's peer suite for Youssef's lane, `server/test/routes.youssef.test.js` (§10.3 row 4a).
+5. Mostafa's end-to-end suite (`e2e/`, §10.3), and a walk through the client against the server
+   (`VITE_API_MOCKS=off`, `VITE_API_URL=http://localhost:4000` in `client/.env.local`) with the demo seed loaded.
+6. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
 
 ## 4. Key context
-- **Run the app**: `cd TechSync/client && npm install && npm run dev`, then open http://localhost:5173 (it opens on the sign-up page, D-077). Demo sign-in buttons are on `/login` ("Sign in as staff", and so on).
+- **Run it**: `npm run db:reset` (migrations, then both seed halves; needs `DEMO_PASSWORD` in `.env`), `npm run dev`
+  in `server/`, `npm run dev` in `client/`. Demo accounts are listed in `README.md`; all use `DEMO_PASSWORD`.
 - **Rules (AGENTS.md, plus memory)**:
-  - Never invent table, column, status or endpoint names; cite report §3.12 / §3.12.2 and PLAN §4.
-  - DECISIONS.md is append-only: corrections go in its "Superseded" table, and earlier rows are never edited.
+  - Never invent a table, column, status or endpoint name: cite report §3.12 or §3.12.2, and PLAN §4.
+  - DECISIONS.md is append-only. **The next row is D-101.**
   - No Co-Authored-By or "Generated with" lines in commits.
   - Invoke the `frontend-design:frontend-design` skill before UI work.
-- **Routing**: `nav.js` drives the sidebar. `App.jsx` holds `PAGES` (sidebar pages) and `SUBPAGES` (child pages). Staff is one area with the internal key `admin` and the path `/staff` (D-059).
-- **Patterns to copy**:
-  - **Forms**: `pages/staff/Admins.jsx` and `RuleBuilder.jsx` (react-hook-form + zod; server `error.fields` mapped with `setError`; `useWatch` rather than `watch` to keep lint clean).
-  - **List and detail**: `pages/staff/Tickets.jsx` (`?ticket=` selection).
-  - **Handlers**: `mocks/handlers/staff.js` (`staffMe` guard) and `staffPoints.js`.
-- **Frames**: the host gets `className={frame.kind}` and `<FrameArt kind/>` as its first child.
-  - Kinds: track (tables), conveyor, toolbox (forms), clipboard (requests and tickets), bolt (steps), caliper, rack (charts), bin, tower (time).
-  - Outlines are black in light mode and white in dark mode (D-065).
-- **Handler order**: in `mocks/handlers/index.js`, more specific routes go first (`*/challenges` would also match `/staff/challenges`). `/chats` is last; nothing else matches it.
-- **Gotchas**:
-  - Rules inside `@layer components` lose to Tailwind utilities, so put the utility on the element.
-  - Give page grids `grid-cols-1` and items `min-w-0`, or content overflows at 390px.
-  - Bump `SEED_VERSION` whenever seed data changes.
-  - `GlyphField` keeps its glyphs between updates and only moves those that overlap content (D-076); don't go back to re-scattering on every change.
-  - Tests that create users need unused emails and phones.
-  - The full test run sometimes times out (5 s) in `reports.test.jsx` or `ruleBuilder.test.jsx` under load; rerun those files on their own before treating it as a break.
-- **Rejected by Moaz, do not retry**: hazard-tape borders, the light-mode drop-shadow halo, brown in dark mode, warning dots inside shapes, the hard hat's side clips (D-074).
-- **Hashem approves any change** as long as every document it touches is updated in the same change (AGENTS.md §3).
-- **Screenshots**: the helper `shot.mjs` lives in a session scratchpad and may be gone. If so, rebuild it: headless Edge over CDP, sign in with the demo button on `/login`, wait until the path leaves `/login`, then click the visible sidebar link (at 390px it sits in the Menu dialog, so use `history.pushState` plus a `popstate` event). In Git Bash, set `MSYS_NO_PATHCONV=1`, or an argument such as `/technician/messages` turns into `C:/Program Files/Git/technician/messages`. Close the browser with CDP `Browser.close`; killing the launcher leaves headless Edge processes behind.
+  - A migration that has run on `main` is never edited. Corrections take the next number, as `020` did.
+- **Server patterns**: SQL lives only in `server/src/services/`. A write runs inside `withTransaction`. Rules and
+  messages are copied from the matching `client/src/mocks/handlers/*.js`. A service's tests go in
+  `server/test/<area>.test.js`.
+- **Test gotchas**:
+  - `resetDatabase` truncates the account tables only. A suite that changes rewards, badges, challenges or tiers
+    empties them itself (`staff.test.js`, `reports.test.js`).
+  - Server test files run one at a time (`--test-concurrency=1`).
+  - Sign-ups in `helpers.js` use the password `correct-horse-1`.
+- **Frontend patterns, frames, handler order and rejected designs**: see `handout.md`, and D-065 and D-074.
 
 ## 5. Files to read first
-- `TechSync/AGENTS.md`, `TechSync/handout.md` (the frontend guide)
-- `TechSync/PLAN.md` §4 (endpoint table) and §5
-- `TechSync/DECISIONS.md` (last rows, D-064 to D-071, and Open questions)
-- `TechSync/docs/api/CONTRACT.md` and `TechSync/docs/api/BACKEND_HANDOFF.md`
-- `TechSync/client/src/components/layout/nav.js`, `client/src/App.jsx`
-- `TechSync/docs/schema/TechSync_Schema_Functionality_Report.md` §3.12 (the chat tables) and §2 (the Settings functionalities)
+- `AGENTS.md`, `PLAN.md` §4 and §10, the last rows of `DECISIONS.md` (D-091 to D-099)
+- `docs/api/CONTRACT.md`, `docs/backend/ARCHITECTURE.md` §1 (the live endpoint table)
+- `db/seed/demo.mjs` (how the demo is loaded), `server/src/routes/index.js`

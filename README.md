@@ -109,17 +109,22 @@ exists in this repository. The sign-in page's demo accounts are
 - **API (Hashem's lane, 26 endpoints)**: auth + `/me`, catalog, technician
   search/profiles, the full job loop (post/book → bid → accept → escrow →
   start → invoice → complete → review), parts and orders, history, stats.
+- **API (Youssef's lane, built by Moaz, D-091–D-096)**: company, staff and
+  support, the points rule builder, chats, points/badges/leaderboard/
+  challenges/rewards, and the reports over the eleven `019` views. Every
+  endpoint of `PLAN.md` §4 is served, and every CONTRACT section is Confirmed.
   See `docs/backend/ARCHITECTURE.md` §1 for the live table.
+- **Seed**: the reference seed and the demo seed (D-097), which loads the fake
+  API's demo data, so the client looks the same against the server.
 - **Frontend**: complete against the fake API (all four areas); the client
   follows `CONTRACT.md`, whose **Confirmed** sections the server now answers.
 
-Still to land (Youssef's lane, `PLAN.md` §10.2): the `019` report views, the
-demo seed, and the company / staff / support / chat / gamification / reports /
-notifications APIs. Until they land, those CONTRACT sections remain draft and
-the server answers 404 there; the peer test suite for that lane
-(`server/test/routes.youssef.test.js`, §10.3 row 4a) is written against them
-once they exist — the shared helpers it needs are already in
-`server/test/helpers.js`.
+Still to land: notifications (PLAN.md §10.2 lists them for Youssef's lane, but
+§4 names no endpoint, CONTRACT has no section and the client has no page), and
+Hashem's peer suite for Youssef's lane (`server/test/routes.youssef.test.js`,
+§10.3 row 4a); the shared helpers it needs are already in
+`server/test/helpers.js`. Youssef's peer suite for Hashem's routes is
+`server/test/routes.hashem.test.js` (D-098).
 
 ## Tests
 
