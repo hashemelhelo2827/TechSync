@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094).
+> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094; Chats since D-095).
 
 ## Conventions
 
@@ -556,6 +556,8 @@ from `stock`, in one transaction. `201 { redemption, balance }`. `404` unknown r
 use; `409` out of stock; `422` when the balance is short ("You need N more points…").
 
 ## Chats
+
+**Confirmed** (D-095), with the fake API's rules and messages.
 
 PLAN.md §4 "Common", for every account type (report §2.1, D-072). Tables: `chat_sessions` and `messages` (report §3.12
 rows 26–27); `chat_sessions.status` ∈ `open`, `closed`, `archived` and `messages.sender_role` ∈ `i`, `r` (§3.12.2).
