@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088).
+> history endpoints since D-088; Company since D-091).
 
 ## Conventions
 
@@ -86,6 +86,9 @@ Request `{ "email": string, "password": string }`.
 See "Account" below (D-047).
 
 ## Company
+
+**Confirmed** (D-091): the server answers every endpoint below exactly as written, with the fake API's
+messages (`client/src/mocks/handlers/company.js`).
 
 Every endpoint here needs a signed-in **company** account (`403` otherwise). Inventory, orders and sales
 also need `company_type` `supplier_only` or `both`; technicians need `technician_only` or `both`
