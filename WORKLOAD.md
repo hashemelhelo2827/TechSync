@@ -1,0 +1,72 @@
+# Workload — who did what
+
+Evidence is pull requests and commits (the repository is the record; this file
+is an index into it, not a claim beyond it). Lanes are `PLAN.md` §10.1–§10.2:
+each backend lane is reviewed by its peer, and each peer writes the graded
+test script for the other lane (§10.3).
+
+## Backend
+
+### Hashem (`hashemelhelo2827`) — database foundation + money path
+
+| PR | Branch | What |
+|---|---|---|
+| [#6](https://github.com/hashemelhelo2827/TechSync/pull/6) | `docs/backend-plan-consistency` (`40cfd62`) | Align `PLAN.md` §3.3/§6 reports and audit surface with D-059/D-075 (D-079) |
+| [#7](https://github.com/hashemelhelo2827/TechSync/pull/7) | `feat/server-scaffold` (`d230910`) | Express scaffold, pool, `db/scripts/`, `docs/backend/ARCHITECTURE.md` (D-080), auth + `/me` endpoints, migrations `001`–`004` (D-081) |
+| [#8](https://github.com/hashemelhelo2827/TechSync/pull/8) | `feat/db-core-schema-a` (`b5799ef`) | Migrations `005`–`009` (§3.12 rows 8–17, C07–C09/C28); D-082 FK delete rules, D-083 lane additions, D-084 test split |
+| [#9](https://github.com/hashemelhelo2827/TechSync/pull/9) | `feat/db-core-schema-b` (`fe3da96`) | Migrations `010`–`016` (§3.12 rows 18–40, C10–C32) — all 40 relations; D-085 FK delete rules |
+| [#10](https://github.com/hashemelhelo2827/TechSync/pull/10) | `feat/db-procedures` (`52a0bf8`) | `017` all nine `sp_*` + `018` T1–T7; auth rewired onto the procedures; D-086 |
+| [#11](https://github.com/hashemelhelo2827/TechSync/pull/11) | `feat/db-reference-seed` (`4cdd67f`) | Reference seed + two-phase `seed.js` runner contract for the demo seed; D-087 |
+| [#12](https://github.com/hashemelhelo2827/TechSync/pull/12) | `feat/money-path-api` (`be03401`, `04ca0dc`) | CORS (`CLIENT_ORIGIN`, D-088) + money-path endpoints: catalog, search, requests, bid accept, escrow, reviews, history |
+| [#13](https://github.com/hashemelhelo2827/TechSync/pull/13) | `feat/technician-api` (`ad57832`) | Technician lane: slots, profile, open/bids, bookings, jobs, invoice, parts, orders, stats; D-089 |
+| W8 PR | `feat/w8-hand-in` | This hand-in: `README.md`, `WORKLOAD.md`, `ID.txt`, demo dry-run on a fresh `db:reset`, `ARCHITECTURE.md` final pass; D-090 |
+
+Test evidence: `npm test` green at every step (check 15/15; `db:test` 2 files;
+server 66/66 at lane completion: 26 account/health + 2 CORS + 24 money-path +
+14 technician), pasted into each PR body. The graded peer suites are
+Youssef's to write (§10.3 rows 4b + `db/tests/`).
+
+Still blocked for Hashem (needs the maintainer, not code): Q-001 diff (the
+originally submitted design report is not in the repository), the university
+IDs in `ID.txt`, and regenerating the `TechSync_Schema/` PDF/ERD deliverables
+(no such folder in this checkout; never committed in any case) — D-090.
+
+### Youssef (`Youssef9151`) — everything off the money path + report views
+
+Peer reviewer for every PR above, and owner of (§10.2–§10.4):
+
+- migration `019` — the 11 report views (`PLAN.md` §3.3);
+- the demo seed `db/seed/demo.mjs` (contract ready in PR #11 / `ARCHITECTURE.md` §10);
+- server: company, staff, support, chat, gamification, reports, notifications;
+- `db/tests/` ownership (schema/procedures/views suites) and the graded API
+  suite for Hashem's routes, `server/test/routes.hashem.test.js` (§10.3 row 4b);
+- W8: seed backup (pg_dump), view checks.
+
+Status at this hand-in: not yet started in the repository (no branch); the
+schema (016), procedures (017) and reference seed it depends on are in place.
+
+## Frontend
+
+### Mostafa (`mostafaelshazly1`) — shell, Customer, Technician UI
+
+- Scaffold, `lib/`, layout/shell, auth pages; Customer and Technician areas.
+- Merged to `main` via squash PRs #4 (`646266b`) and #5 (`659bcf8`) together
+  with Moaz's frontend work (see below); branch `feat/main-mostafa`
+  (`b6b3052`, back-button navigation) pushed but not yet merged.
+- W8: e2e money-spine walk, demo dry-run partner.
+
+### Moaz (`Moaz-Amr-Mohammed`) — Company, Admin, Support, analytics UI (both frontend lanes in practice, see Q-005)
+
+- Company / staff / support areas, Reports (8 managerial + 3 detailed),
+  DataTable/StatCard/ChartCard components, the MSW fake API
+  (`client/src/mocks/`) that defined the contracts the server now confirms,
+  and the design system (`docs/design/`).
+- Merged via PRs #3 (`a1b449f`, design prompt pack), #4 (`646266b`), #5
+  (`659bcf8`).
+
+## Design phase (repository history)
+
+Initial design documents, team rules and the decision log landed in
+`e87b391`/`eeb3bed`, with folder/lane structure fixed in PR #2 (`b73de4a`).
+The schema report's revision history (report §6) records how the original
+18-entity design became the 40-relation model.

@@ -100,21 +100,21 @@ Managerial (cards/charts, min/max/avg/sum):
 4. `v_rep_bids` — bids per request, avg proposed price, acceptance rate.
 5. `v_rep_users` — counts per type, governorate, verification state.
 6. `v_rep_escrow` — held/released/refunded sums, dispute count.
-7. `v_rep_points` — points issued per rule/role, avg per user, top earners.
+7. `v_rep_points` — points issued and spent, by source (badges, challenges, rewards), avg per user, top earners (D-075: no rule awards).
 8. `v_rep_tiers` — users per tier, avg lifetime points.
 
 Detailed (table + group by + sort):
 9. `v_rep_order_lines` — order, company, part, qty, unit price, line total (group by company).
 10. `v_rep_service_jobs` — request, customer, technician, service, category, governorate, status, amount.
-11. `v_rep_points_ledger` — user, rule, delta, source, date, running balance.
+11. `v_rep_points_ledger` — user, delta, source, date, running balance (no `rule` column: `points_ledger.rule_id` is always null, D-075).
 
 All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` with date filters, rendered by `pages/staff/Reports.jsx` (DataTable + StatCard + recharts). `GET /api/reports` returns the managerial bodies and the detailed row counts in one call for the page's list (D-060). Response shapes: `docs/api/CONTRACT.md` "Reports".
 
 ### 3.4 Seed (requirement: ≥20 meaningful tuples in major tables)
 
-- 2 governorates+districts, 6 categories, 14 services, 25 parts.
+- 2 governorates+districts, 5 categories, 10 services, 15 parts. (Counts corrected to the fake API's literals, which the reference seed loads verbatim — D-087.)
 - 4 customers, 6 technicians (with skills + slots), 2 companies (one `both`, one `supplier_only`), 3 staff (1 admin, 2 support).
-- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 4 challenges, 6 rewards, ledger rows for each badge held (D-075).
+- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 6 challenges, 8 rewards, ledger rows for each badge held (D-075). (Challenge and reward counts corrected to the fake API's literals — D-087.)
 
 Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at seed time. No plaintext password is stored in the repository.
 
@@ -206,7 +206,7 @@ C5 settings → `PUT /me/password` · Settings (details stay on CompanyProfile, 
 5 manage users → `PATCH /staff/users/:id` · Users
 6 monitor transactions/disputes → `GET /staff/payments`, `/staff/disputes` · PaymentsMonitor, Disputes
 7 password → `PUT /me/password` · Settings · `sp_change_password`
-8 audit/analytics → `GET /staff/audit` · AuditLog · `audit_logs`
+8 audit/analytics → `GET /staff/audit` (endpoint only; the AuditLog page was dropped, D-059) · platform analytics via `GET /reports/*` · `audit_logs`
 
 **Support (8)**
 1 login · Login
@@ -265,12 +265,13 @@ TechSync/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
 │  ├─ api/                      endpoint contract consumed by the client
+│  ├─ backend/                  how the server is built, and why
 │  └─ design/                   UI art direction, palette record, image prompts
 ├─ db/
 │  ├─ migrations/               numbered: schema → procedures → triggers → views
 │  ├─ seed/                     reference data, then demo business data
 │  ├─ scripts/                  create / migrate / seed / reset runners
-│  ├─ tests/                    SQL assertion suites
+│  ├─ tests/                    document invariants (`npm run check`) and SQL assertion suites
 │  └─ backup/                   generated pg_dump for demos (gitignored)
 ├─ server/
 │  ├─ src/
@@ -332,6 +333,11 @@ Rules that follow from the tree:
 | `019` | the 11 report views (§3.3) |
 | `db/seed/` | reference data, then demo data (§3.4) |
 
+Files are named `<number>_<subject>.sql` (`001_extensions.sql`,
+`002_accounts.sql`, …). The table above fixes the order and the grouping, not the
+number of files inside a group; a migration is never edited once it has run on
+`main`, so a correction is always the next number.
+
 ## 10. Ownership, peer review and tests
 
 ### 10.1 Pairs
@@ -352,7 +358,7 @@ D-018 stays a one-off.
 
 | Person | Database | Server | Client | Functionalities |
 |---|---|---|---|---|
-| Hashem | migrations `001`–`018`, reference seed, `db/scripts/` | auth, me, customer, technician; requests, bids, jobs, payments, reviews, all 9 procedures | — | Customer 1–10 · Technician 1–12 |
+| Hashem | migrations `001`–`018`, reference seed, `db/scripts/` | auth, me (incl. `GET /me/stats`, D-083), customer, technician; requests, bids, jobs, payments, reviews, `GET /services` (D-083), all 9 procedures | — | Customer 1–10 · Technician 1–12 |
 | Youssef | migration `019` (views), demo seed, `db/tests/` | chat, company, staff, support, gamification, reports, notifications | — | Company 1–8 + C1–C5 · Admin 1–8 · Support 1–8 · chat, gamification, reports |
 | Mostafa | — | — | scaffold, `lib/`, `components/{ui,layout}`, `pages/{auth,customer,technician}`, chat and profile pages | Customer 1–10 · Technician 1–12 (UI) |
 | Moaz | — | — | data-display components, `pages/{company,staff,support}`, `Reports`, gamification pages | Company · Admin · Support (UI) · 8 managerial + 3 detailed reports · badges, points, tiers, challenges |
@@ -368,7 +374,8 @@ chat and gamification surfaces. Every one of the 40 relations, 9 procedures and
 | Schema | `db/tests/` | 40 relations, §3.11 / §3.12 parity, `C01`–`C30`, `T1`–`T7`, ≥20 rows per major table | Youssef |
 | Procedures | `db/tests/` | every `sp_*` runs inside a `BEGIN … ROLLBACK` block | Youssef |
 | Views | `db/tests/` | the 11 report views return rows on seed data | Youssef |
-| API | `server/test/` | Youssef's routes: company, staff, support, chat, gamification, reports, and their role guards | Hashem |
+| API (4a) | `server/test/routes.youssef.test.js` | Youssef's routes: company, staff, support, chat, gamification, reports, and their role guards | Hashem |
+| API (4b) | `server/test/routes.hashem.test.js` | Hashem's routes: auth, me, customer, technician, requests, bids, jobs, payments, reviews, and their role guards | Youssef |
 | Components | `client/test/` | Moaz's pages and components | Mostafa |
 | Components | `client/test/` | Mostafa's shell, auth, customer and technician pages | Moaz |
 | End-to-end | `e2e/` | request → bid → accept → escrow → complete → review | Mostafa |

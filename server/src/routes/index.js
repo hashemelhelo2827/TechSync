@@ -1,0 +1,29 @@
+// One router per endpoint group of PLAN.md §4. A new endpoint joins an existing
+// group or adds a group to §4; there is no endpoint without a section.
+
+import { Router } from 'express';
+import { authRouter } from './auth.routes.js';
+import { bidsRouter } from './bids.routes.js';
+import { catalogRouter } from './catalog.routes.js';
+import { jobsRouter } from './jobs.routes.js';
+import { meRouter } from './me.routes.js';
+import { ordersRouter } from './orders.routes.js';
+import { partsRouter } from './parts.routes.js';
+import { paymentsRouter } from './payments.routes.js';
+import { requestsRouter } from './requests.routes.js';
+import { reviewsRouter } from './reviews.routes.js';
+import { techniciansRouter } from './technicians.routes.js';
+
+export const apiRouter = Router();
+
+apiRouter.use('/auth', authRouter);
+apiRouter.use('/me', meRouter);
+apiRouter.use('/services', catalogRouter);
+apiRouter.use('/technicians', techniciansRouter);
+apiRouter.use('/requests', requestsRouter);
+apiRouter.use('/bids', bidsRouter);
+apiRouter.use('/reviews', reviewsRouter);
+apiRouter.use('/payments', paymentsRouter);
+apiRouter.use('/orders', ordersRouter);
+apiRouter.use('/parts', partsRouter);
+apiRouter.use('/jobs', jobsRouter);

@@ -1,0 +1,26 @@
+{
+  "name": "techsync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TechSync - maintenance services marketplace (Team 15, Cairo University)",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "check": "node db/tests/invariants.test.mjs",
+    "db:create": "node db/scripts/create.js",
+    "db:migrate": "node db/scripts/migrate.js",
+    "db:seed": "node db/scripts/seed.js",
+    "db:reset": "node db/scripts/reset.js",
+    "db:test": "node db/scripts/test.js",
+    "server:test": "npm --prefix server test",
+    "test": "npm run check && npm run db:test && npm run server:test",
+    "dev": "npm --prefix server run dev",
+    "start": "npm --prefix server start"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "pg": "^8.23.1"
+  }
+}

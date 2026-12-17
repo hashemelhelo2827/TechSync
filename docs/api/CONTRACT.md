@@ -4,10 +4,13 @@ The request and response shape of every `PLAN.md` §4 endpoint, for the client (
 This file is a **projection of §4**: it never adds an endpoint, and when the two disagree §4 wins.
 Field names are the column names of report §3.12; allowed values are report §3.12.2.
 
-> **Status: draft from the frontend (DECISIONS D-033).** The client and its fake API
-> (`client/src/mocks/`) use these shapes today. The server owner (Hashem, W4) confirms each
-> section or changes it here first; the client then follows in the same pull request.
-> A section marked **confirmed** is binding for both sides.
+> **Status: draft from the frontend (DECISIONS D-033), confirmed section by section
+> as the server lands.** The client and its fake API (`client/src/mocks/`) use these
+> shapes today. The server owner (Hashem, W4) confirms each section or changes it
+> here first; the client then follows in the same pull request.
+> A section marked **Confirmed** is binding for both sides: the server answers
+> exactly as written there (Auth/Account since D-081; Job loop and the Account
+> history endpoints since D-088).
 
 ## Conventions
 
@@ -193,6 +196,9 @@ a `request_events` row with its actor.
 
 ### Shared shapes
 
+**Confirmed** (D-088): the server returns exactly these shapes for the endpoints
+confirmed below.
+
 **Person**: `{ user_id, user_type, first_name, last_name }` from `users`.
 
 **TechnicianCard**: `user_id`, `first_name`, `last_name`, `address_governorate`, `bio`, `is_verified` (users),
@@ -229,11 +235,15 @@ A slot is **free** when it is not `is_blocked`, starts in the future, and no req
 
 ### `GET /services`
 
+**Confirmed** (D-088).
+
 Any signed-in user. `{ categories: [{ category_id, name, default_duration_minutes }], services: [{ service_id,
 category_id, name, base_price, estimated_duration_minutes }] }`. The request form needs `service_id`
 (§3.12 row 18, NOT NULL); added to `PLAN.md` §4 by D-044.
 
 ### `GET /technicians`
+
+**Confirmed** (D-088).
 
 Customer functionality 2. Query, all optional: `skill` (part of a skill, case-insensitive; the server uses the
 trigram index, D-011), `governorate` (exact `users.address_governorate`), `min_rating` (number;
@@ -243,12 +253,16 @@ trigram index, D-011), `governorate` (exact `users.address_governorate`), `min_r
 
 ### `GET /technicians/:id`
 
+**Confirmed** (D-088).
+
 Customer functionalities 4 and 5. `{ technician: TechnicianCard & { qualifications: string[] }, reviews:
 [{ review_id, rating, comment, review_date, service_request_id, reviewer: Person }], slots: [{ slot_id,
 start_time, end_time }] }`. `reviews` are those whose subject is this technician, newest first; `slots` are
 the free ones, soonest first. `404` for an unknown id.
 
 ### `POST /requests`
+
+**Confirmed** (D-088).
 
 Customer functionality 3, and 5 when `slot_id` is given. Customer accounts only (`403`). Body:
 
@@ -267,11 +281,15 @@ value, including `fields.slot_id` when the slot was just taken.
 
 ### `GET /requests/mine`
 
+**Confirmed** (D-088).
+
 Customer: the requests they sent. Technician: their jobs, which are requests where they hold the accepted bid
 or the booked slot (a direct booking waiting for an answer is included). Other account types get `403`.
 `{ requests: RequestSummary[] }`, newest first.
 
 ### `GET /requests/:id`
+
+**Confirmed** (D-088).
 
 Customer functionality 6 (replaces `GET /requests/:id/events`, D-044). `{ request: RequestDetail }` for the
 request's customer, its technician, any technician while it is `open` and `posted` (so they can bid), or the staff account
@@ -279,17 +297,23 @@ request's customer, its technician, any technician while it is `open` and `poste
 
 ### `PATCH /requests/:id`
 
+**Confirmed** (D-088).
+
 The customer cancels: body `{ status: "cancelled" }`, allowed while `open` or `assigned`. Pending bids become
 `rejected`, a `held` payment becomes `refunded`, and the slot is freed (`slot_id = null`). `200 { request:
 RequestDetail }`. `422` once work has started or for any other body. Editing other fields is not drafted.
 
 ### `GET /requests/open`
 
+**Confirmed** (D-089).
+
 Technician functionality 4. Technician accounts only. Requests with `status = open` and `request_type =
 posted`: `{ requests: (RequestSummary & { my_bid: Bid | null })[] }`, newest first, where `my_bid` is this
 technician's own bid on it, in any status.
 
 ### `POST /requests/:id/bids`
+
+**Confirmed** (D-089).
 
 Technician functionality 4. Body `{ bid_type: "fixed" | "hourly", proposed_price: > 0, estimated_minutes:
 integer > 0 }` (§7.1 C12). For an hourly bid, `proposed_price` is the estimated total, so bids compare.
@@ -298,12 +322,16 @@ request is no longer `open`, or with `fields` for bad values; `404` for a direct
 
 ### `POST /bids/:id/accept`
 
+**Confirmed** (D-088).
+
 Customer functionality 5, `sp_accept_bid`. The request's customer only. The bid becomes `accepted`, every
 other `pending` bid on the request `rejected`, the request `assigned`, and an event is added. No payment row
 is created here, because `payments.method` is NOT NULL and the customer has not chosen one yet (D-044).
 `200 { request: RequestDetail }`. `422` if the request already has a technician.
 
 ### `POST /requests/:id/pay`
+
+**Confirmed** (D-088).
 
 Customer functionality 7. Body `{ method: "card" | "wallet", redemption_id? }`. Cash is refused (`422`), because cash cannot
 be held in escrow. Allowed when the request is `assigned` and has no live payment. Inserts the `payments`
@@ -319,6 +347,8 @@ caller's, is already used, or is for parts orders. Cancelling the request refund
 
 ### `POST /requests/:id/accept` · `POST /requests/:id/decline`
 
+**Confirmed** (D-089).
+
 Technician functionality 5, `sp_respond_booking`, for a `direct` request that is still `open` and whose slot
 is this technician's. **Accept** takes `{ proposed_price, estimated_minutes }` and records it as the request's
 accepted bid (`bid_type = fixed`), so the escrow amount has its source (T2, D-044); the request becomes
@@ -326,6 +356,8 @@ accepted bid (`bid_type = fixed`), so the escrow amount has its source (T2, D-04
 `404` when the booking isn't this technician's; `422` when it was already answered.
 
 ### `PATCH /jobs/:id/status`
+
+**Confirmed** (D-089).
 
 Technician functionality 6. `:id` is the `service_request_id`; the request must be this technician's job
 (`404` otherwise). Body `{ status }`:
@@ -339,11 +371,15 @@ Adds the event. `200 { request: RequestDetail }`.
 
 ### `POST /jobs/:id/invoice`
 
+**Confirmed** (D-089).
+
 Technician functionality 9. No body. Allowed while the job is `in_progress`. `amount` is the held payment's
 amount, so the invoice always matches what escrow releases; `status = submitted`. One per request (§7.1 C25,
 `409`). `201 { request: RequestDetail }`.
 
 ### `POST /reviews`
+
+**Confirmed** (D-088).
 
 Customer functionality 8. Body: exactly one subject of `customer_id`, `technician_id`, `company_id`,
 `part_id`, `service_id` (§7.1 C21), plus `rating` (integer 1–5, C22), `comment` (optional), and the optional
@@ -374,6 +410,8 @@ account. Email is not changed here. `200 { user: User }` (a customer's `User` ca
 
 ### `GET /payments/mine`
 
+**Confirmed** (D-088).
+
 Customer functionality 9. Payments the caller made, and for a technician also those paid to them, newest
 first. Each is a `payments` row plus `direction` (`out` | `in`), `subject`
 `{ type: "request" | "order", id, name, counterpart }` (the service or the company; `counterpart` is the
@@ -381,6 +419,8 @@ other person of a job), `invoice` (`{ invoice_id, amount, status, submitted_at }
 reward took off, `0` if none; D-075). For `direction` `out` the caller paid `amount - discount`. `200 { payments }`.
 
 ### `GET /orders/mine`
+
+**Confirmed** (D-088).
 
 Customer functionality 9, Technician 8. Orders the caller placed, newest first: the `orders` row plus
 `company { user_id, company_name }`, `items [{ part_id, name, qty, unit_price_at_order }]` and
@@ -392,6 +432,8 @@ A signed-in **technician** account (`403` otherwise).
 
 ### `GET /technicians/me/slots` · `POST /technicians/me/slots` · `DELETE /technicians/me/slots/:id`
 
+**Confirmed** (D-089).
+
 Technician functionality 3, `sp_set_availability`. `GET`: slots that end today or later, soonest first, each
 with `request` (`{ service_request_id, status, service, customer }` when a request holds it, else `null`).
 `POST` body `{ start_time, end_time, is_blocked }` (ISO times; `is_blocked` = time off): start in the future,
@@ -400,12 +442,16 @@ end after start (§7.1 C07), no overlap with the technician's other slots (C08/C
 
 ### `GET /me/technician` · `PUT /me/technician`
 
+**Confirmed** (D-089).
+
 Technician functionality 2. `{ technician: { user_id, bio, is_verified, years_of_experience, is_active,
 rating_cache, company_id, pending_company_id, skills: [string], qualifications: [string] } }`. `PUT` takes any
 of `years_of_experience` (integer 0–70), `is_active`, `bio`, `skills`, `qualifications`; the lists replace the
 stored ones, trimmed and without case-insensitive repeats. `200` with the same shape.
 
 ### `GET /me/stats`
+
+**Confirmed** (D-089).
 
 Technician functionality 12. `{ completed_jobs, active_jobs, bookings_waiting, earned, in_escrow, bids_sent,
 bids_won, bids_pending, rating_cache, months: [{ month: "YYYY-MM", jobs, earned }] }`, the last six months
@@ -417,11 +463,15 @@ Customers and technicians.
 
 ### `GET /parts`
 
+**Confirmed** (D-089).
+
 Technician functionality 7. Query `q` (matches name, brand, model number or company). Listed parts
 (`is_listed`) of companies with `company_type` `supplier_only` or `both`: the `parts` row plus
 `company { user_id, company_name }`, `unit_price`, `stock_qty`. `200 { items }`.
 
 ### `POST /orders`
+
+**Confirmed** (D-089).
 
 Technician functionality 8, and customers too (report §5 item 24, D-078), `sp_place_order`. One company per order (D-006). Body `{ company_id,
 items: [{ part_id, qty }], location_governorate, location_district, location_city, location_street,
