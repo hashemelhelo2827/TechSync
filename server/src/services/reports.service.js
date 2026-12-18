@@ -9,6 +9,9 @@ import { pool } from '../db/pool.js';
 import { notFound, unprocessable } from '../utils/errors.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// A real calendar day: `Date` rolls 2026-02-30 over to 2 March, which Postgres
+// then refuses (D-103), so the day must come back unchanged.
+const isDay = (v) => typeof v === 'string' && DAY.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 /** `{ from, to }` as dates or null; 422 for anything that is not a day. */
 export function rangeOf(query) {
@@ -17,7 +20,7 @@ export function rangeOf(query) {
   for (const key of ['from', 'to']) {
     const value = query[key];
     if (value === undefined || value === '') out[key] = null;
-    else if (typeof value === 'string' && DAY.test(value) && !Number.isNaN(Date.parse(value))) out[key] = value;
+    else if (isDay(value)) out[key] = value;
     else fields[key] = 'Use a day as YYYY-MM-DD.';
   }
   if (Object.keys(fields).length) throw unprocessable('Check the dates.', fields);
