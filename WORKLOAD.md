@@ -49,18 +49,22 @@ each reviewed by Hashem:
 | Branch | Commit | What |
 |---|---|---|
 | `docs/restore-decisions-d080-d090` | `c51a4ae` | PR #15: restores DECISIONS rows D-080–D-090 lost in a merge |
-| `feat/company-api` | `e2bb053` | Company endpoints (D-091) |
-| `feat/db-report-views` | `4bd9bd1` | Migration `019`, the eleven report views, `/reports` (D-092) |
-| `fix/award-points-streak` | `536d665` | Migration `020`: a bug in `sp_award_points`'s five-star streak loop, found by the points tests (D-093) |
-| `feat/gamification-api` | `29ce67b` | Points, badges, leaderboard, challenges, rewards (D-094) |
-| `feat/chat-api` | `969b83f` | Chats (D-095) |
-| `feat/staff-api` | `71e06b1` | Staff, support and the points rule builder (D-096) |
-| `feat/demo-seed` | `75dad1b` | The demo seed (D-097) |
-| `test/routes-hashem` | `8c8bfde` | The graded peer suite for Hashem's routes, §10.3 row 4b (D-098) |
+| `feat/company-api` ([#16](https://github.com/hashemelhelo2827/TechSync/pull/16)) | `e2bb053` | Company endpoints (D-091) |
+| `feat/db-report-views` ([#17](https://github.com/hashemelhelo2827/TechSync/pull/17)) | `4bd9bd1` | Migration `019`, the eleven report views, `/reports` (D-092) |
+| `fix/award-points-streak` ([#18](https://github.com/hashemelhelo2827/TechSync/pull/18)) | `536d665` | Migration `020`: a bug in `sp_award_points`'s five-star streak loop, found by the points tests (D-093) |
+| `feat/gamification-api` ([#19](https://github.com/hashemelhelo2827/TechSync/pull/19)) | `29ce67b` | Points, badges, leaderboard, challenges, rewards (D-094) |
+| `feat/chat-api` ([#20](https://github.com/hashemelhelo2827/TechSync/pull/20)) | `969b83f` | Chats (D-095) |
+| `feat/staff-api` ([#21](https://github.com/hashemelhelo2827/TechSync/pull/21)) | `71e06b1` | Staff, support and the points rule builder (D-096) |
+| `feat/demo-seed` ([#22](https://github.com/hashemelhelo2827/TechSync/pull/22)) | `75dad1b` | The demo seed (D-097) |
+| `feat/tests-routes-hashem` ([#23](https://github.com/hashemelhelo2827/TechSync/pull/23)) | `8c8bfde` | The graded peer suite for Hashem's routes, §10.3 row 4b (D-098) |
+| `fix/server-messages-match-contract` ([#26](https://github.com/hashemelhelo2827/TechSync/pull/26)) | `94422f9` | Hashem's endpoints answer with the fake API's messages (D-101) |
+| `feat/e2e-money-spine` ([#27](https://github.com/hashemelhelo2827/TechSync/pull/27)) | `dc7f2e4` | `e2e/`: the money spine through the real client, a page walk, parity (D-102) |
+| `feat/tests-routes-youssef` ([#28](https://github.com/hashemelhelo2827/TechSync/pull/28)) | `2a376d8`, `fff5fe3` | The peer suite for this lane, §10.3 row 4a, which §10.3 gives to Hashem; Moaz wrote it, so Hashem reviews it as the peer. Also a reports bug it found (D-103) |
+| `docs/notifications-question` ([#29](https://github.com/hashemelhelo2827/TechSync/pull/29)) | `6f5f144` | Notifications asked, not built (Q-014, D-104) |
 
 Each branch has server tests for its endpoints, and the endpoints were compared with
 the fake API by a script that sends the same requests to both and diffs the
-answers. Not done: notifications (`PLAN.md` §4 names no endpoint, CONTRACT has no section, the client has no page).
+answers. Not done: reading notifications, which waits on Q-014.
 
 ## Frontend
 
@@ -82,7 +86,7 @@ answers. Not done: notifications (`PLAN.md` §4 names no endpoint, CONTRACT has 
   (`659bcf8`).
 - Built Youssef's backend lane (above), and wrote the client peer suite for
   Mostafa's pages (`shell`, `auth`, `jobs`, `account` and
-  `customerTechnician.test.jsx`; D-099, branch `test/client-mostafa-pages`,
+  `customerTechnician.test.jsx`; D-099, branch `feat/tests-client-mostafa-pages`, [#24](https://github.com/hashemelhelo2827/TechSync/pull/24),
   `f7d30fa`).
 
 ## Design phase (repository history)

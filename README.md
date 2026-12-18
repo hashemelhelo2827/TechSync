@@ -122,12 +122,12 @@ exists in this repository. The sign-in page's demo accounts are
 - **Frontend**: complete against the fake API (all four areas); the client
   follows `CONTRACT.md`, whose **Confirmed** sections the server now answers.
 
-Still to land: notifications (PLAN.md §10.2 lists them for Youssef's lane, but
-§4 names no endpoint, CONTRACT has no section and the client has no page), and
-Hashem's peer suite for Youssef's lane (`server/test/routes.youssef.test.js`,
-§10.3 row 4a); the shared helpers it needs are already in
-`server/test/helpers.js`. Youssef's peer suite for Hashem's routes is
-`server/test/routes.hashem.test.js` (D-098).
+Still to land: reading notifications. The procedures write the rows, but
+`PLAN.md` §4 names no endpoint and report §3.12.2 lists no `kind` values, so it
+waits on the maintainer (Q-014). Both graded peer suites exist:
+`server/test/routes.hashem.test.js` (D-098) and
+`server/test/routes.youssef.test.js` (D-103). The end-to-end checks are in
+`e2e/` (D-102).
 
 ## Tests
 

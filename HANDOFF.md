@@ -1,73 +1,85 @@
-# HANDOFF — TechSync (as of D-100, 2026-12-18)
+# HANDOFF — TechSync (as of D-105, 2026-12-18)
 
 ## 1. Goal
-TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend is complete against an MSW fake API,
-and the server now serves every endpoint of `PLAN.md` §4 with the fake API's shapes and messages. What remains is
-review, merging and the hand-in items that need the maintainer (§3).
+TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend and the server are both complete:
+the server serves every endpoint of `PLAN.md` §4 with the fake API's shapes and messages, and the client was checked
+against it end to end. What remains is review and merging, and the items that need the maintainer (§3).
 
 ## 2. State
-- **Frontend**: every page in all four areas (Customer, Technician, Company, Staff), built against the fake API
-  (`client/src/mocks/`). 119/119 tests pass (`npx vitest run`), `npx oxlint src` is clean, `SEED_VERSION = 12`.
+- **Frontend**: every page in all four areas (Customer, Technician, Company, Staff). 119/119 tests pass
+  (`npx vitest run`), `npx oxlint src` is clean, `SEED_VERSION = 12`.
 - **Server**:
-  - Hashem's lane (auth, account, job loop, technician, parts and orders) is on `main`.
-  - Youssef's lane was built by Moaz (D-091 onwards): company, reports and the `019` views, points, chats, staff and
-    support, and the demo seed. Every CONTRACT section is **Confirmed**.
-  - `npm test` is green: check 15/15, `db:test` 3 files, server 135/135.
-- **Branches**: one stack, each branch based on the previous one, so the DECISIONS rows never conflict. Only the first
-  is pushed (PR #15). Open the rest as pull requests in this order, each with the previous branch as its base, reviewer
-  Hashem:
-  1. `docs/restore-decisions-d080-d090` (PR #15)
-  2. `feat/company-api`
-  3. `feat/db-report-views`
-  4. `fix/award-points-streak`
-  5. `feat/gamification-api`
-  6. `feat/chat-api`
-  7. `feat/staff-api`
-  8. `feat/demo-seed`
-  9. `test/routes-hashem`
-  10. `test/client-mostafa-pages`
-  11. `docs/hand-in-status` (this file, README, WORKLOAD; D-100)
-- **Parity**: a script sends the same requests to the fake API and to the server and compares the answers (it is not
-  in the repository). With the demo seed loaded, 195 steps differ in 10 places:
-  - seven are wording in Hashem's endpoints, where the server's message differs from the mock's, for example
-    `PUT /me` "Please correct the highlighted fields." against "Some details need fixing.";
-  - three are expected: the stock message carries each side's own run tag; `earned_now` (the server grants a badge
-    when it is earned, so a later read reports none); and staff chats, because the script signs in as a different
-    admin on each side.
+  - Hashem's lane is on `main`. Youssef's lane was built by Moaz (D-091–D-097).
+  - Every CONTRACT section is **Confirmed**, and both graded peer suites exist (D-098, D-103).
+  - `npm test` is green: check 15/15, `db:test` 3 files, server 146/146.
+- **End to end** (`e2e/`, D-102), against the running server on the demo seed:
+  - `npm run e2e`: the money spine passes, clicked through the client;
+  - `npm run e2e:walk`: 104 pages, 0 problems;
+  - `npm run e2e:parity`: 195 steps, 0 differences.
+- **Pull requests**: one stack, each PR based on the one before it, all with Hashem as reviewer. Merge in this order:
+
+  | PR | Branch | What |
+  |---|---|---|
+  | #15 | `docs/restore-decisions-d080-d090` | restore DECISIONS rows D-080–D-090 |
+  | #16 | `feat/company-api` | company endpoints (D-091) |
+  | #17 | `feat/db-report-views` | the eleven report views, `/reports` (D-092) |
+  | #18 | `fix/award-points-streak` | migration `020`, the `sp_award_points` fix (D-093) |
+  | #19 | `feat/gamification-api` | points, badges, leaderboard, challenges, rewards (D-094) |
+  | #20 | `feat/chat-api` | chats (D-095) |
+  | #21 | `feat/staff-api` | staff, support, rule builder (D-096) |
+  | #22 | `feat/demo-seed` | demo seed (D-097) |
+  | #23 | `feat/tests-routes-hashem` | peer suite for Hashem's routes (D-098) |
+  | #24 | `feat/tests-client-mostafa-pages` | client peer suite for Mostafa's pages (D-099) |
+  | #25 | `docs/hand-in-status` | hand-in docs (D-100) |
+  | #26 | `fix/server-messages-match-contract` | the fake API's messages in Hashem's endpoints (D-101) |
+  | #27 | `feat/e2e-money-spine` | `e2e/` (D-102) |
+  | #28 | `feat/tests-routes-youssef` | peer suite for Youssef's routes, and a reports fix (D-103) |
+  | #29 | `docs/notifications-question` | Q-014 (D-104) |
+  | the last | `docs/hand-in-final` | this file, README, WORKLOAD (D-105) |
+
+  When a PR is squash-merged and its branch deleted, GitHub retargets the next PR to `main`. Until then, that PR's
+  diff can also show the commits already merged. The changes are identical, so the merge is still clean.
 - **Not committed**: the untracked reference media (`Reference/`, `*.mp4`, `Professional Task.jpg`,
   `Vertical flexboxes 3.jpeg`) stay out of git on purpose.
 
 ## 3. Remaining tasks
-1. Push the stack and open its pull requests, but **only when Moaz says so**. Agents never merge or touch `main`.
-2. Decide the seven wording differences in Hashem's endpoints: change the server's messages or the mock's. Either
-   way, CONTRACT says which one is right.
-3. Notifications: `PLAN.md` §10.2 lists them for Youssef's lane, but §4 names no endpoint and CONTRACT has no section.
-   This needs a maintainer decision before any code.
-4. Hashem's peer suite for Youssef's lane, `server/test/routes.youssef.test.js` (§10.3 row 4a).
-5. Mostafa's end-to-end suite (`e2e/`, §10.3), and a walk through the client against the server
-   (`VITE_API_MOCKS=off`, `VITE_API_URL=http://localhost:4000` in `client/.env.local`) with the demo seed loaded.
-6. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
+1. Hashem reviews and merges the stack. Agents never merge or touch `main`.
+   - #28 (`routes.youssef.test.js`) is the suite §10.3 gives to Hashem. Moaz wrote it, so the review is Hashem's
+     peer check of it.
+2. **Q-014, notifications**: the procedures write rows, but no endpoint is named to read them and their `kind` values
+   are not in report §3.12.2. This needs a maintainer decision before any code.
+3. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
 
 ## 4. Key context
-- **Run it**: `npm run db:reset` (migrations, then both seed halves; needs `DEMO_PASSWORD` in `.env`), `npm run dev`
-  in `server/`, `npm run dev` in `client/`. Demo accounts are listed in `README.md`; all use `DEMO_PASSWORD`.
+- **Run it**:
+  - `npm run db:reset` loads the migrations and both seed halves. It needs `DEMO_PASSWORD` in `.env`.
+  - `npm run dev` starts the API.
+  - `npm --prefix client run dev` starts the client. Add `VITE_API_MOCKS=off VITE_API_URL=http://localhost:4000` to use
+    the server instead of the fake API.
+  - Demo accounts are in `README.md`, and all use `DEMO_PASSWORD`.
+  - The e2e scripts need both servers running. `E2E_APP_URL` and `E2E_API_URL` point them elsewhere, and `BROWSER`
+    sets the browser path.
 - **Rules (AGENTS.md, plus memory)**:
   - Never invent a table, column, status or endpoint name: cite report §3.12 or §3.12.2, and PLAN §4.
-  - DECISIONS.md is append-only. **The next row is D-101.**
+  - DECISIONS.md is append-only. **The next row is D-106; the next question is Q-015.**
+  - Branches are `feat/` `fix/` `docs/` `chore/` `refactor/` only. The pre-push hook enforces this once
+    `git config core.hooksPath .githooks` is set in the clone.
   - No Co-Authored-By or "Generated with" lines in commits.
   - Invoke the `frontend-design:frontend-design` skill before UI work.
   - A migration that has run on `main` is never edited. Corrections take the next number, as `020` did.
-- **Server patterns**: SQL lives only in `server/src/services/`. A write runs inside `withTransaction`. Rules and
-  messages are copied from the matching `client/src/mocks/handlers/*.js`. A service's tests go in
-  `server/test/<area>.test.js`.
+- **Server patterns**:
+  - SQL lives only in `server/src/services/`, and every write runs inside `withTransaction`.
+  - Rules and messages are copied from the matching `client/src/mocks/handlers/*.js`, and parity checks it.
+  - `validate(schema, message)` takes the endpoint's top-level message (D-101).
 - **Test gotchas**:
   - `resetDatabase` truncates the account tables only. A suite that changes rewards, badges, challenges or tiers
-    empties them itself (`staff.test.js`, `reports.test.js`).
-  - Server test files run one at a time (`--test-concurrency=1`).
+    empties them itself.
+  - Server test files must run one at a time (`--test-concurrency=1`, as `npm run server:test` does).
   - Sign-ups in `helpers.js` use the password `correct-horse-1`.
+  - The e2e spine and parity add rows to the dev database. `npm run db:reset` restores the demo.
 - **Frontend patterns, frames, handler order and rejected designs**: see `handout.md`, and D-065 and D-074.
 
 ## 5. Files to read first
-- `AGENTS.md`, `PLAN.md` §4 and §10, the last rows of `DECISIONS.md` (D-091 to D-099)
+- `AGENTS.md`, `PLAN.md` §4 and §10, the last rows of `DECISIONS.md` (D-091 to D-105) and its Open questions
 - `docs/api/CONTRACT.md`, `docs/backend/ARCHITECTURE.md` §1 (the live endpoint table)
-- `db/seed/demo.mjs` (how the demo is loaded), `server/src/routes/index.js`
+- `db/seed/demo.mjs`, `server/src/routes/index.js`, `e2e/money-spine.mjs`
