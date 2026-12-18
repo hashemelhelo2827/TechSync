@@ -7,14 +7,18 @@ import { validate } from '../middleware/validate.js';
 import * as auth from '../services/auth.service.js';
 import { loginSchema, registerSchema } from '../validators/auth.js';
 
+// The sign-in and sign-up forms show the fields themselves; parity found no
+// difference in their top-level message, so it stays (D-101).
+const FORM_MESSAGE = 'Please correct the highlighted fields.';
+
 export const authRouter = Router();
 
-authRouter.post('/register', validate(registerSchema), async (req, res) => {
+authRouter.post('/register', validate(registerSchema, FORM_MESSAGE), async (req, res) => {
   const { token, user } = await auth.register(req.body);
   res.status(201).json({ token, user });
 });
 
-authRouter.post('/login', validate(loginSchema), async (req, res) => {
+authRouter.post('/login', validate(loginSchema, FORM_MESSAGE), async (req, res) => {
   const { token, user } = await auth.login(req.body);
   res.status(200).json({ token, user });
 });

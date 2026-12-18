@@ -14,7 +14,7 @@ import { forbidden, unprocessable, unauthorized } from '../utils/errors.js';
 import { signToken } from '../utils/jwt.js';
 import { loadUser, loadUserRow, loadUserRowByEmail, toPublicUser } from './user.service.js';
 
-const BAD_CREDENTIALS = 'That email and password do not match an account.';
+const BAD_CREDENTIALS = "That email and password don't match an account.";
 
 // ---------------------------------------------------------------- register
 
@@ -131,7 +131,7 @@ export async function updateMe(account, patch) {
   // A company edits the same `users` columns through PUT /companies/me, so this
   // endpoint refuses it rather than giving two places the same form (D-073).
   if (account.user_type === 'company') {
-    throw forbidden('Edit your details on the company profile page.');
+    throw forbidden('Company accounts change their details on the company profile.');
   }
 
   return withTransaction(async (client) => {
@@ -175,15 +175,15 @@ export async function changePassword(userId, currentPassword, newPassword) {
 
   const matches = await bcrypt.compare(currentPassword, row.hashed_password);
   if (!matches) {
-    throw unprocessable('That is not your current password.', {
-      current_password: 'That is not your current password.',
+    throw unprocessable('The password was not changed.', {
+      current_password: "That isn't your current password.",
     });
   }
 
   const same = await bcrypt.compare(newPassword, row.hashed_password);
   if (same) {
-    throw unprocessable('Choose a password you have not used here before.', {
-      new_password: 'This is the same as your current password.',
+    throw unprocessable('The password was not changed.', {
+      new_password: 'Choose a password you are not using now.',
     });
   }
 

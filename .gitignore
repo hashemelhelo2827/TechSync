@@ -53,3 +53,8 @@ pg_backup/
 temp/
 playwright-report/
 test-results/
+
+# Generated deliverables (npm run schema:pdf, D-108)
+TechSync_Schema/
+# The schema report generator is source, not build output.
+!docs/schema/build/

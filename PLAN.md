@@ -86,12 +86,14 @@ Stretch (only if time): `audit_logs` full UI, chat attachments.
 | 5 | `sp_accept_bid(bid_id, customer_id)` | **complex** | bids (accept/reject), service_requests, technician_slots, payments, notifications, points |
 | 6 | `sp_place_order(buyer_id, company_id, items jsonb, address)` | **complex** | orders, order_items, company_parts (stock), payments, points; rejects a line that is not in `company_id`'s inventory |
 | 7 | `sp_complete_job(request_id, actor_id)` | **complex** | service_requests, request_events, payments (release), invoices, reviews eligibility, points, challenges |
-| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075) |
+| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075; writes a `badge_earned`, `challenge_completed` or `tier_changed` notification for each, D-106) |
 | 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications |
 
-`sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
+`sp_award_points` is replaced by `020_fix_award_points.sql` (D-093), which corrects its five-star streak loop and changes nothing else, and again by `021_notifications.sql` (D-106), which adds its award and tier notifications. `sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
 
 ### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
+
+The managerial views hold one aggregate row per UTC day (count, sum, min, max per group), so the API can apply the reports' `from`/`to` days and fold the days together; the detailed views are one row per line (D-092).
 
 Managerial (cards/charts, min/max/avg/sum):
 1. `v_rep_revenue` — revenue by month, min/max/avg transaction, count.
@@ -114,7 +116,7 @@ All 11 are exposed by `GET /api/reports/managerial/:key` and `/detailed/:key` wi
 
 - 2 governorates+districts, 5 categories, 10 services, 15 parts. (Counts corrected to the fake API's literals, which the reference seed loads verbatim — D-087.)
 - 4 customers, 6 technicians (with skills + slots), 2 companies (one `both`, one `supplier_only`), 3 staff (1 admin, 2 support).
-- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 6 challenges, 8 rewards, ledger rows for each badge held (D-075). (Challenge and reward counts corrected to the fake API's literals — D-087.)
+- 8 vehicles + 3 household assets, 20 service_requests across every status, 30 bids, 12 orders with 25 order_items, 20 payments, 25 reviews (all 5 subjects), 12 chat sessions with 40 messages, 5 tickets, 3 disputes, 18 badges, 0 point_rules, 4 tiers, 6 challenges, 8 rewards, ledger rows for each badge held (D-075). (Challenge and reward counts corrected to the fake API's literals — D-087.) The demo seed (`db/seed/demo.mjs`, D-097) loads the fake API's demo data and adds rows until each count here is met. The counts are minimums: the fake API already has 3 companies (also a `technician_only` one), 24 orders with 41 lines, 36 payments, 7 tickets and 4 disputes.
 
 Password for all demo users: read from `DEMO_PASSWORD` in `.env` and hashed at seed time. No plaintext password is stored in the repository.
 
@@ -131,7 +133,7 @@ Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth
 | Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
 | Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` (D-066) · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/rewards` (D-075) · `CRUD /staff/badges`, `/staff/challenges` (D-070; server notes: `docs/api/BACKEND_HANDOFF.md`, D-071) |
 | Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` (D-064) · `GET /support/users/:id` (served to the one staff account with the Staff rows, D-059; shapes in `docs/api/CONTRACT.md` "Staff", D-063) |
-| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `PATCH /chats/:id` (close or archive, Q-012) · `GET /me/points` · `GET /me/badges` (D-068) · `GET /rewards` · `POST /rewards/:id/redeem` (D-075) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `PATCH /chats/:id` (close or archive, Q-012) · `GET /me/points` · `GET /me/badges` (D-068) · `GET /rewards` · `POST /rewards/:id/redeem` (D-075) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /me/notifications` · `PATCH /me/notifications/:id` · `POST /me/notifications/read-all` (the header bell, every account type, D-106) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
 
 ---
 
@@ -264,6 +266,8 @@ TechSync/
 ├─ docs/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
+│  │  ├─ diagrams/               ER overview, ER attributes, schema diagram as `.drawio` (edit in VS Code, D-109)
+│  │  └─ build/                  `npm run schema:pdf` / `schema:diagrams`: the ER model, the generators, the ER overview layout, the print stylesheet (D-108–D-110)
 │  ├─ api/                      endpoint contract consumed by the client
 │  ├─ backend/                  how the server is built, and why
 │  └─ design/                   UI art direction, palette record, image prompts
@@ -305,7 +309,7 @@ TechSync/
 │     │  ├─ profile/            badges, points ledger, stats
 │     │  └─ shared/             chat, leaderboard, challenges, rewards, 404
 │     └─ test/                  component suites
-└─ e2e/                         money-spine browser walk (stretch)
+└─ e2e/                         money-spine browser walk, page walk, fake-API parity (D-102)
 ```
 
 Rules that follow from the tree:
@@ -331,6 +335,7 @@ Rules that follow from the tree:
 | `017` | the 9 stored procedures (§3.2) |
 | `018` | triggers `T1`–`T7` (report §7) |
 | `019` | the 11 report views (§3.3) |
+| `020`+ | corrections to earlier migrations, one number each (rule 5): `020` replaces `sp_award_points` (D-093); `021` replaces it again to write award and tier notifications (D-106) |
 | `db/seed/` | reference data, then demo data (§3.4) |
 
 Files are named `<number>_<subject>.sql` (`001_extensions.sql`,

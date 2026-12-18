@@ -79,6 +79,11 @@ secrets — never commit it, never paste it into a pull request).
 | `npm run server:test` | API suites (`node --test` + supertest) against `techsync_test` |
 | `npm test` | all three layers, in order |
 | `npm run dev` / `npm start` | the API (watch mode / plain) |
+| `npm run e2e` | the money spine clicked through the client against the running API (`e2e/money-spine.mjs`) |
+| `npm run e2e:walk` | every page of each demo account's area, read-only, against the running API |
+| `npm run e2e:parity` | the same requests to the fake API and the server, answers compared |
+| `npm run schema:pdf` | the Database Schema Report and the ER diagram as PDFs in `TechSync_Schema/` (not committed), with the diagrams rendered from `docs/schema/diagrams/*.drawio`: needs Edge or Chrome (`docs/schema/build/`, D-108, D-109) |
+| `npm run schema:diagrams` | regenerates the `.drawio` diagrams from the ER model and the dev database, overwriting hand edits; tidy them in VS Code's Draw.io Integration extension, then run `schema:pdf` (D-109) |
 
 ## Accounts and the demo
 
@@ -88,11 +93,15 @@ technician, company, staff** (admin/support are staff roles). Sign up through
 `POST /staff/admins`, never self-registered). The first administrator is
 seeded by the demo seed; every later admin goes through `sp_create_admin`.
 
-The demo business seed (`db/seed/demo.mjs`, Youssef's lane per `PLAN.md`
-§10.2) creates the demo accounts with the password from `DEMO_PASSWORD`,
-hashed at seed time — no password exists in this repository. Until it lands,
-create accounts through the sign-up form/API; the reference catalog (services,
-parts, badges, tiers, challenges, rewards) loads with `db:reset` today.
+The demo business seed (`db/seed/demo.mjs`, D-097) loads the fake API's own
+demo data, the same people, jobs, orders and chats the client shows with mocks
+on, plus the rows `PLAN.md` §3.4 counts beyond it. Every demo account signs in
+with the password from `DEMO_PASSWORD`, hashed at seed time, so no password
+exists in this repository. The sign-in page's demo accounts are
+`mariam.elsayed@techsync.test` (customer), `ahmed.mostafa@techsync.test`
+(technician), `hany@deltaautocare.test` (company) and
+`nour.hassan@techsync.test` (admin); `karim.adel@techsync.test` and
+`dina.samir@techsync.test` are the support staff.
 
 ## What is implemented
 
@@ -105,17 +114,22 @@ parts, badges, tiers, challenges, rewards) loads with `db:reset` today.
 - **API (Hashem's lane, 26 endpoints)**: auth + `/me`, catalog, technician
   search/profiles, the full job loop (post/book → bid → accept → escrow →
   start → invoice → complete → review), parts and orders, history, stats.
+- **API (Youssef's lane, built by Moaz, D-091–D-096)**: company, staff and
+  support, the points rule builder, chats, points/badges/leaderboard/
+  challenges/rewards, and the reports over the eleven `019` views. Every
+  endpoint of `PLAN.md` §4 is served, and every CONTRACT section is Confirmed.
   See `docs/backend/ARCHITECTURE.md` §1 for the live table.
+- **Seed**: the reference seed and the demo seed (D-097), which loads the fake
+  API's demo data, so the client looks the same against the server.
 - **Frontend**: complete against the fake API (all four areas); the client
   follows `CONTRACT.md`, whose **Confirmed** sections the server now answers.
 
-Still to land (Youssef's lane, `PLAN.md` §10.2): the `019` report views, the
-demo seed, and the company / staff / support / chat / gamification / reports /
-notifications APIs. Until they land, those CONTRACT sections remain draft and
-the server answers 404 there; the peer test suite for that lane
-(`server/test/routes.youssef.test.js`, §10.3 row 4a) is written against them
-once they exist — the shared helpers it needs are already in
-`server/test/helpers.js`.
+Notifications (D-106, closing Q-014): a bell in the header of every area lists
+what the procedures and the bid endpoint wrote, from `GET /me/notifications`.
+Nothing of `PLAN.md` §4 is left to build. Both graded peer suites exist:
+`server/test/routes.hashem.test.js` (D-098) and
+`server/test/routes.youssef.test.js` (D-103). The end-to-end checks are in
+`e2e/` (D-102).
 
 ## Tests
 
@@ -125,3 +139,14 @@ Three layers (`npm test`): document invariants, SQL assertion suites
 account tables between tests). Per `PLAN.md` §10.3 the graded suite for each
 lane is written by that lane's peer; what is in the repository today is the
 harness plus the lane owner's coverage, which the peer suite extends.
+
+End to end (`e2e/`, D-102; not part of `npm test`, because it needs both servers
+running): `npm run db:reset`, `npm run dev`, then the client with the fake API
+off: `VITE_API_MOCKS=off VITE_API_URL=http://localhost:4000 npm --prefix client run dev`.
+`npm run e2e` then drives headless Edge or Chrome (set `BROWSER` if it is not in
+the default place) through post → bid → accept → escrow → start → invoice →
+complete → review as Mariam and Ahmed, and checks the database afterwards.
+`npm run e2e:walk` opens every page of the four demo areas. `npm run e2e:parity`
+compares the server with the fake API request by request. `E2E_APP_URL` and
+`E2E_API_URL` point the scripts elsewhere. The spine and parity add rows, and
+`npm run db:reset` restores the demo.

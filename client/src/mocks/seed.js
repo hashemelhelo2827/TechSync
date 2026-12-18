@@ -7,7 +7,7 @@ import { rewardRows } from './rewards.js'
 // Seed accounts have no password: the fake API lets them sign in with any password (see DemoAccounts).
 
 // Bump when the seed's shape changes, so browsers drop fake data saved by an older version.
-export const SEED_VERSION = 12
+export const SEED_VERSION = 13
 
 const at = '2026-11-02T09:00:00.000Z'
 const user = (user_id, user_type, first_name, last_name, email, phone_number, address_governorate, extra = {}) => ({
@@ -82,7 +82,47 @@ export function seed() {
     payments: [...flow.payments, ...orderPayments(shop.orders, flow.payments.length)],
   }
   const all = { ...tables, ...pointsAndDisputes(tables), ...support(), ...chats() }
-  return withChallenges(withBadges(all))
+  return withNotifications(withChallenges(withBadges(all)))
+}
+
+// Notifications (report §3.12 row 40, D-106): the rows the server would have written for what the seed says happened —
+// a bid, a win, a booking answered, a job done and its payment released, an order placed, a badge earned, a challenge
+// finished. Each account's three newest are unread. db/seed/demo.mjs loads these into the real table too.
+function withNotifications(t) {
+  const rows = []
+  const add = (user_id, kind, payload, created_at) => rows.push({ user_id, kind, payload, created_at })
+  const plusHour = (iso) => new Date(new Date(iso).getTime() + 3_600_000).toISOString()
+  const requestOf = (id) => t.service_requests.find((r) => r.service_request_id === id)
+  const winner = (r) => t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
+  const technicianOf = (r) => winner(r)?.technician_id ?? t.technician_slots.find((x) => x.slot_id === r.slot_id)?.technician_id ?? null
+  for (const b of t.bids) {
+    const r = requestOf(b.request_id)
+    if (r.request_type === 'posted') add(r.customer_id, 'bid_received', { service_request_id: r.service_request_id, bid_id: b.bid_id }, plusHour(r.created_at))
+  }
+  for (const e of t.request_events) {
+    const r = requestOf(e.request_id)
+    const ref = { service_request_id: r.service_request_id }
+    if (e.status === 'assigned' && r.request_type === 'posted' && winner(r)) add(winner(r).technician_id, 'bid_accepted', { ...ref, bid_id: winner(r).bid_id }, e.happened_at)
+    else if (e.status === 'assigned') add(r.customer_id, 'booking_accepted', ref, e.happened_at)
+    else if (e.status === 'cancelled' && r.request_type === 'direct' && e.actor_user_id !== r.customer_id) add(r.customer_id, 'booking_declined', ref, e.happened_at)
+    else if (e.status === 'completed') {
+      add(r.customer_id, 'job_completed', ref, e.happened_at)
+      if (technicianOf(r)) add(technicianOf(r), 'payment_released', ref, e.happened_at)
+    }
+  }
+  for (const o of t.orders) add(o.company_id, 'order_placed', { order_id: o.order_id }, o.order_date)
+  for (const l of t.points_ledger) {
+    if (l.source_type === 'user_badges') add(l.user_id, 'badge_earned', { badge_id: l.source_id, name: t.badges.find((b) => b.badge_id === l.source_id).name }, l.created_at)
+    if (l.source_type === 'user_challenges') add(l.user_id, 'challenge_completed', { challenge_id: l.source_id, title: t.challenges.find((c) => c.challenge_id === l.source_id).title }, l.created_at)
+  }
+  rows.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const seen = new Map()
+  t.notifications = rows.map((n, i) => ({ notification_id: i + 1, ...n, is_read: false }))
+  for (const n of [...t.notifications].reverse()) {
+    seen.set(n.user_id, (seen.get(n.user_id) ?? 0) + 1)
+    n.is_read = seen.get(n.user_id) > 3
+  }
+  return t
 }
 
 // Challenges (report §3.12 rows 33–34, DECISIONS D-069), dated around today. A few accounts have joined; their

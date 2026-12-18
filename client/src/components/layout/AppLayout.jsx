@@ -11,10 +11,11 @@ import { initialsOf } from '../../lib/format.js'
 import { MOCKS_ON } from '../../lib/env.js'
 import { AREA_PATHS } from '../../lib/roles.js'
 import { AREA_LABELS, visibleNav } from './nav.js'
+import NotificationBell from './NotificationBell.jsx'
 
 // The signed-in shell (DECISIONS D-037): one rounded window floating on the sign-in page's animated
 // background. Inside it, an icon rail (the area's pages) and a top bar with the page title,
-// the theme and the account menu (sign out). Below the lg breakpoint the rail becomes a menu opened from the top bar.
+// the theme, the notifications bell and the account menu (sign out). Below the lg breakpoint the rail becomes a menu opened from the top bar.
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 const raised = 'shadow-tile dark:shadow-none dark:ring-1 dark:ring-line'
@@ -234,6 +235,7 @@ export default function AppLayout({ area }) {
               </span>
             )}
             <ThemeToggle />
+            <NotificationBell area={area} />
             <AccountMenu name={name} detail={detail} initials={initials} onSignOut={signOut} />
           </header>
 

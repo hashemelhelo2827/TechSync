@@ -1,0 +1,46 @@
+/* The printed schema report (build.mjs). A4 for text; the two large diagrams get A3 landscape pages. */
+@page { size: A4; margin: 18mm 16mm 20mm; }
+@page wide { size: A3 landscape; margin: 12mm 12mm 16mm; }
+
+html { font: 10pt/1.5 Cambria, Georgia, serif; color: #111827; }
+body { margin: 0; }
+h1, h2, h3, h4, .cover, .toc, figcaption, table, .legend, .lead { font-family: Arial, Helvetica, sans-serif; }
+h2 { font-size: 15pt; margin: 0 0 6pt; break-after: avoid; }
+h3 { font-size: 12pt; margin: 14pt 0 4pt; break-after: avoid; }
+h4 { font-size: 10.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+code { font-family: Consolas, monospace; font-size: 0.88em; }
+blockquote { margin: 8pt 0; padding: 4pt 10pt; border-left: 3px solid #1e3a8a; color: #374151; }
+hr { display: none; }
+
+table { border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.35; margin: 6pt 0 10pt; }
+th, td { border: 0.5pt solid #9ca3af; padding: 2.5pt 4pt; vertical-align: top; text-align: left; }
+th { background: #e5e7eb; }
+tr { break-inside: avoid; }
+
+.cover { break-after: page; text-align: center; padding-top: 18mm; }
+.cover .uni { font-size: 13pt; line-height: 1.6; margin: 0 0 28mm; }
+.cover .sem { font-size: 13pt; font-weight: bold; margin: 0 0 22mm; }
+.cover .course { font-size: 12pt; margin: 0 0 4mm; }
+.cover h1 { font-size: 20pt; margin: 0 0 5mm; }
+.cover .title { font-size: 16pt; margin: 0 0 4mm; }
+.cover .team-no { font-size: 12pt; margin: 0 0 18mm; }
+.cover .members { width: auto; margin: 0 auto 18mm; font-size: 10pt; }
+.cover .members td, .cover .members th { padding: 4pt 8pt; }
+.cover .date { font-size: 11pt; }
+
+.toc { break-after: page; }
+.toc ol { font-size: 11pt; line-height: 1.9; }
+
+.wide { page: wide; break-before: page; }
+.wide .fig svg { width: 100%; height: auto; max-height: 232mm; display: block; margin: 0 auto; }
+.lead { font-size: 9.5pt; color: #374151; margin: 0 0 6pt; }
+.legend { font-size: 8pt; color: #374151; margin-top: 6pt; }
+
+.attrs { break-before: page; }
+.attrs .fig svg { max-width: 100%; max-height: 235mm; width: auto; height: auto; display: block; margin: 0 auto; }
+
+.report { break-before: page; }
+.report h2 { margin-top: 16pt; }
+.report h2.part { break-before: page; margin-top: 0; }
+.report h2.part:first-child { break-before: auto; }

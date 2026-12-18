@@ -35,6 +35,12 @@ export async function loadUserRowByEmail(email, db = pool) {
   return rows[0] ?? null;
 }
 
+/** Every account's raw row, oldest first (the staff lists, D-096); callers pass each through `toPublicUser`. */
+export async function loadAllUserRows(db = pool) {
+  const { rows } = await db.query(`${SELECT_USER} ORDER BY u.user_id`);
+  return rows;
+}
+
 export async function loadUser(userId, db = pool) {
   return toPublicUser(await loadUserRow(userId, db));
 }

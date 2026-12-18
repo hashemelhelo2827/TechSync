@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
 import { discountOf, payBonus, returnRedemption, spendRedemption, usableRedemption } from '../rewards.js'
@@ -308,6 +309,7 @@ export const jobHandlers = [
       estimated_minutes: Number(body.estimated_minutes), status: 'pending', bid_type: body.bid_type, proposed_price: money(body.proposed_price),
     }
     t.bids.push(bid)
+    notify(t, r.customer_id, 'bid_received', { service_request_id: r.service_request_id, bid_id: bid.bid_id })
     save()
     return HttpResponse.json({ bid: bidView(t, bid) }, { status: 201 })
   }),
@@ -326,6 +328,7 @@ export const jobHandlers = [
     }
     r.status = 'assigned'
     addEvent(t, r, 'assigned', id)
+    notify(t, bid.technician_id, 'bid_accepted', { service_request_id: r.service_request_id, bid_id: bid.bid_id })
     save()
     return HttpResponse.json({ request: requestDetail(t, r, id) })
   }),
@@ -374,6 +377,7 @@ export const jobHandlers = [
     })
     r.status = 'assigned'
     addEvent(t, r, 'assigned', id)
+    notify(t, r.customer_id, 'booking_accepted', { service_request_id: r.service_request_id })
     save()
     return HttpResponse.json({ request: requestDetail(t, r, id) })
   }),
@@ -388,6 +392,7 @@ export const jobHandlers = [
     r.slot_id = null
     r.status = 'cancelled'
     addEvent(t, r, 'cancelled', id)
+    notify(t, r.customer_id, 'booking_declined', { service_request_id: r.service_request_id })
     save()
     return new HttpResponse(null, { status: 204 })
   }),
@@ -411,6 +416,8 @@ export const jobHandlers = [
       payment.status = 'released'
       payBonus(t, payment) // the technician's company, if they have one, gets a waiting payout bonus (D-076)
       invoiceOf(t, r).status = 'paid'
+      notify(t, r.customer_id, 'job_completed', { service_request_id: r.service_request_id })
+      notify(t, id, 'payment_released', { service_request_id: r.service_request_id })
     } else {
       return fail(422, 'Choose in_progress or completed.', { status: 'Not a step a technician can take.' })
     }

@@ -10,7 +10,7 @@ Field names are the column names of report §3.12; allowed values are report §3
 > here first; the client then follows in the same pull request.
 > A section marked **Confirmed** is binding for both sides: the server answers
 > exactly as written there (Auth/Account since D-081; Job loop and the Account
-> history endpoints since D-088).
+> history endpoints since D-088; Company since D-091; Reports since D-092; Points and badges since D-094; Chats since D-095; Staff and Staff: points rules since D-096).
 
 ## Conventions
 
@@ -86,6 +86,9 @@ Request `{ "email": string, "password": string }`.
 See "Account" below (D-047).
 
 ## Company
+
+**Confirmed** (D-091): the server answers every endpoint below exactly as written, with the fake API's
+messages (`client/src/mocks/handlers/company.js`).
 
 Every endpoint here needs a signed-in **company** account (`403` otherwise). Inventory, orders and sales
 also need `company_type` `supplier_only` or `both`; technicians need `technician_only` or `both`
@@ -485,6 +488,12 @@ largest). Cancelling the order returns the redemption to `pending`.
 
 ## Points and badges
 
+**Confirmed** (D-094). The server runs `sp_award_points` at the start of every endpoint here, in the same transaction, so
+`earned_now` and `paid_now` list what **that run** granted. Badges and challenges that a domain event already granted
+(`sp_complete_job`, a delivered order, a review) appear in `badges[].earned`, the ledger and `challenges[].joined`, but in no
+`earned_now`/`paid_now` (BACKEND_HANDOFF.md §3.2 item 5). `POST /rewards/:id/redeem`'s `403` message names who the reward is
+for: customers (`services`), technicians and customers (`orders`), companies (`payouts`).
+
 Customer, technician and company accounts (`403` for staff). Report §3.12 rows 28–36, PLAN.md §5, D-068, D-075. Points
 come only from badges and challenges; `point_rules` has no rows and no ledger row names a rule. Both endpoints
 first grant every badge the account now qualifies for (each once, §7 C27): a `user_badges` row with `points_awarded` and a
@@ -548,6 +557,8 @@ use; `409` out of stock; `422` when the balance is short ("You need N more point
 
 ## Chats
 
+**Confirmed** (D-095), with the fake API's rules and messages.
+
 PLAN.md §4 "Common", for every account type (report §2.1, D-072). Tables: `chat_sessions` and `messages` (report §3.12
 rows 26–27); `chat_sessions.status` ∈ `open`, `closed`, `archived` and `messages.sender_role` ∈ `i`, `r` (§3.12.2).
 A message's author is not stored: `sender_role` `i` is the session's initiator, `r` its receiver. A **person** is the
@@ -597,7 +608,50 @@ Q-012 (D-075). Either participant closes or archives the session. Body `{ status
 `open` → `closed` or `archived`, `closed` → `archived`; nothing reopens a session (start a new one with `POST /chats`).
 `422` with `fields.status` for any other value, `422` for a move not allowed, `404` as above. `200 { chat }`.
 
+## Notifications
+
+**Confirmed** (D-106), with the fake API's rules and messages (`client/src/mocks/handlers/notifications.js`).
+
+PLAN.md §4 "Common", for every account type (report §2 "view notifications generated for them by bids, awards,
+releases, and tier changes"). Table: `notifications` (report §3.12 row 40); `kind` values: report §3.12.2. Shown by
+the header's bell (`components/layout/NotificationBell.jsx`; report §7.4 "unread badge in the header").
+
+A **Notification** is the row without its `user_id`: `notification_id`, `kind`, `payload`, `is_read`, `created_at`.
+Who gets each kind, what writes it, and its `payload`:
+
+| `kind` | Sent to | Written by | `payload` |
+|---|---|---|---|
+| `bid_received` | the request's customer | `POST /requests/:id/bids` | `service_request_id`, `bid_id` |
+| `bid_accepted` | the winning technician | `sp_accept_bid` | `service_request_id`, `bid_id` |
+| `booking_accepted`, `booking_declined` | the customer | `sp_respond_booking` | `service_request_id` |
+| `job_completed` | the customer | `sp_complete_job` | `service_request_id` |
+| `payment_released` | the technician | `sp_complete_job` | `service_request_id` |
+| `order_placed` | the selling company | `sp_place_order` | `order_id` |
+| `badge_earned` | the earner | `sp_award_points` (021) | `badge_id`, `name` |
+| `challenge_completed` | the earner | `sp_award_points` (021) | `challenge_id`, `title` |
+| `tier_changed` | the earner | `sp_award_points` (021) | `tier_name` (the new tier) |
+
+The server grants awards at the domain event and the fake API at the next points read (D-094), so award
+notifications can arrive at different moments on the two sides; the other kinds are written at the same step.
+
+### `GET /me/notifications`
+
+`{ notifications: [Notification], unread }`: the caller's 50 newest, newest first (`created_at`, then
+`notification_id`), and how many of all theirs are unread.
+
+### `PATCH /me/notifications/:id`
+
+Body `{ is_read: boolean }`. `200 { notification: Notification, unread }`. `422` "Some details need fixing." with
+`fields.is_read` "Send true or false."; `404` "No notification with that number." for an id that is not the caller's.
+
+### `POST /me/notifications/read-all`
+
+Marks every notification of the caller read. `200 { unread: 0 }`.
+
 ## Reports
+
+**Confirmed** (D-092): served from the `019` views, with the fake API's shapes, rounding and messages. A `from` or
+`to` that is not a `YYYY-MM-DD` day is `422` with `fields.from` / `fields.to`.
 
 Admin functionalities 3 and 4 (report §2.5; `PLAN.md` §3.3; DECISIONS D-060). Staff only: any other account
 gets `403`. Each report stands for one `v_rep_*` view. Every endpoint takes optional `?from=YYYY-MM-DD` and
@@ -642,6 +696,9 @@ column the report cannot be grouped by. Sorting is done on the page.
 | `points_ledger` | `v_rep_points_ledger` | `ledger_id, created_at, user, user_type, delta, reason, source_type, source_id, balance` (`balance`: the account's running total) | `user`, `source` | `delta` |
 
 ## Staff
+
+**Confirmed** (D-096), with the fake API's rules and messages: every endpoint here and under "Staff: points rules" answers
+`403` "Only staff can do this." to any other account.
 
 Served to the one staff account (D-059), whatever its `staff.role`: every endpoint here answers `403` to anyone
 else. A **person** is `{ user_id, user_type, first_name, last_name, company_name }` (`company_name` only for a
@@ -710,6 +767,12 @@ Body `{ status?, assign_to_me?, is_escalated? }`. Moves: `open` → `in_progress
 `in_progress` → `resolved` or `closed`; `resolved` → `closed`. `resolved` and `closed` set `closed_at`;
 `in_progress` assigns the caller if nobody has it. `assign_to_me` sets `assigned_staff_id` to the caller. A
 finished ticket can't be escalated (`422`). Returns `{ ticket }` in the shape above.
+
+### `GET /staff/audit`
+
+PLAN.md §4 "Staff", §5 item 8 (endpoint only: the frontend has no audit page, D-059). `{ logs: [...] }`, newest first: every
+`audit_logs` row (report §3.12 row 39) plus `actor` (a person, or `null` when the row has no actor). Today only
+`sp_create_admin` writes rows (`action` `create_admin`). The fake API has no handler for it.
 
 ## Staff: points rules
 

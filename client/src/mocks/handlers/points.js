@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { awardBadges, progressOf } from '../badges.js'
 import { openTo, refreshChallenges } from '../challenges.js'
@@ -12,6 +13,13 @@ import { person } from './staff.js'
 
 const EARNERS = ['customer', 'technician', 'company']
 
+// Why an account can't use a reward of each kind (D-094; USABLE_BY in mocks/rewards.js).
+const NOT_YOURS = {
+  services: 'Only customers pay for services, so only they can use this reward.',
+  orders: 'Only technicians and customers order parts, so only they can use this reward.',
+  payouts: 'Only companies are paid out, so only they can use this reward.',
+}
+
 function earner(request) {
   const id = currentUserId(request)
   if (!id) return { error: fail(401, 'Your session has ended. Sign in again.') }
@@ -21,8 +29,14 @@ function earner(request) {
   // Challenge progress and badges keep themselves current (PLAN.md §5 items 4 and 6): a finished challenge is paid
   // and any badge the account now qualifies for is granted before answering. A reward can lift lifetime points over
   // a badge's threshold, so challenges go first.
+  // Each award is told to the account, and so is the tier it lifts them into (sp_award_points, migration 021).
+  const tierBefore = tierOf(t, lifetimeOf(t, id))
   const paidNow = refreshChallenges(t, id)
   const earnedNow = awardBadges(t, id)
+  for (const c of paidNow) notify(t, id, 'challenge_completed', { challenge_id: c.challenge_id, title: c.title })
+  for (const b of earnedNow) notify(t, id, 'badge_earned', { badge_id: b.badge_id, name: b.name })
+  const tierAfter = tierOf(t, lifetimeOf(t, id))
+  if (tierAfter !== tierBefore) notify(t, id, 'tier_changed', { tier_name: tierAfter })
   if (paidNow.length || earnedNow.length) save()
   return { t, user, earnedNow, paidNow }
 }
@@ -150,7 +164,7 @@ export const pointHandlers = [
     if (error) return error
     const reward = t.rewards.find((r) => r.reward_id === Number(params.id))
     if (!reward) return fail(404, 'There is no reward with that number.')
-    if (!canUse(reward, user.user_type)) return fail(403, reward.applies_to === 'services' ? 'Only customers pay for services, so only they can use this reward.' : 'Only technicians order parts, so only they can use this reward.')
+    if (!canUse(reward, user.user_type)) return fail(403, NOT_YOURS[reward.applies_to])
     if (reward.stock < 1) return fail(409, 'This reward has run out.')
     const balance = balanceOf(t, user.user_id)
     if (balance < reward.point_cost) return fail(422, `You need ${reward.point_cost - balance} more points for this reward.`)

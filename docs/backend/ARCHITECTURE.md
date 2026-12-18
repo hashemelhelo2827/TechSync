@@ -27,19 +27,24 @@ pass is D-090:
 | Migrations `005`–`009`: `family_links`, `staff_manages_user`, `assets`, `vehicles`, `household_assets`, `categories`, `services`, `parts`, `company_parts`, `technician_slots` (C07–C09, C28; D-082) | done |
 | `017_procedures.sql`: all nine `sp_*` (`sp_register_user` … `sp_respond_booking`) | done (D-086) |
 | `018_triggers.sql`: T1–T7 | done (D-086) |
+| `020_fix_award_points.sql`: `sp_award_points` replaced, its five-star streak loop corrected | done (D-093) |
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | done |
 | `PUT /me`, `PUT /me/password` | done |
 | `GET /health` | done |
 | CORS (`CLIENT_ORIGIN` allowlist, credentials off) | done (D-088) |
 | Money path: `GET /services`, `GET /technicians`, `GET /technicians/:id`, `POST /requests`, `GET /requests/mine`, `GET /requests/:id`, `PATCH /requests/:id` (cancel), `POST /bids/:id/accept`, `POST /requests/:id/pay`, `POST /reviews`, `GET /payments/mine`, `GET /orders/mine` | done (D-088); the CONTRACT sections are marked Confirmed |
 | Technician lane: `GET/POST/DELETE /technicians/me/slots`, `GET/PUT /me/technician`, `GET /requests/open`, `POST /requests/:id/bids`, `POST /requests/:id/accept|decline`, `PATCH /jobs/:id/status`, `POST /jobs/:id/invoice`, `GET /parts`, `POST /orders`, `GET /me/stats` | done (D-089); the CONTRACT sections are marked Confirmed. Hashem's lane (26 endpoints incl. auth/me) is complete; company/staff/support/chat/gamification/reports are Youssef's (PLAN.md §10.2) |
+| Company lane (Youssef's, built by Moaz, D-091): `GET/PUT /companies/me`, `GET/PUT /companies/me/inventory`, `POST /companies/me/parts`, `GET /companies/me/orders`, `PATCH /companies/me/orders/:id` (settles the payment, payout bonus, stock back on cancel), `GET/POST /companies/me/technicians`, `GET /companies/me/reviews`, `GET /companies/me/sales` | done (D-091); CONTRACT "Company" is Confirmed |
 | Migrations `010`–`016`: `service_requests`, `request_events`, `bids`, `orders`, `order_items`, `payments`, `invoices`, `reviews`, `chat_sessions`, `messages`, `badges`, `user_badges`, `point_rules`, `points_ledger`, `tiers`, `challenges`, `user_challenges`, `rewards`, `redemptions`, `support_tickets`, `disputes`, `audit_logs`, `notifications` (C10–C27, C29–C32; D-085) | done — **all 40 relations** |
-| `019` views | not yet |
+| Points (Youssef's lane, built by Moaz, D-094): `GET /me/points`, `GET /me/badges`, `GET /leaderboard`, `GET /challenges`, `POST /challenges/:id/join`, `GET /rewards`, `POST /rewards/:id/redeem` (`routes/gamification.routes.js`, `services/points.service.js`); each read runs `sp_award_points` first | done (D-094); CONTRACT "Points and badges" is Confirmed |
+| Chats (Youssef's lane, built by Moaz, D-095): `GET/POST /chats`, `GET/POST /chats/:id/messages`, `PATCH /chats/:id` (`routes/chats.routes.js`, `services/chats.service.js`); T6 numbers messages, the pair's open session is found under an advisory lock | done (D-095); CONTRACT "Chats" is Confirmed |
+| Notifications (D-106): `GET /me/notifications`, `PATCH /me/notifications/:id`, `POST /me/notifications/read-all` (`routes/notifications.routes.js`, `services/notifications.service.js`); rows written by the 017 procedures, `sp_award_points` (021) and `POST /requests/:id/bids` | done (D-106); CONTRACT "Notifications" is Confirmed |
+| Staff and Support (Youssef's lane, built by Moaz, D-096): `GET /staff/users`, `PATCH /staff/users/:id`, `POST /staff/admins` (`sp_create_admin`), `GET /staff/payments`, `GET/PATCH /staff/disputes`, `GET /staff/audit`, `GET /support/users/:id`, `GET /support/requests`, `GET/PATCH /support/tickets`, and the rule builder's CRUD `/staff/rewards`, `/staff/badges`, `/staff/challenges` (`routes/staff.routes.js`, `services/staff.service.js`, `services/staffPoints.service.js`) | done (D-096); CONTRACT "Staff" and "Staff: points rules" are Confirmed |
+| `019` views: the eleven `v_rep_*` of `PLAN.md` §3.3, served by `GET /reports`, `/reports/managerial/:key`, `/reports/detailed/:key` | done (D-092); CONTRACT "Reports" is Confirmed |
 | Reference seed `db/seed/001_reference.sql` (categories, services, parts, badges, tiers, challenges, rewards; 0 point_rules) | done (D-087) |
-| Demo seed `db/seed/demo.mjs` | Youssef's follow-up — the runner contract is ready (§10) |
+| Demo seed `db/seed/demo.mjs`: the fake API's `seed()` loaded into the real tables (keys remapped through the catalog's foreign keys, reference rows matched by natural key), plus the rows `PLAN.md` §3.4 counts beyond it; `server/test/seed.test.js` checks the counts | done (D-097) |
 
-The eleven report views and the demo seed land in the next pull requests, in
-the order `PLAN.md` §7 sets out.
+Every endpoint of `PLAN.md` §4 is served, and the demo seed loads (D-091–D-097).
 
 ---
 
@@ -301,7 +306,7 @@ raises on any `points_ledger` UPDATE/DELETE (C30's rules fire first for plain
 statements). `017`'s nine procedures are proven, with T1–T7, in
 `db/tests/procedures.test.sql`.
 
-Not implemented yet: the `019` views migration.
+`019` (D-092) adds the eleven report views. A view takes no parameters, but every report takes `from`/`to` days, so the eight managerial views aggregate per UTC day (count, sum, min, max per group) and `services/reports.service.js` keeps the days in range and folds them: counts and sums add, min and max take the extreme, an average is sum / count. The three detailed views are one row per order line, request and ledger entry; `v_rep_points_ledger`'s running balance is a window over the whole ledger, so a date range never resets it. `db/tests/views.test.sql` proves each view on a fixture with known numbers.
 
 ---
 
@@ -395,8 +400,8 @@ COMMIT or ROLLBACK itself; it reads `DEMO_PASSWORD` from the environment and
 `bcrypt`-hashes it at seed time, so no plaintext or reusable hash is ever
 committed. The runner refuses to start phase 2 when `DEMO_PASSWORD` is unset,
 with the fix named in the error. Verified against a throwaway probe module
-(insert landed, guard fired); the probe was deleted, Youssef's real demo seed
-is his follow-up PR.
+(insert landed, guard fired); the probe was deleted. The real demo seed
+landed with D-097 and follows this contract.
 
 **Checked on PostgreSQL 18.7.** `PLAN.md` names 16 as the version; nothing in the
 schema uses syntax that 16 lacks, and the two extensions it needs (`pg_trgm`,

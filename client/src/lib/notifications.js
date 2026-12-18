@@ -1,0 +1,34 @@
+import { AREA_PATHS } from './roles.js'
+
+// What each notification kind says, and where it leads (D-106; kinds: report §3.12.2 notifications.kind,
+// payloads: docs/api/CONTRACT.md "Notifications"). `area` is the signed-in area (lib/roles.js areaOf).
+export function describe(n, area) {
+  const home = AREA_PATHS[area]
+  const p = n.payload ?? {}
+  const request = p.service_request_id
+  const job = area === 'technician' ? `${home}/jobs/${request}` : `${home}/requests/${request}`
+  switch (n.kind) {
+    case 'bid_received':
+      return { text: `A technician bid on your request #${request}.`, to: job }
+    case 'bid_accepted':
+      return { text: `Your bid on request #${request} was accepted.`, to: job }
+    case 'booking_accepted':
+      return { text: `Your booking #${request} was accepted.`, to: job }
+    case 'booking_declined':
+      return { text: `Your booking #${request} was turned down. You can book another technician.`, to: job }
+    case 'job_completed':
+      return { text: `Request #${request} is complete. You can review the technician.`, to: job }
+    case 'payment_released':
+      return { text: `The payment for job #${request} was released to you.`, to: job }
+    case 'order_placed':
+      return { text: `New order #${p.order_id} to fulfil.`, to: `${home}/orders` }
+    case 'badge_earned':
+      return { text: `You earned the ${p.name} badge.`, to: `${home}/points` }
+    case 'challenge_completed':
+      return { text: `You finished the challenge "${p.title}".`, to: `${home}/points/challenges` }
+    case 'tier_changed':
+      return { text: `You reached the ${p.tier_name} tier.`, to: `${home}/points` }
+    default:
+      return { text: 'Something changed on your account.', to: home }
+  }
+}
