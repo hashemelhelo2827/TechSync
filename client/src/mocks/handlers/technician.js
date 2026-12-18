@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
 import { buyerOrder } from './account.js'
@@ -238,6 +239,7 @@ export const technicianHandlers = [
     rows.forEach(({ row, qty }) => { row.stock_qty -= qty })
     t.orders.push(order)
     t.order_items.push(...items)
+    notify(t, company.user_id, 'order_placed', { order_id }, order.order_date)
     const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id, service_request_id: null, payer_user_id: id,
       payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method, status: 'held', created_at: order.order_date,

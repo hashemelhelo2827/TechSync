@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { awardBadges, progressOf } from '../badges.js'
 import { openTo, refreshChallenges } from '../challenges.js'
@@ -28,8 +29,14 @@ function earner(request) {
   // Challenge progress and badges keep themselves current (PLAN.md §5 items 4 and 6): a finished challenge is paid
   // and any badge the account now qualifies for is granted before answering. A reward can lift lifetime points over
   // a badge's threshold, so challenges go first.
+  // Each award is told to the account, and so is the tier it lifts them into (sp_award_points, migration 021).
+  const tierBefore = tierOf(t, lifetimeOf(t, id))
   const paidNow = refreshChallenges(t, id)
   const earnedNow = awardBadges(t, id)
+  for (const c of paidNow) notify(t, id, 'challenge_completed', { challenge_id: c.challenge_id, title: c.title })
+  for (const b of earnedNow) notify(t, id, 'badge_earned', { badge_id: b.badge_id, name: b.name })
+  const tierAfter = tierOf(t, lifetimeOf(t, id))
+  if (tierAfter !== tierBefore) notify(t, id, 'tier_changed', { tier_name: tierAfter })
   if (paidNow.length || earnedNow.length) save()
   return { t, user, earnedNow, paidNow }
 }

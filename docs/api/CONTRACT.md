@@ -608,6 +608,46 @@ Q-012 (D-075). Either participant closes or archives the session. Body `{ status
 `open` → `closed` or `archived`, `closed` → `archived`; nothing reopens a session (start a new one with `POST /chats`).
 `422` with `fields.status` for any other value, `422` for a move not allowed, `404` as above. `200 { chat }`.
 
+## Notifications
+
+**Confirmed** (D-106), with the fake API's rules and messages (`client/src/mocks/handlers/notifications.js`).
+
+PLAN.md §4 "Common", for every account type (report §2 "view notifications generated for them by bids, awards,
+releases, and tier changes"). Table: `notifications` (report §3.12 row 40); `kind` values: report §3.12.2. Shown by
+the header's bell (`components/layout/NotificationBell.jsx`; report §7.4 "unread badge in the header").
+
+A **Notification** is the row without its `user_id`: `notification_id`, `kind`, `payload`, `is_read`, `created_at`.
+Who gets each kind, what writes it, and its `payload`:
+
+| `kind` | Sent to | Written by | `payload` |
+|---|---|---|---|
+| `bid_received` | the request's customer | `POST /requests/:id/bids` | `service_request_id`, `bid_id` |
+| `bid_accepted` | the winning technician | `sp_accept_bid` | `service_request_id`, `bid_id` |
+| `booking_accepted`, `booking_declined` | the customer | `sp_respond_booking` | `service_request_id` |
+| `job_completed` | the customer | `sp_complete_job` | `service_request_id` |
+| `payment_released` | the technician | `sp_complete_job` | `service_request_id` |
+| `order_placed` | the selling company | `sp_place_order` | `order_id` |
+| `badge_earned` | the earner | `sp_award_points` (021) | `badge_id`, `name` |
+| `challenge_completed` | the earner | `sp_award_points` (021) | `challenge_id`, `title` |
+| `tier_changed` | the earner | `sp_award_points` (021) | `tier_name` (the new tier) |
+
+The server grants awards at the domain event and the fake API at the next points read (D-094), so award
+notifications can arrive at different moments on the two sides; the other kinds are written at the same step.
+
+### `GET /me/notifications`
+
+`{ notifications: [Notification], unread }`: the caller's 50 newest, newest first (`created_at`, then
+`notification_id`), and how many of all theirs are unread.
+
+### `PATCH /me/notifications/:id`
+
+Body `{ is_read: boolean }`. `200 { notification: Notification, unread }`. `422` "Some details need fixing." with
+`fields.is_read` "Send true or false."; `404` "No notification with that number." for an id that is not the caller's.
+
+### `POST /me/notifications/read-all`
+
+Marks every notification of the caller read. `200 { unread: 0 }`.
+
 ## Reports
 
 **Confirmed** (D-092): served from the `019` views, with the fake API's shapes, rounding and messages. A `from` or

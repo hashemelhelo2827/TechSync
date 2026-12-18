@@ -50,10 +50,12 @@ export default async function seed(client) {
   const ids = await referenceIds(client, t);
 
   // Tables in foreign-key order, ignoring self references.
-  const order = topoSort(Object.keys(t).filter((name) => schema.columns.has(name) && !(name in REFERENCE)), schema);
+  // Notifications go last: their payloads name rows of other tables (D-106).
+  const order = topoSort(Object.keys(t).filter((name) => schema.columns.has(name) && !(name in REFERENCE)), schema)
+    .sort((a, b) => (a === 'notifications') - (b === 'notifications'));
 
   for (const table of order) {
-    for (const row of t[table]) {
+    for (let row of t[table]) {
       if (table === 'users' && t.staff.some((s) => s.user_id === row.user_id && s.role === 'admin')) {
         await createAdmin(client, t, row, hash, ids);
         continue;
@@ -61,6 +63,7 @@ export default async function seed(client) {
       if (table === 'staff' && ids.users.has(row.user_id) && t.staff.find((s) => s.user_id === row.user_id).role === 'admin') {
         continue; // sp_create_admin made it
       }
+      if (table === 'notifications') row = { ...row, payload: payloadIds(ids, row.payload) };
       await insertRow(client, schema, ids, table, table === 'users' ? { ...row, hashed_password: hash } : row);
     }
   }
@@ -168,6 +171,13 @@ function translate(schema, ids, table, column, value) {
   if (!root || !ids[root]) return value;
   if (!ids[root].has(value)) throw new Error(`${table}.${column} = ${value}: no ${root} row with that fake id`);
   return ids[root].get(value);
+}
+
+// A notification's payload holds ids with no foreign key; each key names its table.
+const PAYLOAD_OF = { service_request_id: 'service_requests', bid_id: 'bids', order_id: 'orders', badge_id: 'badges', challenge_id: 'challenges' };
+
+function payloadIds(ids, payload) {
+  return Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, PAYLOAD_OF[k] ? ids[PAYLOAD_OF[k]].get(v) ?? v : v]));
 }
 
 // The ledger's `source_id` has no foreign key: its table is named by `source_type`.

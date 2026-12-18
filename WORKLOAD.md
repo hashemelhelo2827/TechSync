@@ -61,10 +61,11 @@ each reviewed by Hashem:
 | `feat/e2e-money-spine` ([#27](https://github.com/hashemelhelo2827/TechSync/pull/27)) | `dc7f2e4` | `e2e/`: the money spine through the real client, a page walk, parity (D-102) |
 | `feat/tests-routes-youssef` ([#28](https://github.com/hashemelhelo2827/TechSync/pull/28)) | `2a376d8`, `fff5fe3` | The peer suite for this lane, §10.3 row 4a, which §10.3 gives to Hashem; Moaz wrote it, so Hashem reviews it as the peer. Also a reports bug it found (D-103) |
 | `docs/notifications-question` ([#29](https://github.com/hashemelhelo2827/TechSync/pull/29)) | `6f5f144` | Notifications asked, not built (Q-014, D-104) |
+| `feat/notifications` | — | Notifications: migration `021`, three `/me/notifications` endpoints, the header bell, seeded rows (D-106, closes Q-014) |
 
 Each branch has server tests for its endpoints, and the endpoints were compared with
 the fake API by a script that sends the same requests to both and diffs the
-answers. Not done: reading notifications, which waits on Q-014.
+answers. Nothing of the lane is left: notifications landed last (D-106).
 
 ## Frontend
 

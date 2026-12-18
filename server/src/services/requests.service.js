@@ -352,6 +352,12 @@ export async function createBid(user, id, body) {
       [requestId, user.user_id, body.estimated_minutes, body.bid_type, body.proposed_price],
     );
 
+    // The customer hears of each bid (report §2 "notifications ... by bids"; D-106).
+    await client.query(
+      `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'bid_received', $2)`,
+      [row.customer_id, { service_request_id: requestId, bid_id: rows[0].bid_id }],
+    );
+
     return { bid: await bidView(client, rows[0]) };
   });
 }

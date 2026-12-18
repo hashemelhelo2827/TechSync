@@ -25,6 +25,11 @@ const db = new pg.Pool({ host: env.PGHOST, port: env.PGPORT, user: env.PGUSER, p
 // Differences that are by design, by step label (each is a DECISIONS row).
 const EXPECTED = {
   'points cust': 'D-094: the server grants a badge at the domain event, so this read reports none earned now',
+  // D-106: for the same reason the customer's newest notification is a badge on the fake API (granted at the points
+  // read) and a job event on the server, and a payload's keys depend on its kind. The kinds are compared exactly
+  // by the "notification kinds" steps.
+  ...Object.fromEntries(['notifications cust', 'notifications cust again', 'notification mark', 'notifications after']
+    .map((label) => [label, 'D-106: the newest notification differs in kind (D-094 timing), so its payload keys differ'])),
 }
 
 const ADMIN = 'nour.hassan@techsync.test'
@@ -51,7 +56,9 @@ function side(base, name) {
     log.push({ label, method, path: p, status: res.status, data })
     return { status: res.status, data }
   }
-  return { name, call, log, tag: `${name}${run}`, staff: () => staffFor[name](`${name}${run}`) }
+  // A value both sides must agree on exactly (shapes alone can't show that the same rows were written).
+  const note = (label, value) => log.push({ label, method: 'NOTE', path: '', status: 200, data: null, value })
+  return { name, call, note, log, tag: `${name}${run}`, staff: () => staffFor[name](`${name}${run}`) }
 }
 
 async function scenario(s) {
@@ -95,6 +102,7 @@ for (let i = 0; i < Math.max(mock.log.length, real.log.length); i++) {
     continue
   }
   if (m.status !== r.status) out.push(`status: mock ${m.status} vs server ${r.status}`)
+  if (m.value !== r.value) out.push(`value: mock "${m.value}" vs server "${r.value}"`)
   if (m.status < 300 && r.status < 300) diff(m.data, r.data, '', out)
   else if (m.status >= 400 && r.status >= 400) {
     const mf = Object.keys(m.data?.error?.fields ?? {}).sort().join(','), rf = Object.keys(r.data?.error?.fields ?? {}).sort().join(',')

@@ -1,4 +1,4 @@
-# HANDOFF — TechSync (as of D-105, 2026-12-18)
+# HANDOFF — TechSync (as of D-106, 2026-12-18)
 
 ## 1. Goal
 TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend and the server are both complete:
@@ -11,11 +11,12 @@ against it end to end. What remains is review and merging, and the items that ne
 - **Server**:
   - Hashem's lane is on `main`. Youssef's lane was built by Moaz (D-091–D-097).
   - Every CONTRACT section is **Confirmed**, and both graded peer suites exist (D-098, D-103).
-  - `npm test` is green: check 15/15, `db:test` 3 files, server 146/146.
+  - Notifications (D-106) close Q-014: migration `021`, `/me/notifications`, and a bell in the header.
+  - `npm test` is green: check 15/15, `db:test` 3 files, server 152/152; the client has 125/125.
 - **End to end** (`e2e/`, D-102), against the running server on the demo seed:
   - `npm run e2e`: the money spine passes, clicked through the client;
-  - `npm run e2e:walk`: 104 pages, 0 problems;
-  - `npm run e2e:parity`: 195 steps, 0 differences.
+  - `npm run e2e:walk`: 99 pages, 0 problems;
+  - `npm run e2e:parity`: 212 steps, 0 differences.
 - **Pull requests**: one stack, each PR based on the one before it, all with Hashem as reviewer. Merge in this order:
 
   | PR | Branch | What |
@@ -35,7 +36,8 @@ against it end to end. What remains is review and merging, and the items that ne
   | #27 | `feat/e2e-money-spine` | `e2e/` (D-102) |
   | #28 | `feat/tests-routes-youssef` | peer suite for Youssef's routes, and a reports fix (D-103) |
   | #29 | `docs/notifications-question` | Q-014 (D-104) |
-  | the last | `docs/hand-in-final` | this file, README, WORKLOAD (D-105) |
+  | #30 | `docs/hand-in-final` | README, WORKLOAD, this file (D-105) |
+  | the last | `feat/notifications` | notifications, closing Q-014 (D-106) |
 
   When a PR is squash-merged and its branch deleted, GitHub retargets the next PR to `main`. Until then, that PR's
   diff can also show the commits already merged. The changes are identical, so the merge is still clean.
@@ -46,9 +48,7 @@ against it end to end. What remains is review and merging, and the items that ne
 1. Hashem reviews and merges the stack. Agents never merge or touch `main`.
    - #28 (`routes.youssef.test.js`) is the suite §10.3 gives to Hashem. Moaz wrote it, so the review is Hashem's
      peer check of it.
-2. **Q-014, notifications**: the procedures write rows, but no endpoint is named to read them and their `kind` values
-   are not in report §3.12.2. This needs a maintainer decision before any code.
-3. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
+2. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
 
 ## 4. Key context
 - **Run it**:
@@ -61,7 +61,7 @@ against it end to end. What remains is review and merging, and the items that ne
     sets the browser path.
 - **Rules (AGENTS.md, plus memory)**:
   - Never invent a table, column, status or endpoint name: cite report §3.12 or §3.12.2, and PLAN §4.
-  - DECISIONS.md is append-only. **The next row is D-106; the next question is Q-015.**
+  - DECISIONS.md is append-only. **The next row is D-107; the next question is Q-015.**
   - Branches are `feat/` `fix/` `docs/` `chore/` `refactor/` only. The pre-push hook enforces this once
     `git config core.hooksPath .githooks` is set in the clone.
   - No Co-Authored-By or "Generated with" lines in commits.
@@ -80,6 +80,6 @@ against it end to end. What remains is review and merging, and the items that ne
 - **Frontend patterns, frames, handler order and rejected designs**: see `handout.md`, and D-065 and D-074.
 
 ## 5. Files to read first
-- `AGENTS.md`, `PLAN.md` §4 and §10, the last rows of `DECISIONS.md` (D-091 to D-105) and its Open questions
+- `AGENTS.md`, `PLAN.md` §4 and §10, the last rows of `DECISIONS.md` (D-091 to D-106) and its Open questions
 - `docs/api/CONTRACT.md`, `docs/backend/ARCHITECTURE.md` §1 (the live endpoint table)
 - `db/seed/demo.mjs`, `server/src/routes/index.js`, `e2e/money-spine.mjs`

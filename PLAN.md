@@ -86,10 +86,10 @@ Stretch (only if time): `audit_logs` full UI, chat attachments.
 | 5 | `sp_accept_bid(bid_id, customer_id)` | **complex** | bids (accept/reject), service_requests, technician_slots, payments, notifications, points |
 | 6 | `sp_place_order(buyer_id, company_id, items jsonb, address)` | **complex** | orders, order_items, company_parts (stock), payments, points; rejects a line that is not in `company_id`'s inventory |
 | 7 | `sp_complete_job(request_id, actor_id)` | **complex** | service_requests, request_events, payments (release), invoices, reviews eligibility, points, challenges |
-| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075) |
+| 8 | `sp_award_points(user_id, action, source_type, source_id)` | **complex (engine)** | points_ledger, badges, user_badges, user_challenges, notifications, tiers (awards badges the user now qualifies for and pays finished challenges; no per-action rule awards, D-075; writes a `badge_earned`, `challenge_completed` or `tier_changed` notification for each, D-106) |
 | 9 | `sp_respond_booking(request_id, technician_id, accept)` | **complex** | service_requests (status), technician_slots (release or keep), notifications |
 
-`sp_award_points` is replaced by `020_fix_award_points.sql` (D-093), which corrects its five-star streak loop and changes nothing else. `sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
+`sp_award_points` is replaced by `020_fix_award_points.sql` (D-093), which corrects its five-star streak loop and changes nothing else, and again by `021_notifications.sql` (D-106), which adds its award and tier notifications. `sp_award_points` also runs idempotency checks (one award per badge or challenge per user); `sp_accept_bid`, `sp_place_order`, `sp_complete_job` and `sp_respond_booking` call it internally. Posting a review is a single guarded INSERT (the five-subject XOR is enforced by a CHECK constraint), so it needs no procedure.
 
 ### 3.3 Report views (`019_views_reports.sql`) — 8 managerial + 3 detailed
 
@@ -133,7 +133,7 @@ Auth: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth
 | Company | `GET/PUT /companies/me` · `GET/PUT /companies/me/inventory` · `POST /companies/me/parts` · `GET /companies/me/orders` · `PATCH /companies/me/orders/:id` (D-035) · `GET/POST /companies/me/technicians` · `GET /companies/me/reviews` · `GET /companies/me/sales` |
 | Staff | `GET /staff/users` · `PATCH /staff/users/:id` · `POST /staff/admins` · `GET /staff/payments` (D-066) · `GET /staff/disputes` · `PATCH /staff/disputes/:id` · `GET /staff/audit` · `CRUD /staff/rewards` (D-075) · `CRUD /staff/badges`, `/staff/challenges` (D-070; server notes: `docs/api/BACKEND_HANDOFF.md`, D-071) |
 | Support | `GET /support/tickets` · `PATCH /support/tickets/:id` · `GET /support/requests` (D-064) · `GET /support/users/:id` (served to the one staff account with the Staff rows, D-059; shapes in `docs/api/CONTRACT.md` "Staff", D-063) |
-| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `PATCH /chats/:id` (close or archive, Q-012) · `GET /me/points` · `GET /me/badges` (D-068) · `GET /rewards` · `POST /rewards/:id/redeem` (D-075) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
+| Common | `GET /services` (the catalog for the request form, D-044) · `GET /chats` · `POST /chats` · `GET /chats/:id/messages` · `POST /chats/:id/messages` · `PATCH /chats/:id` (close or archive, Q-012) · `GET /me/points` · `GET /me/badges` (D-068) · `GET /rewards` · `POST /rewards/:id/redeem` (D-075) · `GET /leaderboard` · `GET /challenges` · `POST /challenges/:id/join` (D-069) · `GET /me/notifications` · `PATCH /me/notifications/:id` · `POST /me/notifications/read-all` (the header bell, every account type, D-106) · `GET /reports` (the reports page's list, D-060) · `GET /reports/managerial/:key` · `GET /reports/detailed/:key` |
 
 ---
 
@@ -333,7 +333,7 @@ Rules that follow from the tree:
 | `017` | the 9 stored procedures (§3.2) |
 | `018` | triggers `T1`–`T7` (report §7) |
 | `019` | the 11 report views (§3.3) |
-| `020`+ | corrections to earlier migrations, one number each (rule 5): `020` replaces `sp_award_points` (D-093) |
+| `020`+ | corrections to earlier migrations, one number each (rule 5): `020` replaces `sp_award_points` (D-093); `021` replaces it again to write award and tier notifications (D-106) |
 | `db/seed/` | reference data, then demo data (§3.4) |
 
 Files are named `<number>_<subject>.sql` (`001_extensions.sql`,

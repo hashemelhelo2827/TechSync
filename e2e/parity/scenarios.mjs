@@ -257,4 +257,22 @@ export const groups = [
     await s.call('challenge rename', 'PATCH', `/staff/challenges/${cid}`, S, { title: `Ch2 ${s.tag}`, metric: 'reviews_written', target_value: 2, reward_points: 40, starts_at: '2020-01-01', ends_at: '2099-06-01' })
     await s.call('challenge delete joined', 'DELETE', `/staff/challenges/${cid}`, S)
   }],
+  // D-106. The kinds each account was sent by the job loop and the orders must match exactly. Award kinds are left
+  // out: the server grants at the domain event and the fake API on the next points read (D-094).
+  ['notifications', async (s, ctx) => {
+    const AWARDS = ['badge_earned', 'challenge_completed', 'tier_changed']
+    for (const key of ['cust', 'tech', 'co', 'staff']) {
+      const r = await s.call(`notifications ${key}`, 'GET', '/me/notifications', ctx[key].token)
+      s.note(`notification kinds ${key}`, (r.data?.notifications ?? []).map((n) => n.kind).filter((k) => !AWARDS.includes(k)).sort().join(','))
+    }
+    await s.call('notifications no token', 'GET', '/me/notifications', null)
+    const first = (await s.call('notifications cust again', 'GET', '/me/notifications', ctx.cust.token)).data?.notifications?.[0]
+    await s.call('notification mark bad', 'PATCH', `/me/notifications/${first?.notification_id}`, ctx.cust.token, { is_read: 'yes' })
+    await s.call('notification not mine', 'PATCH', `/me/notifications/${first?.notification_id}`, ctx.tech.token, { is_read: true })
+    await s.call('notification 404', 'PATCH', '/me/notifications/999999', ctx.cust.token, { is_read: true })
+    await s.call('notification mark', 'PATCH', `/me/notifications/${first?.notification_id}`, ctx.cust.token, { is_read: true })
+    await s.call('notifications read all', 'POST', '/me/notifications/read-all', ctx.cust.token)
+    const after = await s.call('notifications after', 'GET', '/me/notifications', ctx.cust.token)
+    s.note('notifications unread after', String(after.data?.unread))
+  }],
 ]

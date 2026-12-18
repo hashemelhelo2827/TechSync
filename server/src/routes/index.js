@@ -10,6 +10,7 @@ import { companiesRouter } from './companies.routes.js';
 import { gamificationRouter } from './gamification.routes.js';
 import { jobsRouter } from './jobs.routes.js';
 import { meRouter } from './me.routes.js';
+import { notificationsRouter } from './notifications.routes.js';
 import { ordersRouter } from './orders.routes.js';
 import { partsRouter } from './parts.routes.js';
 import { paymentsRouter } from './payments.routes.js';
@@ -22,6 +23,7 @@ import { techniciansRouter } from './technicians.routes.js';
 export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
+apiRouter.use('/me/notifications', notificationsRouter);
 apiRouter.use('/me', meRouter);
 apiRouter.use('/services', catalogRouter);
 apiRouter.use('/technicians', techniciansRouter);
