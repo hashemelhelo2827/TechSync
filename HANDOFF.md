@@ -1,4 +1,4 @@
-# HANDOFF — TechSync (as of D-109, 2026-12-18)
+# HANDOFF — TechSync (as of D-110, 2026-12-18)
 
 ## 1. Goal
 TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend and the server are both complete:
@@ -39,7 +39,7 @@ against it end to end. What remains is review and merging, and the items that ne
   | #30 | `docs/hand-in-final` | README, WORKLOAD, this file (D-105) |
   | #31 | `feat/notifications` | notifications, closing Q-014 (D-106) |
   | #32 | `docs/id-txt` | the university IDs in `ID.txt` (D-107) |
-  | the last | `docs/schema-report` | `npm run schema:pdf`: the schema report and ER diagram PDFs; five §4 relationships (D-108); the diagrams as draw.io files (D-109) |
+  | the last | `docs/schema-report` | `npm run schema:pdf`: the schema report and ER diagram PDFs; five §4 relationships (D-108); the diagrams as draw.io files (D-109), the ER overview untangled (D-110) |
 
   When a PR is squash-merged and its branch deleted, GitHub retargets the next PR to `main`. Until then, that PR's
   diff can also show the commits already merged. The changes are identical, so the merge is still clean.
@@ -65,7 +65,7 @@ against it end to end. What remains is review and merging, and the items that ne
     sets the browser path.
 - **Rules (AGENTS.md, plus memory)**:
   - Never invent a table, column, status or endpoint name: cite report §3.12 or §3.12.2, and PLAN §4.
-  - DECISIONS.md is append-only. **The next row is D-110; the next question is Q-015.**
+  - DECISIONS.md is append-only. **The next row is D-111; the next question is Q-015.**
   - Branches are `feat/` `fix/` `docs/` `chore/` `refactor/` only. The pre-push hook enforces this once
     `git config core.hooksPath .githooks` is set in the clone.
   - No Co-Authored-By or "Generated with" lines in commits.

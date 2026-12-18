@@ -4,12 +4,13 @@
 //
 // Run it when the model or the migrations change, then tidy the layout by hand in VS Code (Draw.io Integration,
 // hediet.vscode-drawio). `npm run schema:pdf` only renders these files, so hand edits are kept until this script is
-// run again. Positions come from Graphviz (WebAssembly) as a starting layout; shapes and colours are draw.io's ER
+// run again. The ER overview is placed by er-layout.mjs (D-110); the other pages start from a Graphviz layout; shapes and colours are draw.io's ER
 // set: entity, weak entity, relationship, identifying relationship, associative entity, attribute kinds.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { instance } from '@viz-js/viz'
 import { entities, relationships, specializations } from './er-model.mjs'
+import { layoutOverview } from './er-layout.mjs'
 import { readCatalog } from './catalog.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -80,34 +81,43 @@ ${edges.map(([a, b]) => `"${a}" -- "${b}";`).join('\n')} }`
 // --- ER overview ------------------------------------------------------------------------------------------------
 
 function overview() {
-  const nodes = [], edges = [], cells = []
-  const eid = (name) => `e_${name}`
+  const cells = [], eid = (name) => `e_${name}`
+  const grid = [], rels = [], links = [], draw = []
+  const style = {}, value = {}
   for (const e of entities) {
     const w = Math.max(100, textWidth(e.name, 12) + 30)
-    const h = e.type === 'associative' ? 60 : 44
-    nodes.push({ id: eid(e.name), w: e.type === 'associative' ? w + 40 : w, h, style: S[e.type === 'weak' ? 'weak' : e.type === 'associative' ? 'assoc' : 'entity'], value: e.name })
+    grid.push({ id: eid(e.name), w: e.type === 'associative' ? w + 40 : w, h: e.type === 'associative' ? 60 : 44 })
+    style[eid(e.name)] = S[e.type === 'weak' ? 'weak' : e.type === 'associative' ? 'assoc' : 'entity']; value[eid(e.name)] = e.name
   }
   specializations.forEach((s, i) => {
-    nodes.push({ id: `isa${i}`, w: 30, h: 30, style: S.isa, value: 'd' })
-    edges.push({ a: eid(s.parent), b: `isa${i}`, style: s.total ? S.double : S.line })
-    for (const c of s.children) edges.push({ a: `isa${i}`, b: eid(c), style: S.line })
+    grid.push({ id: `isa${i}`, w: 30, h: 30 }); style[`isa${i}`] = S.isa; value[`isa${i}`] = 'd'
+    links.push([eid(s.parent), `isa${i}`]); draw.push({ a: eid(s.parent), b: `isa${i}`, style: s.total ? S.double : S.line })
+    for (const c of s.children) { links.push([`isa${i}`, eid(c)]); draw.push({ a: `isa${i}`, b: eid(c), style: S.line }) }
   })
   relationships.forEach((r, i) => {
     if (r.via) {
-      for (const [ent, card, total] of r.ends) edges.push({ a: eid(r.via), b: eid(ent), style: total ? S.double : S.line, label: card })
+      for (const [ent, card, total] of r.ends) { links.push([eid(r.via), eid(ent)]); draw.push({ a: eid(r.via), b: eid(ent), style: total ? S.double : S.line, label: card }) }
       return
     }
-    const id = `r${i}`
-    nodes.push({ id, w: Math.max(90, textWidth(r.name, 10) + 50), h: 50, style: r.identifying ? S.idrel : S.rel, value: r.name })
-    for (const [ent, card, total] of r.ends) edges.push({ a: id, b: eid(ent), style: total ? S.double : S.line, label: card })
-    ;(r.attrs ?? []).forEach((a, j) => {
-      nodes.push({ id: `${id}_a${j}`, w: textWidth(a, 10) + 30, h: 28, style: S.attr, value: a })
-      edges.push({ a: id, b: `${id}_a${j}`, style: S.line })
+    const id = `r${i}`, long = r.name.length > 11
+    style[id] = r.identifying ? S.idrel : S.rel; value[id] = r.name
+    const attrs = (r.attrs ?? []).map((a, j) => {
+      style[`${id}_a${j}`] = S.attr; value[`${id}_a${j}`] = a
+      draw.push({ a: id, b: `${id}_a${j}`, style: S.line })
+      return { id: `${id}_a${j}`, w: textWidth(a, 10) + 24, h: 26 }
     })
+    rels.push({ id, w: long ? 116 : 96, h: long ? 58 : 48, ends: r.ends.map(([e]) => eid(e)), attrs })
+    r.ends.forEach(([ent, card, total], k) => draw.push({ a: id, b: eid(ent), style: total ? S.double : S.line, label: card, recursive: r.ends[0][0] === r.ends[1]?.[0] ? k : undefined }))
   })
-  const at = layout(nodes, edges.map((e) => [e.a, e.b]), 'layout=neato mode=KK overlap=false sep="+12" esep="+6" start=3', 'neato')
-  for (const n of nodes) cells.push(vertex(n.id, n.value, n.style, at[n.id].x, at[n.id].y, n.w, n.h))
-  edges.forEach((e, i) => cells.push(edge(`l${i}`, e.a, e.b, e.style, e.label ?? '')))
+  const { at, side } = layoutOverview(grid, rels, links)
+  const size = Object.fromEntries([...grid, ...rels, ...rels.flatMap((r) => r.attrs)].map((n) => [n.id, n]))
+  for (const id of Object.keys(size)) cells.push(vertex(id, value[id], style[id], at[id].x, at[id].y, size[id].w, size[id].h))
+  // A recursive relationship meets its entity at two points on the side it sits on, so both lines show.
+  const ENTRY = { right: [[1, 0.25], [1, 0.75]], left: [[0, 0.25], [0, 0.75]], bottom: [[0.25, 1], [0.75, 1]], top: [[0.25, 0], [0.75, 0]] }
+  draw.forEach((e, i) => {
+    const pin = e.recursive === undefined ? '' : `entryX=${ENTRY[side[e.a]][e.recursive][0]};entryY=${ENTRY[side[e.a]][e.recursive][1]};entryDx=0;entryDy=0;`
+    cells.push(edge(`l${i}`, e.a, e.b, pin + e.style, e.label ?? ''))
+  })
   return file([{ name: 'ER diagram', cells }])
 }
 

@@ -267,7 +267,7 @@ TechSync/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
 │  │  ├─ diagrams/               ER overview, ER attributes, schema diagram as `.drawio` (edit in VS Code, D-109)
-│  │  └─ build/                  `npm run schema:pdf` / `schema:diagrams`: the ER model, the generators, the print stylesheet (D-108, D-109)
+│  │  └─ build/                  `npm run schema:pdf` / `schema:diagrams`: the ER model, the generators, the ER overview layout, the print stylesheet (D-108–D-110)
 │  ├─ api/                      endpoint contract consumed by the client
 │  ├─ backend/                  how the server is built, and why
 │  └─ design/                   UI art direction, palette record, image prompts
