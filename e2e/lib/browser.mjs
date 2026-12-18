@@ -95,6 +95,7 @@ export async function launch() {
   const js = (v) => JSON.stringify(v)
 
   return {
+    cdp, // raw DevTools calls (docs/schema/build/build.mjs prints the schema report with Page.printToPDF)
     events,
     evaluate,
     until,

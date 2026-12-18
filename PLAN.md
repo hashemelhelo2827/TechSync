@@ -266,6 +266,7 @@ TechSync/
 ├─ docs/
 │  ├─ requirements/             DB_Project.pdf (immutable)
 │  ├─ schema/                   the schema and functionality report
+│  │  └─ build/                  `npm run schema:pdf`: the ER model, the generator, the print stylesheet (D-108)
 │  ├─ api/                      endpoint contract consumed by the client
 │  ├─ backend/                  how the server is built, and why
 │  └─ design/                   UI art direction, palette record, image prompts

@@ -344,7 +344,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `payee_technician_id` | FK → `TECHNICIAN`, nullable | N | Escrow pays the technician the customer hired, which the report never stated. |
 | | `payee_company_id` | FK → `company`, nullable | N | The company paid for an order. Exactly one payee is set: a service payment pays a technician, an order payment pays the order's company. |
 | `invoice` | `invoice_id` | Key | N | Needed by "submit invoices and request payment" (Technician functionality 9). |
-| | `request_id`, `technician_id`, `amount`, `submitted_at` | FK / simple | N | What was billed, by whom, for how much, and when. |
+| | `request_id`, `technician_id`, `amount`, `status`, `submitted_at` | FK / simple | N | What was billed, by whom, for how much, and when. |
 
 ### 3.6 Reviews
 
@@ -584,11 +584,14 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | books | `TECHNICIAN_SCHEDULE` 1 : 1 `service_request` | A booked slot belongs to exactly one service request and a request occupies exactly one slot. The booked state is derived from the presence of that request and is never stored as an editable flag. |
 | RequestSender | `Customer` 1 : N `service_request` — Total on `service_request` | The customer who submits a service request. A customer can submit many requests, and every request has a sender. |
 | service_for_asset | `service_request` N : 1 `asset` — Total on `service_request` | Identifies the asset a request is for. An asset can have many requests over time, and every request names one asset. |
+| classified as | `service` N : 1 `category` — Total on `service` | Each service belongs to exactly one category, which groups the catalog and the reports (D-108). |
 | RequestsService | `service_request` N : 1 `service` — Total on `service_request` | Gives the kind of service requested, chosen from the catalog. Every request has a service, and a service can be requested many times. |
 | SetBid | `TECHNICIAN` 1 : N `Bid` — Total on `Bid` | The technician who places a bid. A technician can place many bids, and each bid is placed by one technician. Companies compete through their technicians, not by bidding themselves. |
 | ServiceBid | `service_request` 1 : N `Bid` | Connects each bid to the request it is made on. A request can receive many bids, of which at most one may be in the accepted state. |
 | produces | `service_request` 1 : N `request_event` | Every status change of a request is recorded, which gives the customer a progress history. |
-| invoices | `service_request` 1 : N `invoice` | A technician submits an invoice for the request they completed. |
+| caused by | `request_event` N : 1 `user` | The account whose action changed the request's status; empty when the system changed it (D-108). |
+| invoices | `service_request` 1 : 1 `invoice` | A technician submits one invoice for the request they completed (`invoices.request_id` is unique, §3.12 row 21; D-108). |
+| submitted by | `invoice` N : 1 `TECHNICIAN` — Total on `invoice` | The technician who submitted the invoice and is paid by it (D-108). |
 | writes | `user` 1 : N `REVIEW` — Total on `REVIEW` | The author of a review. A user can write many reviews, and every review has an author. |
 | rates (customer) | `Customer` 1 : N `REVIEW` | A review may target a customer, typically written by a technician after a job. |
 | rates (technician) | `TECHNICIAN` 1 : N `REVIEW` | A review may target a technician, written by the customer after completion. |
@@ -598,6 +601,7 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | context | `REVIEW` N : 1 `service_request`, `REVIEW` N : 1 `Order` | An optional link from a review to the request or order that justified it. Kept optional because service-level and part-level reviews can exist without one. |
 | Pays | `user` 1 : N `Transaction` | The account that funds a payment: a customer paying for a service, or a customer or technician paying for parts. Points to the supertype for the same reason as `places`, since more than one subtype can pay. A user can make many payments, and each payment is funded by one user. |
 | settles | `Transaction` 1 : 1 `service_request` **or** 1 : 1 `Order` | A payment settles exactly one service request or one order, never both and never neither. For a service request the destination is the technician the customer hired; for an order it is the selling company. |
+| releases to (company) | `Transaction` N : 1 `company` | The escrow payee of an order payment is the order's company; a payment has exactly one payee (D-108). |
 | releases to | `Transaction` N : 1 `TECHNICIAN` | The escrow payee of a service payment is the hired technician. Released money is recorded as a status transition on the payment, not as a second row. |
 | places | `user` 1 : N `Order` — Total on `Order` | The account that placed the order. It points to the **supertype** rather than to a subtype, because either a customer or a technician buys parts, while company and staff accounts never do; that restriction is enforced by the database, not left to the interface. A user can place many orders, and every order has exactly one placer. |
 | seller | `company` 1 : N `Order` | The company that fulfils the order. An order is placed with exactly one company; a customer buying from two companies places two orders. |
@@ -612,6 +616,7 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | raises | `user` 1 : N `support_ticket` | A user can raise many tickets; each ticket has one author and at most one assigned staff member. |
 | handles | `Staff` 1 : N `support_ticket` | Support staff take ownership of tickets and can escalate them to an administrator. |
 | disputes | `Transaction` 1 : N `dispute`, `service_request` 1 : N `dispute` | A dispute concerns a payment, the job behind it, or both, and carries its status and resolution. |
+| raised by | `dispute` N : 1 `user` — Total on `dispute` | The account that opened the dispute (D-108). |
 | records | `Staff` 1 : N `audit_log` | A sensitive action is attributed to the staff member or user who performed it. |
 | notifies | `user` 1 : N `notification` | A user receives notifications produced by bids, awards, releases, and tier changes. |
 

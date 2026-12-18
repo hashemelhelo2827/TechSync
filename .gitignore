@@ -53,3 +53,6 @@ pg_backup/
 temp/
 playwright-report/
 test-results/
+
+# Generated deliverables (npm run schema:pdf, D-108)
+TechSync_Schema/

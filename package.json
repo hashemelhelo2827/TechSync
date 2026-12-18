@@ -20,10 +20,15 @@
     "e2e:walk": "node e2e/walk.mjs",
     "e2e:parity": "node e2e/parity/parity.mjs",
     "dev": "npm --prefix server run dev",
-    "start": "npm --prefix server start"
+    "start": "npm --prefix server start",
+    "schema:pdf": "node docs/schema/build/build.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@viz-js/viz": "^3.32.0",
+    "marked": "^18.4.2"
   }
 }

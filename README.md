@@ -82,6 +82,7 @@ secrets — never commit it, never paste it into a pull request).
 | `npm run e2e` | the money spine clicked through the client against the running API (`e2e/money-spine.mjs`) |
 | `npm run e2e:walk` | every page of each demo account's area, read-only, against the running API |
 | `npm run e2e:parity` | the same requests to the fake API and the server, answers compared |
+| `npm run schema:pdf` | the Database Schema Report and the ER diagram as PDFs in `TechSync_Schema/` (not committed): needs the dev database and Edge or Chrome (`docs/schema/build/`, D-108) |
 
 ## Accounts and the demo
 
