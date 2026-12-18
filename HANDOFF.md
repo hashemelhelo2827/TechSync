@@ -1,4 +1,4 @@
-# HANDOFF — TechSync (as of D-106, 2026-12-18)
+# HANDOFF — TechSync (as of D-107, 2026-12-18)
 
 ## 1. Goal
 TechSync is a PostgreSQL + Express + React maintenance marketplace. The frontend and the server are both complete:
@@ -37,7 +37,8 @@ against it end to end. What remains is review and merging, and the items that ne
   | #28 | `feat/tests-routes-youssef` | peer suite for Youssef's routes, and a reports fix (D-103) |
   | #29 | `docs/notifications-question` | Q-014 (D-104) |
   | #30 | `docs/hand-in-final` | README, WORKLOAD, this file (D-105) |
-  | the last | `feat/notifications` | notifications, closing Q-014 (D-106) |
+  | #31 | `feat/notifications` | notifications, closing Q-014 (D-106) |
+  | the last | `docs/id-txt` | the university IDs in `ID.txt` (D-107) |
 
   When a PR is squash-merged and its branch deleted, GitHub retargets the next PR to `main`. Until then, that PR's
   diff can also show the commits already merged. The changes are identical, so the merge is still clean.
@@ -48,7 +49,7 @@ against it end to end. What remains is review and merging, and the items that ne
 1. Hashem reviews and merges the stack. Agents never merge or touch `main`.
    - #28 (`routes.youssef.test.js`) is the suite §10.3 gives to Hashem. Moaz wrote it, so the review is Hashem's
      peer check of it.
-2. Still blocked on the maintainer (D-090): the Q-001 diff, the university IDs in `ID.txt`, and the schema PDF/ERD.
+2. Still blocked on the maintainer (D-090): the Q-001 diff and the schema PDF/ERD. `ID.txt` is filled in (D-107).
 
 ## 4. Key context
 - **Run it**:
@@ -61,7 +62,7 @@ against it end to end. What remains is review and merging, and the items that ne
     sets the browser path.
 - **Rules (AGENTS.md, plus memory)**:
   - Never invent a table, column, status or endpoint name: cite report §3.12 or §3.12.2, and PLAN §4.
-  - DECISIONS.md is append-only. **The next row is D-107; the next question is Q-015.**
+  - DECISIONS.md is append-only. **The next row is D-108; the next question is Q-015.**
   - Branches are `feat/` `fix/` `docs/` `chore/` `refactor/` only. The pre-push hook enforces this once
     `git config core.hooksPath .githooks` is set in the clone.
   - No Co-Authored-By or "Generated with" lines in commits.

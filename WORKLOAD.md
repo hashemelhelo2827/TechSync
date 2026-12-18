@@ -27,9 +27,10 @@ server 66/66 at lane completion: 26 account/health + 2 CORS + 24 money-path +
 Youssef's to write (§10.3 rows 4b + `db/tests/`).
 
 Still blocked for Hashem (needs the maintainer, not code): Q-001 diff (the
-originally submitted design report is not in the repository), the university
-IDs in `ID.txt`, and regenerating the `TechSync_Schema/` PDF/ERD deliverables
-(no such folder in this checkout; never committed in any case) — D-090.
+originally submitted design report is not in the repository) and regenerating the `TechSync_Schema/` PDF/ERD deliverables
+(no such folder in this checkout; never committed in any case) — D-090. The
+university IDs in `ID.txt` were in the schema report after all, and are filled
+in (D-107).
 
 ### Youssef (`Youssef9151`) — everything off the money path + report views
 
