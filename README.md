@@ -79,6 +79,9 @@ secrets — never commit it, never paste it into a pull request).
 | `npm run server:test` | API suites (`node --test` + supertest) against `techsync_test` |
 | `npm test` | all three layers, in order |
 | `npm run dev` / `npm start` | the API (watch mode / plain) |
+| `npm run e2e` | the money spine clicked through the client against the running API (`e2e/money-spine.mjs`) |
+| `npm run e2e:walk` | every page of each demo account's area, read-only, against the running API |
+| `npm run e2e:parity` | the same requests to the fake API and the server, answers compared |
 
 ## Accounts and the demo
 
@@ -134,3 +137,14 @@ Three layers (`npm test`): document invariants, SQL assertion suites
 account tables between tests). Per `PLAN.md` §10.3 the graded suite for each
 lane is written by that lane's peer; what is in the repository today is the
 harness plus the lane owner's coverage, which the peer suite extends.
+
+End to end (`e2e/`, D-102; not part of `npm test`, because it needs both servers
+running): `npm run db:reset`, `npm run dev`, then the client with the fake API
+off: `VITE_API_MOCKS=off VITE_API_URL=http://localhost:4000 npm --prefix client run dev`.
+`npm run e2e` then drives headless Edge or Chrome (set `BROWSER` if it is not in
+the default place) through post → bid → accept → escrow → start → invoice →
+complete → review as Mariam and Ahmed, and checks the database afterwards.
+`npm run e2e:walk` opens every page of the four demo areas. `npm run e2e:parity`
+compares the server with the fake API request by request. `E2E_APP_URL` and
+`E2E_API_URL` point the scripts elsewhere. The spine and parity add rows, and
+`npm run db:reset` restores the demo.

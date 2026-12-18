@@ -16,6 +16,9 @@
     "db:test": "node db/scripts/test.js",
     "server:test": "npm --prefix server test",
     "test": "npm run check && npm run db:test && npm run server:test",
+    "e2e": "node e2e/money-spine.mjs",
+    "e2e:walk": "node e2e/walk.mjs",
+    "e2e:parity": "node e2e/parity/parity.mjs",
     "dev": "npm --prefix server run dev",
     "start": "npm --prefix server start"
   },

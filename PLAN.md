@@ -307,7 +307,7 @@ TechSync/
 │     │  ├─ profile/            badges, points ledger, stats
 │     │  └─ shared/             chat, leaderboard, challenges, rewards, 404
 │     └─ test/                  component suites
-└─ e2e/                         money-spine browser walk (stretch)
+└─ e2e/                         money-spine browser walk, page walk, fake-API parity (D-102)
 ```
 
 Rules that follow from the tree:
