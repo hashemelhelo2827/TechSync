@@ -21,7 +21,8 @@
     "e2e:parity": "node e2e/parity/parity.mjs",
     "dev": "npm --prefix server run dev",
     "start": "npm --prefix server start",
-    "schema:pdf": "node docs/schema/build/build.mjs"
+    "schema:pdf": "node docs/schema/build/build.mjs",
+    "schema:diagrams": "node docs/schema/build/drawio.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
