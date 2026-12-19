@@ -106,6 +106,8 @@ function Cart({ lines, setQty, placed, onPlaced }) {
   const [busy, setBusy] = useState(false)
   const [redemption, setRedemption] = useState('')
   const rewards = useApi('/rewards')
+  const accountsRes = useApi('/payments/accounts')
+  const liveAccounts = accountsRes.data?.accounts
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const byCompany = Object.values(lines.reduce((acc, l) => {
@@ -192,9 +194,15 @@ function Cart({ lines, setQty, placed, onPlaced }) {
           <Field label="Street and building" value={form.location_street} onChange={set('location_street')} error={errors.location_street} />
           <SelectField label="Pay by" options={METHODS} value={form.method} onChange={set('method')} error={errors.method} />
           <div className="mb-3 rounded-[12px] border border-line bg-panel-solid p-3 text-xs">
-            <p className="text-muted">{form.method === 'wallet' ? 'TechSync Vodafone Cash / Wallet' : 'TechSync Bank Account (CIB Egypt)'}</p>
+            <p className="text-muted">
+              {form.method === 'wallet'
+                ? (liveAccounts?.wallet_label ?? 'TechSync Vodafone Cash / Wallet')
+                : (liveAccounts?.bank_label ?? 'TechSync Bank Account (CIB Egypt)')}
+            </p>
             <p className="mt-0.5 font-mono text-sm font-semibold select-all">
-              {form.method === 'wallet' ? '0100 912 5083' : 'EG38 0010 0123 0000 0010 0045 8921 0'}
+              {form.method === 'wallet'
+                ? (liveAccounts?.wallet_number ?? '0100 912 5083')
+                : (liveAccounts?.bank_account ?? 'EG38 0010 0123 0000 0010 0045 8921 0')}
             </p>
             <p className="mt-1 text-muted">Transfer {money(total - off)} then enter the reference number below for staff verification.</p>
           </div>

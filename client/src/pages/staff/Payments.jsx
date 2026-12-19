@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Search } from 'lucide-react'
+import { Lock, Search } from 'lucide-react'
 import BarChart from '../../components/ui/BarChart.jsx'
 import ChartCard from '../../components/ui/ChartCard.jsx'
+import Field from '../../components/ui/Field.jsx'
+import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
@@ -11,6 +13,7 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import { button } from '../../components/ui/button.js'
+import { frame } from '../../components/ui/frame.js'
 import { api } from '../../lib/api.js'
 import { dateShort, money, moneyWhole, month, monthShort, number, statusLabel } from '../../lib/format.js'
 import { disputed, displayName } from '../../lib/staff.js'
@@ -47,6 +50,7 @@ function lastSixMonths() {
 
 export default function Payments() {
   const res = useApi('/staff/payments')
+  const accountsRes = useApi('/payments/accounts')
   const [show, setShow] = useState('all')
   const [q, setQ] = useState('')
   const [notice, setNotice] = useState('')
@@ -142,6 +146,12 @@ export default function Payments() {
 
       <Notice text={notice} />
       {actionErr && <p role="alert" className="text-sm text-danger">{actionErr}</p>}
+      {accountsRes.data && (
+        <PlatformAccounts
+          data={accountsRes.data}
+          onSaved={(next) => accountsRes.setData(next)}
+        />
+      )}
       <div className="grid grid-cols-1 items-center gap-x-10 gap-y-8 sm:grid-cols-3">
         <HexNutShape label="In escrow" className="mx-auto w-full max-w-[13rem] sm:max-w-[17rem]">
           <ShapeStat label="In escrow" value={moneyWhole(total(held))}
@@ -191,4 +201,78 @@ export default function Payments() {
 
 function PersonLink({ person }) {
   return <Link to={`/staff/users?user=${person.user_id}`} className="whitespace-nowrap underline-offset-2 hover:underline">{displayName(person)}</Link>
+}
+
+// Platform receiving accounts (D-121): visible to staff, editable ONLY by the oldest active admin.
+function PlatformAccounts({ data, onSaved }) {
+  const { accounts, can_edit: canEdit } = data
+  const [form, setForm] = useState(accounts)
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [savedMsg, setSavedMsg] = useState('')
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErrors({})
+    setSavedMsg('')
+    try {
+      const updated = await api('/staff/payment-accounts', { method: 'PUT', body: form })
+      onSaved(updated)
+      setForm(updated.accounts)
+      setSavedMsg('Platform receiving accounts updated. Checkout and Parts now show these details.')
+    } catch (err) {
+      setErrors(err.fields ?? { root: err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="platform-accounts-title" className={`${frame.track} p-6`}>
+      <FrameArt kind="track" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="platform-accounts-title" className="text-[15px] font-semibold">TechSync receiving accounts</h2>
+          <p className="text-xs text-muted">
+            {canEdit
+              ? 'Shown to customers and technicians at checkout. Only you (the oldest active admin) can edit these.'
+              : 'Shown to customers and technicians at checkout. Only the oldest active admin can edit these.'}
+          </p>
+        </div>
+        {!canEdit && (
+          <Tag tone="neutral"><Lock className="size-3" aria-hidden="true" />Read-only</Tag>
+        )}
+      </div>
+      {canEdit ? (
+        <form onSubmit={submit} noValidate>
+          <div className="grid gap-x-4 sm:grid-cols-2">
+            <Field label="Bank account label" value={form.bank_label} onChange={set('bank_label')} error={errors.bank_label} />
+            <Field label="Bank account / IBAN" value={form.bank_account} onChange={set('bank_account')} error={errors.bank_account} />
+            <Field label="Mobile wallet label" value={form.wallet_label} onChange={set('wallet_label')} error={errors.wallet_label} />
+            <Field label="Mobile wallet number" value={form.wallet_number} onChange={set('wallet_number')} error={errors.wallet_number} />
+          </div>
+          {errors.root && <p role="alert" className="mb-3 text-sm text-danger">{errors.root}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={busy} className={`${button.accent} rounded-full`}>
+              {busy ? 'Saving…' : 'Save payment accounts'}
+            </button>
+            <Notice text={savedMsg} />
+          </div>
+        </form>
+      ) : (
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+          <div className="rounded-[12px] bg-panel-solid px-4 py-3">
+            <dt className="text-xs text-muted">{accounts.bank_label}</dt>
+            <dd className="mt-1 font-mono font-semibold select-all">{accounts.bank_account}</dd>
+          </div>
+          <div className="rounded-[12px] bg-panel-solid px-4 py-3">
+            <dt className="text-xs text-muted">{accounts.wallet_label}</dt>
+            <dd className="mt-1 font-mono font-semibold select-all">{accounts.wallet_number}</dd>
+          </div>
+        </dl>
+      )}
+    </section>
+  )
 }

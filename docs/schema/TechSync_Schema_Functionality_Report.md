@@ -470,7 +470,7 @@ The report keeps the original names; the code uses these table names.
 | # | Table | Columns |
 |---|---|---|
 | 1 | `users` | `user_id` bigint identity PK · `user_type` text NOT NULL · `email` text NOT NULL UNIQUE · `phone_number` text NOT NULL UNIQUE · `hashed_password` text NOT NULL · `first_name` text NOT NULL · `last_name` text NOT NULL · `address_governorate` text · `address_district` text · `address_city` text · `address_street` text · `bio` text · `is_verified` boolean NOT NULL DEFAULT false · `is_active` boolean NOT NULL DEFAULT true · `created_at`, `updated_at` timestamptz NOT NULL DEFAULT now() |
-| 2 | `staff` | `user_id` bigint PK → users · `role` text NOT NULL · `privilege` text NOT NULL DEFAULT 'standard' · `department_shift` text |
+| 2 | `staff` | `user_id` bigint PK → users · `role` text NOT NULL · `privilege` text NOT NULL DEFAULT 'standard' · `department_shift` text · `receiving_bank_label` text · `receiving_bank_account` text · `receiving_wallet_label` text · `receiving_wallet_number` text |
 | 3 | `customers` | `user_id` bigint PK → users · `preferred_language` text NOT NULL DEFAULT 'en' |
 | 4 | `technicians` | `user_id` bigint PK → users · `years_of_experience` int NOT NULL DEFAULT 0 · `is_active` boolean NOT NULL DEFAULT true · `company_id` bigint NULL → companies ON DELETE SET NULL · `pending_company_id` bigint NULL → companies ON DELETE SET NULL · `rating_cache` numeric(3,2) NULL |
 | 5 | `companies` | `user_id` bigint PK → users · `company_name` text NOT NULL UNIQUE · `registration_number` text NOT NULL UNIQUE · `tax_number` text NOT NULL UNIQUE · `website` text UNIQUE · `business_category` text · `company_type` text NOT NULL · `owner_first_name`, `owner_last_name` text NOT NULL |

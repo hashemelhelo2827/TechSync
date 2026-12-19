@@ -40,6 +40,7 @@ staffRouter.post('/admins', adminOnly, created((req) => staff.createAdmin(req.us
 staffRouter.delete('/admins/:id', adminOnly, gone((req) => staff.deleteAdmin(req.user, req.params.id)));
 staffRouter.get('/payments', ok(() => staff.listPayments()));
 staffRouter.patch('/payments/:id', ok((req) => staff.decidePayment(req.user, req.params.id, req.body ?? {})));
+staffRouter.put('/payment-accounts', adminOnly, ok((req) => staff.updatePaymentAccounts(req.user, req.body ?? {})));
 staffRouter.get('/disputes', ok(() => staff.listDisputes()));
 staffRouter.patch('/disputes/:id', ok((req) => staff.moveDispute(req.params.id, req.body ?? {})));
 staffRouter.get('/audit', ok(() => staff.listAudit()));
