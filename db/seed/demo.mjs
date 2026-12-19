@@ -226,10 +226,10 @@ const plusHours = (iso, h) => new Date(new Date(iso).getTime() + h * 3_600_000).
 
 function topUp(t) {
   const at = '2026-11-02T09:00:00.000Z';
-  // Two support staff: PLAN.md §3.4 asks for one admin and two support.
-  for (const [first_name, last_name, email, phone_number, shift] of [
-    ['Karim', 'Adel', 'karim.adel@techsync.test', '010 0000 0002', 'Support, day shift'],
-    ['Dina', 'Samir', 'dina.samir@techsync.test', '010 0000 0003', 'Support, evening shift'],
+  // Karim Adel is an admin; Dina Samir is support (D-116).
+  for (const [first_name, last_name, email, phone_number, shift, role] of [
+    ['Karim', 'Adel', 'karim.adel@techsync.test', '010 0000 0002', 'Admin, day shift', 'admin'],
+    ['Dina', 'Samir', 'dina.samir@techsync.test', '010 0000 0003', 'Support, evening shift', 'support'],
   ]) {
     const user_id = next(t.users, 'user_id');
     t.users.push({
@@ -237,7 +237,7 @@ function topUp(t) {
       address_governorate: 'Cairo', address_district: null, address_city: null, address_street: null, bio: null,
       is_verified: true, is_active: true, created_at: at, updated_at: at,
     });
-    t.staff.push({ user_id, role: 'support', privilege: 'standard', department_shift: shift });
+    t.staff.push({ user_id, role, privilege: role === 'admin' ? 'full' : 'standard', department_shift: shift });
   }
 
   // Eight cars and three appliances, owned by the four customers (report §3.12 rows 10–12).

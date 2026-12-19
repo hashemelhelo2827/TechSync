@@ -42,6 +42,7 @@ describe('technician: parts', () => {
     const street = within(cart).getByLabelText('Street and building')
     await user.clear(street)
     await user.type(street, '4 Tahrir St')
+    await user.type(within(cart).getByLabelText('Transfer reference number'), 'TXN-1001')
     await user.click(within(cart).getByRole('button', { name: 'Place 2 orders' }))
     expect(await screen.findByText('Orders 25 and 26 placed.')).toBeInTheDocument()
   })
@@ -66,6 +67,7 @@ describe('customer: parts (D-078)', () => {
     const street = within(cart).getByLabelText('Street and building')
     await user.clear(street)
     await user.type(street, '4 Tahrir St')
+    await user.type(within(cart).getByLabelText('Transfer reference number'), 'TXN-1002')
     await user.click(within(cart).getByRole('button', { name: 'Place order' }))
     const placed = await screen.findByText(/^Order \d+ placed\.$/)
     const id = placed.textContent.match(/\d+/)[0]

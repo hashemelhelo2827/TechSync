@@ -47,6 +47,7 @@ export const cancelRequestSchema = z.object({
 export const payRequestSchema = z.object({
   // Cash cannot be held in escrow, so it is not offered here (D-044).
   method: z.enum(['card', 'wallet'], { message: 'Choose card or wallet.' }),
+  reference_number: optionalText(120),
   redemption_id: optionalId,
 });
 

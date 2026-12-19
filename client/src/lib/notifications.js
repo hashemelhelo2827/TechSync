@@ -18,10 +18,34 @@ export function describe(n, area) {
       return { text: `Your booking #${request} was turned down. You can book another technician.`, to: job }
     case 'job_completed':
       return { text: `Request #${request} is complete. You can review the technician.`, to: job }
+    case 'payment_submitted':
+      return { text: `New transfer payment #${p.payment_id} is waiting for approval.`, to: '/staff/payments' }
+    case 'payment_approved':
+      return {
+        text: `Your payment #${p.payment_id} was verified and held in escrow.`,
+        to: p.service_request_id ? job : `${home}/orders`,
+      }
+    case 'payment_rejected':
+      return {
+        text: p.service_request_id
+          ? `Your payment #${p.payment_id} was rejected. Check the reference number and try again.`
+          : `Your payment #${p.payment_id} was rejected and order #${p.order_id} was cancelled. Place a new order with a valid reference number.`,
+        to: p.service_request_id ? job : `${home}/orders`,
+      }
     case 'payment_released':
       return { text: `The payment for job #${request} was released to you.`, to: job }
     case 'order_placed':
       return { text: `New order #${p.order_id} to fulfil.`, to: `${home}/orders` }
+    case 'technician_left_company':
+      return {
+        text: `${p.technician_name ?? 'A technician'} left your company and is now a freelancer.`,
+        to: '/company/technicians',
+      }
+    case 'technician_join_requested':
+      return {
+        text: `${p.technician_name ?? 'A technician'} requested to join your company.`,
+        to: '/company/technicians',
+      }
     case 'badge_earned':
       return { text: `You earned the ${p.name} badge.`, to: `${home}/points` }
     case 'challenge_completed':

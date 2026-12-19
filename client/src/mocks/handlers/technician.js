@@ -44,10 +44,13 @@ const monthKey = (iso) => iso.slice(0, 7)
 function profileView(t, id) {
   const u = t.users.find((x) => x.user_id === id)
   const tech = t.technicians.find((x) => x.user_id === id)
+  const comp = tech.company_id ? t.companies.find((c) => c.user_id === tech.company_id) : null
+  const pendingComp = tech.pending_company_id ? t.companies.find((c) => c.user_id === tech.pending_company_id) : null
   return {
     user_id: id, bio: u.bio, is_verified: u.is_verified,
     years_of_experience: tech.years_of_experience, is_active: tech.is_active, rating_cache: tech.rating_cache,
-    company_id: tech.company_id, pending_company_id: tech.pending_company_id,
+    company_id: tech.company_id, company_name: comp?.company_name ?? null,
+    pending_company_id: tech.pending_company_id, pending_company_name: pendingComp?.company_name ?? null,
     skills: t.technician_skills.filter((s) => s.technician_id === id).map((s) => s.skill),
     qualifications: t.technician_qualifications.filter((q) => q.technician_id === id).map((q) => q.qualification),
   }
@@ -147,6 +150,54 @@ export const technicianHandlers = [
     return HttpResponse.json({ technician: profileView(t, id) })
   }),
 
+  // Technician company affiliation (D-118): request to join (requires company approval) or leave/cancel freely.
+  http.post('*/me/technician/company', async ({ request }) => {
+    await delay()
+    const { error, t, id } = me(request, 'technician')
+    if (error) return error
+    const body = await request.json()
+    const companyId = Number(body.company_id)
+    if (!Number.isInteger(companyId) || companyId <= 0) {
+      return fail(422, 'Choose a company to request joining.', { company_id: 'Choose a company.' })
+    }
+    const tech = t.technicians.find((x) => x.user_id === id)
+    if (tech.company_id != null) {
+      return fail(409, 'Leave your current company before requesting to join another.')
+    }
+    const comp = t.companies.find(
+      (c) => c.user_id === companyId && ['technician_only', 'both'].includes(c.company_type) && t.users.some((u) => u.user_id === c.user_id && u.is_active),
+    )
+    if (!comp) {
+      return fail(422, 'That company does not employ technicians.', { company_id: 'Choose an active company that employs technicians.' })
+    }
+    tech.pending_company_id = companyId
+    const u = t.users.find((x) => x.user_id === id)
+    const techName = u ? `${u.first_name} ${u.last_name}`.trim() : 'A technician'
+    notify(t, companyId, 'technician_join_requested', { technician_id: id, technician_name: techName })
+    save()
+    return HttpResponse.json({ technician: profileView(t, id) })
+  }),
+
+  http.delete('*/me/technician/company', async ({ request }) => {
+    await delay()
+    const { error, t, id } = me(request, 'technician')
+    if (error) return error
+    const tech = t.technicians.find((x) => x.user_id === id)
+    const prevCompanyId = tech.company_id
+    if (prevCompanyId == null && tech.pending_company_id == null) {
+      return fail(409, 'You are already working as a freelancer with no pending request.')
+    }
+    tech.company_id = null
+    tech.pending_company_id = null
+    if (prevCompanyId != null) {
+      const u = t.users.find((x) => x.user_id === id)
+      const techName = u ? `${u.first_name} ${u.last_name}`.trim() : 'A technician'
+      notify(t, prevCompanyId, 'technician_left_company', { technician_id: id, technician_name: techName })
+    }
+    save()
+    return HttpResponse.json({ technician: profileView(t, id) })
+  }),
+
   // Technician functionality 12: figures for the overview, and the last six months of finished work.
   http.get('*/me/stats', async ({ request }) => {
     await delay()
@@ -240,12 +291,21 @@ export const technicianHandlers = [
     t.orders.push(order)
     t.order_items.push(...items)
     notify(t, company.user_id, 'order_placed', { order_id }, order.order_date)
+    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : ''
     const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id, service_request_id: null, payer_user_id: id,
-      payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method, status: 'held', created_at: order.order_date,
+      payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method,
+      status: ref ? 'pending' : 'held', reference_number: ref || null, created_at: order.order_date,
     }
     t.payments.push(payment)
     spendRedemption(redemption, payment)
+    if (ref) {
+      for (const s of t.staff) {
+        if (t.users.some((u) => u.user_id === s.user_id && u.is_active)) {
+          notify(t, s.user_id, 'payment_submitted', { payment_id: payment.payment_id, order_id })
+        }
+      }
+    }
     save()
     return HttpResponse.json({ order: buyerOrder(t, order) }, { status: 201 })
   }),

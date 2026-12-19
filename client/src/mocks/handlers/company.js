@@ -75,6 +75,26 @@ function inventoryErrors(body, { partial = false } = {}) {
 }
 
 export const companyHandlers = [
+  http.get('*/companies/employers', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const companies = t.companies
+      .filter((c) => EMPLOYS.includes(c.company_type) && t.users.some((u) => u.user_id === c.user_id && u.is_active))
+      .map((c) => {
+        const u = t.users.find((x) => x.user_id === c.user_id)
+        return {
+          user_id: c.user_id,
+          company_name: c.company_name,
+          business_category: c.business_category,
+          address_governorate: u?.address_governorate ?? null,
+        }
+      })
+      .sort((a, b) => a.company_name.localeCompare(b.company_name))
+    return HttpResponse.json({ companies })
+  }),
+
   http.get('*/companies/me', async ({ request }) => {
     await delay()
     const { error, user, company } = me(request)
@@ -200,10 +220,13 @@ export const companyHandlers = [
     if (!(ORDER_STEPS[order.status] ?? []).includes(status)) {
       return fail(422, `A ${order.status} order can't be marked ${status}.`)
     }
+    if ((status === 'shipped' || status === 'delivered') && t.payments.some((p) => p.order_id === order.order_id && p.status === 'pending')) {
+      return fail(422, 'This order’s payment is still waiting for staff approval.')
+    }
     order.status = status
-    // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047).
-    const payment = t.payments.find((p) => p.order_id === order.order_id && p.status === 'held')
-    if (payment && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
+    // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047, D-116).
+    const payment = t.payments.find((p) => p.order_id === order.order_id && (p.status === 'pending' || p.status === 'held'))
+    if (payment && payment.status === 'held' && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
     if (payment && status === 'cancelled') { payment.status = 'refunded'; returnRedemption(t, payment) }
     // sp_place_order took the stock when the order was placed; a cancelled order puts it back.
     if (status === 'cancelled') {
@@ -237,6 +260,17 @@ export const companyHandlers = [
     tech.pending_company_id = null
     save()
     return HttpResponse.json({ technician: technicianView(t, tech), decision })
+  }),
+
+  http.delete('*/companies/me/technicians/:id', async ({ request, params }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'employs' })
+    if (error) return error
+    const tech = t.technicians.find((x) => x.user_id === Number(params.id) && x.company_id === company.user_id)
+    if (!tech) return fail(404, 'That technician does not work for your company.')
+    tech.company_id = null
+    save()
+    return new HttpResponse(null, { status: 204 })
   }),
 
   // Reviews about the company, its technicians and the parts it sells (Company functionality C4).

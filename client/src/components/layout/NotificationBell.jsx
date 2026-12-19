@@ -10,7 +10,7 @@ import { describe } from '../../lib/notifications.js'
 // The panel works like the account menu: Escape or a click elsewhere closes it, and focus returns to the bell.
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
-const REFRESH_MS = 60_000
+const REFRESH_MS = 4_000
 
 export default function NotificationBell({ area }) {
   const navigate = useNavigate()
@@ -23,13 +23,24 @@ export default function NotificationBell({ area }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const load = () => api('/me/notifications', { signal: controller.signal })
-      .then((d) => { setData(d); setFailed(false) })
-      .catch((e) => { if (e.name !== 'AbortError') setFailed(true) })
+    const load = () => {
+      if (document.visibilityState === 'hidden') return
+      api('/me/notifications', { signal: controller.signal })
+        .then((d) => { setData(d); setFailed(false) })
+        .catch((e) => { if (e.name !== 'AbortError') setFailed(true) })
+    }
     load()
     const timer = setInterval(load, REFRESH_MS)
-    return () => { controller.abort(); clearInterval(timer) }
-  }, [pathname])
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', load)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', load)
+    }
+  }, [pathname, open])
 
   useEffect(() => {
     if (!open) return

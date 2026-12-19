@@ -11,6 +11,10 @@ export const companiesRouter = Router();
 
 companiesRouter.use(requireAuth);
 
+companiesRouter.get('/employers', async (_req, res) => {
+  res.status(200).json(await company.listEmployers());
+});
+
 companiesRouter.get('/me', async (req, res) => {
   res.status(200).json(await company.getProfile(req.user));
 });
@@ -45,6 +49,11 @@ companiesRouter.get('/me/technicians', async (req, res) => {
 
 companiesRouter.post('/me/technicians', async (req, res) => {
   res.status(200).json(await company.answerTechnician(req.user, req.body ?? {}));
+});
+
+companiesRouter.delete('/me/technicians/:id', async (req, res) => {
+  await company.removeTechnician(req.user, req.params.id);
+  res.status(204).end();
 });
 
 companiesRouter.get('/me/reviews', async (req, res) => {

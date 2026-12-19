@@ -83,6 +83,7 @@ export const placeOrderSchema = z.object({
   location_city: optionalText(80),
   location_street: z.string().trim().max(160).optional().default(''),
   method: z.string().trim().optional().default(''),
+  reference_number: optionalText(120),
   redemption_id: z.preprocess(
     (value) => (value === '' || value === null || value === undefined ? undefined : value),
     z.coerce.number().int().positive().optional(),

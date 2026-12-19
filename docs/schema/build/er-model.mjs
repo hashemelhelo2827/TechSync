@@ -36,7 +36,7 @@ export const entities = [
   { name: 'Bid', group: '3.4 Service flow', attrs: [key('BidId'), 'EstimatedTime', 'Status', 'Type', 'ProposedPrice'] },
   { name: 'Order', group: '3.5 Orders and money', attrs: [key('order_id'), 'order_date', 'total_price', 'status', composite('Location', LOCATION)] },
   { name: 'order_item', type: 'associative', group: '3.5 Orders and money', attrs: ['qty', 'unit_price_at_order'] },
-  { name: 'Transaction', group: '3.5 Orders and money', attrs: [key('TransactionID'), 'Amount', 'Time', 'Status', 'PaymentMethod', derived('PlatformFeeAmount')] },
+  { name: 'Transaction', group: '3.5 Orders and money', attrs: [key('TransactionID'), 'Amount', 'Time', 'Status', 'PaymentMethod', 'reference_number', derived('PlatformFeeAmount')] },
   { name: 'invoice', group: '3.5 Orders and money', attrs: [key('invoice_id'), 'amount', 'status', 'submitted_at'] },
   { name: 'REVIEW', group: '3.6 Reviews', attrs: [key('REVIEW_id'), 'Rating', 'Comment', 'ReviewDate'] },
   { name: 'ChatSession', group: '3.7 Communication', attrs: [key('session_id'), 'status', 'created_at', 'updated_at'] },

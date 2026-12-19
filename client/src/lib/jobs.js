@@ -53,7 +53,11 @@ export function waitingFor(r, viewer) {
     if (r.request_type === 'direct') return viewer === 'technician' ? 'Booked with you' : `Waiting for ${r.technician?.first_name} to accept`
     return r.bid_count ? `${r.bid_count} ${r.bid_count === 1 ? 'bid' : 'bids'} so far` : 'Waiting for bids'
   }
-  if (r.status === 'assigned') return r.payment_status === 'held' ? 'Paid, waiting to start' : viewer === 'customer' ? 'Waiting for your payment' : 'Waiting for the customer to pay'
+  if (r.status === 'assigned') {
+    if (r.payment_status === 'held') return 'Paid, waiting to start'
+    if (r.payment_status === 'pending') return 'Payment waiting for staff approval'
+    return viewer === 'customer' ? 'Waiting for your payment' : 'Waiting for the customer to pay'
+  }
   if (r.status === 'in_progress') return r.has_invoice ? 'Invoiced' : 'Work under way'
   if (r.status === 'completed') return r.payment_status === 'released' ? 'Payment released' : 'Done'
   return r.payment_status === 'refunded' ? 'Payment refunded' : 'Cancelled'
@@ -80,12 +84,21 @@ export function trackSteps(r) {
     detail: r.technician && assigned ? `${fullName(r.technician)} for ${money(r.accepted_price)}` : null,
     time: assigned?.happened_at,
   })
-  out.push({
-    key: 'paid',
-    title: 'Paid into escrow',
-    detail: r.payment ? `${money(r.payment.amount)} by ${r.payment.method}, held until the job is done` : 'TechSync holds the money until the job is done',
-    time: r.payment?.created_at,
-  })
+  if (r.payment?.status === 'pending') {
+    out.push({
+      key: 'paid',
+      title: 'Payment pending approval',
+      detail: `${money(r.payment.amount)} by ${r.payment.method}, waiting for staff approval`,
+      time: null,
+    })
+  } else {
+    out.push({
+      key: 'paid',
+      title: 'Paid into escrow',
+      detail: r.payment ? `${money(r.payment.amount)} by ${r.payment.method}, held until the job is done` : 'TechSync holds the money until the job is done',
+      time: r.payment?.created_at,
+    })
+  }
   out.push({ key: 'in_progress', title: 'Work started', time: at('in_progress')?.happened_at })
   out.push({ key: 'invoice', title: 'Invoice submitted', detail: r.invoice ? money(r.invoice.amount) : null, time: r.invoice?.submitted_at })
   out.push({

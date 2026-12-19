@@ -158,11 +158,11 @@ export async function cancelRequest(user, id) {
       [requestId],
     );
 
-    // A held payment is refunded, and the reward on it goes back to pending
+    // A pending or held payment is refunded, and the reward on it goes back to pending
     // (the points are not returned; the reward is — D-075).
     const payment = await client.query(
       `SELECT payment_id FROM payments
-       WHERE service_request_id = $1 AND status = 'held'`,
+       WHERE service_request_id = $1 AND status IN ('pending', 'held')`,
       [requestId],
     );
     if (payment.rows[0]) {
@@ -261,13 +261,24 @@ export async function payRequest(user, id, body) {
       throw unprocessable('You can pay once a technician is assigned.');
     }
 
+    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : '';
+    const initialStatus = ref ? 'pending' : 'held';
     const { rows: paid } = await client.query(
       `INSERT INTO payments
-         (service_request_id, payer_user_id, payee_technician_id, amount, method, status)
-       VALUES ($1, $2, $3, $4, $5, 'held')
+         (service_request_id, payer_user_id, payee_technician_id, amount, method, status, reference_number)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING payment_id`,
-      [requestId, user.user_id, techId, accepted.rows[0].proposed_price, body.method],
+      [requestId, user.user_id, techId, accepted.rows[0].proposed_price, body.method, initialStatus, ref || null],
     );
+
+    if (ref) {
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload)
+         SELECT s.user_id, 'payment_submitted', jsonb_build_object('payment_id', $1::bigint, 'service_request_id', $2::bigint)
+         FROM staff s JOIN users u ON u.user_id = s.user_id WHERE u.is_active`,
+        [paid[0].payment_id, requestId],
+      );
+    }
 
     if (redemptionId != null) {
       await client.query(

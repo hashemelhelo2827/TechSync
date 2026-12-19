@@ -63,11 +63,15 @@ function ownSession(t, id, params) {
   return { s }
 }
 
-// Who "Contact support" reaches: a support account if there is one, else any staff account (one staff account
-// does both jobs today, D-059).
+// Who "Contact support" reaches: distribute across active staff by fewest open
+// conversations, preferring admins on ties (D-116).
 function supportDesk(t) {
-  const staff = t.staff.filter((s) => t.users.some((u) => u.user_id === s.user_id && u.is_active))
-  return (staff.find((s) => s.role === 'support') ?? staff[0])?.user_id ?? null
+  const openCount = (uid) =>
+    t.chat_sessions.filter((s) => s.status === 'open' && (s.initiator_id === uid || s.receiver_id === uid)).length
+  const staff = t.staff
+    .filter((s) => t.users.some((u) => u.user_id === s.user_id && u.is_active))
+    .sort((a, b) => openCount(a.user_id) - openCount(b.user_id) || (b.role === 'admin') - (a.role === 'admin') || a.user_id - b.user_id)
+  return staff[0]?.user_id ?? null
 }
 
 export const chatHandlers = [

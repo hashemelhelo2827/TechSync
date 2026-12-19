@@ -232,13 +232,16 @@ export async function deleteSlot(user, id) {
 async function myProfile(user, db = pool) {
   const { rows } = await db.query(
     `SELECT u.bio, u.is_verified, t.years_of_experience, t.is_active, t.rating_cache,
-            t.company_id, t.pending_company_id,
+            t.company_id, c.company_name, t.pending_company_id, pc.company_name AS pending_company_name,
             coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills
                       WHERE technician_id = t.user_id), ARRAY[]::text[]) AS skills,
             coalesce((SELECT array_agg(qualification ORDER BY qualification)
                       FROM technician_qualifications
                       WHERE technician_id = t.user_id), ARRAY[]::text[]) AS qualifications
-     FROM technicians t JOIN users u ON u.user_id = t.user_id
+     FROM technicians t
+     JOIN users u ON u.user_id = t.user_id
+     LEFT JOIN companies c ON c.user_id = t.company_id
+     LEFT JOIN companies pc ON pc.user_id = t.pending_company_id
      WHERE t.user_id = $1`,
     [user.user_id],
   );
@@ -292,6 +295,79 @@ export async function updateMyTechnicianProfile(user, patch) {
           [user.user_id, patch.qualifications],
         );
       }
+    }
+    return { technician: await myProfile(user, client) };
+  });
+}
+
+// Technician company affiliation (D-118): request to join a company (company must
+// approve via POST /companies/me/technicians) or leave/cancel freely at any time.
+export async function requestJoinCompany(user, body) {
+  const companyId = Number(body.company_id);
+  if (!Number.isInteger(companyId) || companyId <= 0) {
+    throw unprocessable('Choose a company to request joining.', { company_id: 'Choose a company.' });
+  }
+  return withTransaction(async (client) => {
+    const { rows: techRows } = await client.query(
+      'SELECT company_id FROM technicians WHERE user_id = $1 FOR UPDATE',
+      [user.user_id],
+    );
+    if (!techRows[0]) throw notFound('Technician account not found.');
+    if (techRows[0].company_id != null) {
+      throw conflict('Leave your current company before requesting to join another.');
+    }
+    const { rows: compRows } = await client.query(
+      `SELECT c.user_id FROM companies c JOIN users u ON u.user_id = c.user_id
+       WHERE c.user_id = $1 AND u.is_active AND c.company_type IN ('technician_only', 'both')`,
+      [companyId],
+    );
+    if (!compRows[0]) {
+      throw unprocessable('That company does not employ technicians.', {
+        company_id: 'Choose an active company that employs technicians.',
+      });
+    }
+    await client.query(
+      'UPDATE technicians SET pending_company_id = $2 WHERE user_id = $1',
+      [user.user_id, companyId],
+    );
+    const { rows: uRows } = await client.query(
+      'SELECT first_name, last_name FROM users WHERE user_id = $1',
+      [user.user_id],
+    );
+    const techName = uRows[0] ? `${uRows[0].first_name} ${uRows[0].last_name}`.trim() : 'A technician';
+    await client.query(
+      `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'technician_join_requested', $2::jsonb)`,
+      [companyId, JSON.stringify({ technician_id: user.user_id, technician_name: techName })],
+    );
+    return { technician: await myProfile(user, client) };
+  });
+}
+
+export async function leaveCompany(user) {
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT company_id, pending_company_id FROM technicians WHERE user_id = $1 FOR UPDATE',
+      [user.user_id],
+    );
+    if (!rows[0]) throw notFound('Technician account not found.');
+    const prevCompanyId = rows[0].company_id;
+    if (prevCompanyId == null && rows[0].pending_company_id == null) {
+      throw conflict('You are already working as a freelancer with no pending request.');
+    }
+    await client.query(
+      'UPDATE technicians SET company_id = NULL, pending_company_id = NULL WHERE user_id = $1',
+      [user.user_id],
+    );
+    if (prevCompanyId != null) {
+      const { rows: uRows } = await client.query(
+        'SELECT first_name, last_name FROM users WHERE user_id = $1',
+        [user.user_id],
+      );
+      const techName = uRows[0] ? `${uRows[0].first_name} ${uRows[0].last_name}`.trim() : 'A technician';
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'technician_left_company', $2::jsonb)`,
+        [prevCompanyId, JSON.stringify({ technician_id: user.user_id, technician_name: techName })],
+      );
     }
     return { technician: await myProfile(user, client) };
   });

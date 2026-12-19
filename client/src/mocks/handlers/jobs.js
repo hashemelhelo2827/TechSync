@@ -281,7 +281,7 @@ export const jobHandlers = [
     if (!['open', 'assigned'].includes(r.status)) return fail(422, 'Work has started, so this request can no longer be cancelled. Contact support.')
     for (const b of t.bids) if (b.request_id === r.service_request_id && b.status === 'pending') b.status = 'rejected'
     const payment = paymentOf(t, r)
-    if (payment?.status === 'held') { payment.status = 'refunded'; returnRedemption(t, payment) }
+    if (payment?.status === 'pending' || payment?.status === 'held') { payment.status = 'refunded'; returnRedemption(t, payment) }
     r.slot_id = null
     r.status = 'cancelled'
     addEvent(t, r, 'cancelled', id)
@@ -347,13 +347,21 @@ export const jobHandlers = [
     // A reward (D-075) lowers what the customer pays; the escrow amount stays the accepted bid, paid in full.
     const { redemption, message } = usableRedemption(t, id, body.redemption_id, 'services')
     if (message) return fail(422, message, { redemption_id: message })
+    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : ''
     const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id: null, service_request_id: r.service_request_id, payer_user_id: id,
       payee_technician_id: technicianIdOf(t, r), payee_company_id: null, amount: acceptedBid(t, r).proposed_price,
-      method: body.method, status: 'held', created_at: now(),
+      method: body.method, status: ref ? 'pending' : 'held', reference_number: ref || null, created_at: now(),
     }
     t.payments.push(payment)
     spendRedemption(redemption, payment)
+    if (ref) {
+      for (const s of t.staff) {
+        if (t.users.some((u) => u.user_id === s.user_id && u.is_active)) {
+          notify(t, s.user_id, 'payment_submitted', { payment_id: payment.payment_id, service_request_id: r.service_request_id })
+        }
+      }
+    }
     save()
     return HttpResponse.json({ request: requestDetail(t, r, id) }, { status: 201 })
   }),

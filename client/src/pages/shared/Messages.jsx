@@ -40,6 +40,25 @@ export default function Messages() {
     chats: byLatest([chat, ...d.chats.filter((c) => c.session_id !== chat.session_id)]),
   })), [setData])
 
+  // Silent background refresh of the conversation list every 3 s while visible (D-116).
+  useEffect(() => {
+    const controller = new AbortController()
+    const poll = () => {
+      if (document.visibilityState === 'hidden') return
+      api('/chats', { signal: controller.signal }).then((d) => setData(d)).catch(() => {})
+    }
+    const timer = setInterval(poll, 3_000)
+    const onVisible = () => { if (document.visibilityState === 'visible') poll() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', poll)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', poll)
+    }
+  }, [setData])
+
   if (list.error && !list.data) return <LoadError error={list.error} onRetry={list.reload} />
   if (!list.data) return <Loading label="Loading conversations…" />
 
@@ -140,10 +159,32 @@ function startedBy(c) {
 
 function Thread({ chatId, onChat, onBack, onRestart }) {
   const res = useApi(`/chats/${chatId}/messages`)
+  const { setData } = res
   const [notice, setNotice] = useState('')
   // Opening a conversation reads it, and sending changes its last message: pass the server's row back to the list.
   const chat = res.data?.chat
   useEffect(() => { if (chat) onChat(chat) }, [chat, onChat])
+
+  // Silent live refresh of incoming messages every 2.5 s while visible (D-116).
+  useEffect(() => {
+    const controller = new AbortController()
+    const poll = () => {
+      if (document.visibilityState === 'hidden') return
+      api(`/chats/${chatId}/messages`, { signal: controller.signal })
+        .then((d) => setData(d))
+        .catch(() => {})
+    }
+    const timer = setInterval(poll, 2_500)
+    const onVisible = () => { if (document.visibilityState === 'visible') poll() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', poll)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', poll)
+    }
+  }, [chatId, setData])
 
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data) return <section aria-label="Conversation" className={`${frame.clipboard} px-7 py-8`}><FrameArt kind="clipboard" /><Loading label="Loading messages…" /></section>

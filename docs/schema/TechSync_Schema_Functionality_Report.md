@@ -338,6 +338,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `Time` | Simple | D | When it was paid. |
 | | `Status` | Simple | D | Pending, held in escrow, released, refunded. |
 | | `PaymentMethod` | Simple | D | Card, wallet, cash. Only the method is stored, never card data. |
+| | `reference_number` | Simple, nullable | N | Transfer reference number entered by the payer for bank/wallet verification before escrow is held (D-116). |
 | | `PlatformFeeAmount` | Derived | D | `Amount` times the platform fee rate; computed, not stored. |
 | | `service_request_id` | FK, nullable | F | A payment may settle a service, not only an order. Exactly one of this and `Order` is set. |
 | | `Order` (`PayedWith`) | FK, nullable | D | The order a transaction settles. |
@@ -491,7 +492,7 @@ The report keeps the original names; the code uses these table names.
 | 20 | `bids` | `bid_id` bigint identity PK · `request_id` bigint NOT NULL → service_requests ON DELETE CASCADE · `technician_id` bigint NOT NULL → technicians · `estimated_minutes` int NOT NULL · `status` text NOT NULL DEFAULT 'pending' · `bid_type` text NOT NULL · `proposed_price` numeric(12,2) NOT NULL |
 | 21 | `orders` | `order_id` bigint identity PK · `company_id` bigint NOT NULL → companies · `placed_by_user_id` bigint NOT NULL → users · `total_price` numeric(12,2) NOT NULL DEFAULT 0 · `status` text NOT NULL DEFAULT 'placed' · `location_governorate`, `location_district`, `location_city`, `location_street` text · `order_date` timestamptz NOT NULL DEFAULT now() · UNIQUE (`order_id`, `company_id`) |
 | 22 | `order_items` | `order_id` bigint → orders ON DELETE CASCADE · `part_id` bigint → parts ON DELETE RESTRICT · `company_id` bigint NOT NULL · `qty` int NOT NULL · `unit_price_at_order` numeric(12,2) NOT NULL · PK (`order_id`, `part_id`) · FK (`order_id`, `company_id`) → orders · FK (`company_id`, `part_id`) → company_parts |
-| 23 | `payments` | `payment_id` bigint identity PK · `order_id` bigint NULL → orders · `service_request_id` bigint NULL → service_requests · `payer_user_id` bigint NOT NULL → users · `payee_technician_id` bigint NULL → technicians · `payee_company_id` bigint NULL → companies · `amount` numeric(12,2) NOT NULL · `method` text NOT NULL · `status` text NOT NULL · `created_at` timestamptz NOT NULL DEFAULT now() |
+| 23 | `payments` | `payment_id` bigint identity PK · `order_id` bigint NULL → orders · `service_request_id` bigint NULL → service_requests · `payer_user_id` bigint NOT NULL → users · `payee_technician_id` bigint NULL → technicians · `payee_company_id` bigint NULL → companies · `amount` numeric(12,2) NOT NULL · `method` text NOT NULL · `status` text NOT NULL · `reference_number` text NULL · `created_at` timestamptz NOT NULL DEFAULT now() |
 | 24 | `invoices` | `invoice_id` bigint identity PK · `request_id` bigint NOT NULL UNIQUE → service_requests · `technician_id` bigint NOT NULL → technicians · `amount` numeric(12,2) NOT NULL · `status` text NOT NULL DEFAULT 'submitted' · `submitted_at` timestamptz NOT NULL DEFAULT now() |
 | 25 | `reviews` | `review_id` bigint identity PK · `reviewer_id` bigint NOT NULL → users · `rating` smallint NOT NULL · `comment` text · `review_date` timestamptz NOT NULL DEFAULT now() · `customer_id`, `technician_id`, `company_id`, `part_id`, `service_id` bigint NULL · `service_request_id` bigint NULL → service_requests · `order_id` bigint NULL → orders |
 | 26 | `chat_sessions` | `session_id` bigint identity PK · `initiator_id` bigint NOT NULL → users · `receiver_id` bigint NOT NULL → users · `status` text NOT NULL DEFAULT 'open' · `created_at`, `updated_at` timestamptz NOT NULL DEFAULT now() |
@@ -557,7 +558,7 @@ The report keeps the original names; the code uses these table names.
 | `badges.metric` | first_completion, jobs_completed, reviews_written, assets_serviced, jobs_paid, lifetime_points, verified, on_time_percent, service_categories, five_star_streak, dispatch_24h_percent, active_listings, orders_fulfilled, partner_rating |
 | `challenges.metric` | jobs_completed (technicians), reviews_written (everyone), orders_delivered (buyers), orders_fulfilled (companies); the metric decides who a challenge is open to |
 | `messages.sender_role` | i, r |
-| `notifications.kind` | bid_received, bid_accepted, booking_accepted, booking_declined, job_completed, payment_released, order_placed, badge_earned, challenge_completed, tier_changed (who receives each, and its `payload`: D-106) |
+| `notifications.kind` | bid_received, bid_accepted, booking_accepted, booking_declined, job_completed, payment_submitted, payment_approved, payment_rejected, payment_released, order_placed, technician_left_company, technician_join_requested, badge_earned, challenge_completed, tier_changed (who receives each, and its `payload`: D-106, D-116, D-119) |
 
 ---
 

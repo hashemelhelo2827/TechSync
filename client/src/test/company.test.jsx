@@ -107,6 +107,16 @@ describe('technicians', () => {
     const team = screen.getByRole('table', { name: 'Technicians working for your company' })
     expect(within(team).queryByText('Mahmoud Abdelaziz')).not.toBeInTheDocument()
   })
+
+  it('removes an employed technician and returns them to freelance', async () => {
+    const user = renderApp('/company/technicians', { as: SEED.companyBoth })
+    const team = await screen.findByRole('table', { name: 'Technicians working for your company' })
+    const memberRow = within(team).getByText('Youssef Ibrahim').closest('tr')
+    await user.click(within(memberRow).getByRole('button', { name: 'Remove' }))
+    await user.click(within(memberRow).getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('Youssef Ibrahim was removed from your company and is now a freelancer.')).toBeInTheDocument()
+    expect(within(team).queryByText('Youssef Ibrahim')).not.toBeInTheDocument()
+  })
 })
 
 describe('reviews', () => {
