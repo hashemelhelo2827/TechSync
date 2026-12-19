@@ -33,6 +33,17 @@ export async function companyOf(user, needs, db = pool) {
   return company;
 }
 
+// Active companies that employ technicians (for technician join requests, D-117).
+export async function listEmployers() {
+  const { rows } = await pool.query(
+    `SELECT c.user_id, c.company_name, c.business_category, u.address_governorate
+     FROM companies c JOIN users u ON u.user_id = c.user_id
+     WHERE u.is_active AND c.company_type IN ('technician_only', 'both')
+     ORDER BY c.company_name, c.user_id`,
+  );
+  return { companies: rows };
+}
+
 // --- profile ---------------------------------------------------------------
 
 async function profile(userId, db = pool) {

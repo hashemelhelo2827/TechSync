@@ -11,6 +11,10 @@ export const companiesRouter = Router();
 
 companiesRouter.use(requireAuth);
 
+companiesRouter.get('/employers', async (_req, res) => {
+  res.status(200).json(await company.listEmployers());
+});
+
 companiesRouter.get('/me', async (req, res) => {
   res.status(200).json(await company.getProfile(req.user));
 });

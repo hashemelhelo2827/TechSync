@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { BadgeCheck, Plus, X } from 'lucide-react'
+import { BadgeCheck, Building2, LogOut, Plus, Send, X } from 'lucide-react'
 import Field from '../../components/ui/Field.jsx'
 import Hex from '../../components/ui/Hex.jsx'
 import Notice from '../../components/ui/Notice.jsx'
@@ -25,13 +25,21 @@ export default function Profile() {
   const { user } = useAuth()
   const mine = useApi('/me/technician')
   const pub = useApi(`/technicians/${user.user_id}`)
-  const failed = [mine, pub].find((p) => p.error && !p.data)
-  if (failed) return <LoadError error={failed.error} onRetry={() => { mine.reload(); pub.reload() }} />
-  if (!mine.data || !pub.data) return <Loading label="Loading your profile…" />
+  const employers = useApi('/companies/employers')
+  const failed = [mine, pub, employers].find((p) => p.error && !p.data)
+  if (failed) return <LoadError error={failed.error} onRetry={() => { mine.reload(); pub.reload(); employers.reload() }} />
+  if (!mine.data || !pub.data || !employers.data) return <Loading label="Loading your profile…" />
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:items-start">
-      <ProfileForm technician={mine.data.technician} onSaved={(technician) => mine.setData({ technician })} />
+      <div className="flex flex-col gap-5">
+        <ProfileForm technician={mine.data.technician} onSaved={(technician) => mine.setData({ technician })} />
+        <CompanyAffiliation
+          technician={mine.data.technician}
+          companies={employers.data.companies}
+          onChanged={(technician) => { mine.setData({ technician }); pub.reload() }}
+        />
+      </div>
       <Reviews reviews={pub.data.reviews} rating={mine.data.technician.rating_cache} />
     </div>
   )
@@ -73,7 +81,13 @@ function ProfileForm({ technician: t, onSaved }) {
             {fullName(user)}
             {t.is_verified && <BadgeCheck className="size-4.5 text-accent" aria-label="Verified" />}
           </h2>
-          <p className="text-[13px] text-muted">{t.company_id ? 'Works for a company' : 'Freelance'}.</p>
+          <p className="text-[13px] text-muted">
+            {t.company_id
+              ? `Works for ${t.company_name ?? 'a company'}.`
+              : t.pending_company_id
+                ? `Freelance · waiting for approval from ${t.pending_company_name ?? 'a company'}.`
+                : 'Freelance.'}
+          </p>
         </div>
         <label className="flex cursor-pointer items-center gap-3 rounded-full bg-card px-4 py-2 text-sm shadow-tile">
           <span>{active ? 'Taking new work' : 'Not taking work'}</span>
@@ -134,6 +148,130 @@ function ListEditor({ label, hint, values, onChange, tone }) {
         <button type="button" onClick={add} className={button.chip} aria-label={`Add ${label.toLowerCase()}`}><Plus aria-hidden="true" />Add</button>
       </div>
     </fieldset>
+  )
+}
+
+// Company affiliation (D-117): a technician can leave their company freely at any time to become a freelancer,
+// or request to join an employing company (which must approve the request before linking them).
+function CompanyAffiliation({ technician: t, companies, onChanged }) {
+  const { updateUser } = useAuth()
+  const [selectedId, setSelectedId] = useState('')
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState({ text: '', failed: false })
+
+  const leaveOrCancel = async () => {
+    setBusy(true)
+    setNotice({ text: '', failed: false })
+    try {
+      const wasEmployed = Boolean(t.company_id)
+      const { technician } = await api('/me/technician/company', { method: 'DELETE' })
+      onChanged(technician)
+      updateUser({ company_id: null, pending_company_id: null })
+      setConfirmLeave(false)
+      setNotice({
+        text: wasEmployed ? 'You left the company and are now working as a freelancer.' : 'Join request cancelled.',
+        failed: false,
+      })
+    } catch (e) {
+      setNotice({ text: e.message, failed: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const requestJoin = async (e) => {
+    e.preventDefault()
+    if (!selectedId) {
+      setNotice({ text: 'Choose a company first.', failed: true })
+      return
+    }
+    setBusy(true)
+    setNotice({ text: '', failed: false })
+    try {
+      const { technician } = await api('/me/technician/company', { method: 'POST', body: { company_id: Number(selectedId) } })
+      onChanged(technician)
+      updateUser({ pending_company_id: technician.pending_company_id })
+      setSelectedId('')
+      setNotice({ text: `Join request sent to ${technician.pending_company_name ?? 'the company'}. Waiting for their approval.`, failed: false })
+    } catch (err) {
+      setNotice({ text: err.message, failed: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="company-affiliation-title" className={`${frame.caliper} is-deep`}>
+      <FrameArt kind="caliper" />
+      <TileHeader id="company-affiliation-title" title="Company affiliation" />
+      <div className="px-6 pb-6">
+        {t.company_id ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] bg-panel-solid px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <Building2 className="size-5 text-accent" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-medium">Works for {t.company_name ?? 'a company'}</p>
+                <p className="text-xs text-muted">You can leave at any time to become a freelancer.</p>
+              </div>
+            </div>
+            {confirmLeave ? (
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={busy} onClick={leaveOrCancel} className={`${button.danger} h-8 rounded-full px-3 text-xs`}>
+                  {busy ? 'Leaving…' : 'Confirm leave'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirmLeave(false)} className={`${button.chip} h-8 px-3 text-xs`}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirmLeave(true)} className={`${button.danger} h-8 rounded-full px-3 text-xs`}>
+                <LogOut className="size-3.5" aria-hidden="true" />Leave company
+              </button>
+            )}
+          </div>
+        ) : t.pending_company_id ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] bg-panel-solid px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <Building2 className="size-5 text-brass" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-medium">Waiting for approval from {t.pending_company_name ?? 'a company'}</p>
+                <p className="text-xs text-muted">The company must approve your request before you are linked to them.</p>
+              </div>
+            </div>
+            <button type="button" disabled={busy} onClick={leaveOrCancel} className={`${button.chip} h-8 px-3 text-xs`}>
+              {busy ? 'Cancelling…' : 'Cancel request'}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={requestJoin} className="flex flex-col gap-3 rounded-[14px] bg-panel-solid px-4 py-4">
+            <div>
+              <p className="text-sm font-medium">Working as a freelancer</p>
+              <p className="text-xs text-muted">Want to join a company? Send a join request — the company must approve you first.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+                aria-label="Choose a company to request joining"
+                className="h-9 min-w-52 flex-1 rounded-md border border-line bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <option value="">Select a company…</option>
+                {companies.map((c) => (
+                  <option key={c.user_id} value={c.user_id}>
+                    {c.company_name}{c.address_governorate ? ` (${c.address_governorate})` : ''}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" disabled={busy || !selectedId} className={`${button.accent} h-9 rounded-full px-4 text-xs`}>
+                <Send className="size-3.5" aria-hidden="true" />{busy ? 'Sending…' : 'Request to join'}
+              </button>
+            </div>
+          </form>
+        )}
+        {notice.text && <div className="mt-3"><Notice {...notice} /></div>}
+      </div>
+    </section>
   )
 }
 

@@ -75,6 +75,26 @@ function inventoryErrors(body, { partial = false } = {}) {
 }
 
 export const companyHandlers = [
+  http.get('*/companies/employers', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const companies = t.companies
+      .filter((c) => EMPLOYS.includes(c.company_type) && t.users.some((u) => u.user_id === c.user_id && u.is_active))
+      .map((c) => {
+        const u = t.users.find((x) => x.user_id === c.user_id)
+        return {
+          user_id: c.user_id,
+          company_name: c.company_name,
+          business_category: c.business_category,
+          address_governorate: u?.address_governorate ?? null,
+        }
+      })
+      .sort((a, b) => a.company_name.localeCompare(b.company_name))
+    return HttpResponse.json({ companies })
+  }),
+
   http.get('*/companies/me', async ({ request }) => {
     await delay()
     const { error, user, company } = me(request)

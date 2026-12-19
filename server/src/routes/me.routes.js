@@ -36,6 +36,14 @@ meRouter.put(
   },
 );
 
+meRouter.post('/technician/company', requireType('technician'), async (req, res) => {
+  res.status(200).json(await technicians.requestJoinCompany(req.user, req.body ?? {}));
+});
+
+meRouter.delete('/technician/company', requireType('technician'), async (req, res) => {
+  res.status(200).json(await technicians.leaveCompany(req.user));
+});
+
 meRouter.get('/stats', requireType('technician'), async (req, res) => {
   res.status(200).json(await technicians.getMyStats(req.user));
 });
