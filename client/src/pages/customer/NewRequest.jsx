@@ -24,14 +24,15 @@ export default function NewRequest() {
   const technicianId = params.get('technician')
   const catalog = useApi('/services')
   const profile = useApi(technicianId ? `/technicians/${technicianId}` : null)
+  const assets = useApi('/me/assets')
 
   const failed = catalog.error ?? profile.error
   if (failed) return <LoadError error={failed} onRetry={() => { catalog.reload(); profile.reload() }} />
   if (catalog.loading || profile.loading) return <Loading label="Loading the form…" />
-  return <RequestForm catalog={catalog.data} booking={profile.data} slotId={params.get('slot') ?? ''} />
+  return <RequestForm catalog={catalog.data} booking={profile.data} slotId={params.get('slot') ?? ''} assets={assets.data?.assets ?? []} />
 }
 
-function RequestForm({ catalog, booking, slotId }) {
+function RequestForm({ catalog, booking, slotId, assets }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const slots = booking?.slots ?? []
@@ -42,6 +43,7 @@ function RequestForm({ catalog, booking, slotId }) {
       location_governorate: user.address_governorate ?? '', location_district: user.address_district ?? '',
       location_city: user.address_city ?? '', location_street: user.address_street ?? '',
       slot_id: slots.some((s) => String(s.slot_id) === slotId) ? slotId : String(slots[0]?.slot_id ?? ''),
+      asset_id: '',
     },
   })
   const err = (n) => errors[n]?.message
@@ -53,7 +55,12 @@ function RequestForm({ catalog, booking, slotId }) {
     .sort((a, b) => a.label.localeCompare(b.label))
 
   const onSubmit = async (values) => {
-    const body = { ...values, service_id: Number(values.service_id), slot_id: direct ? Number(values.slot_id) : null }
+    const body = {
+      ...values,
+      service_id: Number(values.service_id),
+      slot_id: direct ? Number(values.slot_id) : null,
+      ...(values.asset_id ? { asset_id: Number(values.asset_id) } : {}),
+    }
     try {
       const { request } = await api('/requests', { method: 'POST', body })
       navigate(`/customer/requests/${request.service_request_id}`, {
@@ -88,6 +95,20 @@ function RequestForm({ catalog, booking, slotId }) {
           )
         )}
         <SelectField label="Service" placeholder="Choose a service" options={services} error={err('service_id')} {...register('service_id')} />
+        {assets.length > 0 && (
+          <SelectField
+            label="Vehicle or appliance (optional)"
+            placeholder="None selected"
+            options={assets.map((a) => ({
+              value: String(a.asset_id),
+              label: a.asset_type === 'vehicle'
+                ? `${[a.make ?? a.brand, a.model, a.year].filter(Boolean).join(' ') || 'Vehicle'} · ${a.plate_number}`
+                : [a.appliance_type, a.brand, a.model].filter(Boolean).join(' · '),
+            }))}
+            error={err('asset_id')}
+            {...register('asset_id')}
+          />
+        )}
         <div className="grid gap-x-4 sm:grid-cols-2">
           <SelectField label="How urgent" options={PRIORITIES} error={err('priority_level')} {...register('priority_level')} />
           <Field label="Budget in EGP (optional)" inputMode="decimal" hint={direct ? undefined : 'Helps technicians price their bids.'} error={err('budget')} {...register('budget')} />
