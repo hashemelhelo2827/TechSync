@@ -8,7 +8,7 @@ import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/tx.js';
-import { conflict, notFound, unprocessable } from '../utils/errors.js';
+import { conflict, forbidden, notFound, unprocessable } from '../utils/errors.js';
 import { persons } from './chats.service.js';
 import { loadAllUserRows, loadUserRow, toPublicUser } from './user.service.js';
 import { paymentBonuses, paymentDiscounts, requestViews } from './views.js';
@@ -435,4 +435,84 @@ export async function moveTicket(me, id, body) {
     );
     return { ticket: (await ticketViews(db, updated))[0] };
   });
+}
+
+// --- platform receiving payment accounts (D-121) ----------------------------
+// Stored on the oldest active admin's `staff` row so only the oldest active
+// admin can edit them while every user reads the same live DB values.
+
+const DEFAULT_ACCOUNTS = {
+  bank_label: 'TechSync Bank Account (CIB Egypt)',
+  bank_account: 'EG38 0010 0123 0000 0010 0045 8921 0',
+  wallet_label: 'TechSync Vodafone Cash / Wallet',
+  wallet_number: '0100 912 5083',
+};
+
+async function oldestActiveAdmin(db = pool) {
+  const { rows } = await db.query(
+    `SELECT s.user_id, s.receiving_bank_label, s.receiving_bank_account,
+            s.receiving_wallet_label, s.receiving_wallet_number
+     FROM staff s
+     JOIN users u ON u.user_id = s.user_id
+     WHERE s.role = 'admin' AND u.is_active
+     ORDER BY u.created_at ASC, u.user_id ASC
+     LIMIT 1`,
+  );
+  return rows[0] ?? null;
+}
+
+const accountsFromRow = (row) => ({
+  bank_label: row?.receiving_bank_label || DEFAULT_ACCOUNTS.bank_label,
+  bank_account: row?.receiving_bank_account || DEFAULT_ACCOUNTS.bank_account,
+  wallet_label: row?.receiving_wallet_label || DEFAULT_ACCOUNTS.wallet_label,
+  wallet_number: row?.receiving_wallet_number || DEFAULT_ACCOUNTS.wallet_number,
+});
+
+export async function getPaymentAccounts(user) {
+  const owner = await oldestActiveAdmin(pool);
+  return {
+    accounts: accountsFromRow(owner),
+    owner_admin_id: owner ? Number(owner.user_id) : null,
+    can_edit: Boolean(owner && user?.user_type === 'staff' && Number(owner.user_id) === Number(user.user_id)),
+  };
+}
+
+export async function updatePaymentAccounts(user, body) {
+  const owner = await oldestActiveAdmin(pool);
+  if (!owner || Number(owner.user_id) !== Number(user.user_id)) {
+    throw forbidden('Only the oldest active admin can edit the platform payment accounts.');
+  }
+  const fields = {};
+  for (const [k, label] of [
+    ['bank_label', 'a bank account label'],
+    ['bank_account', 'a bank account or IBAN'],
+    ['wallet_label', 'a wallet label'],
+    ['wallet_number', 'a wallet phone number'],
+  ]) {
+    if (blank(body[k])) fields[k] = `Enter ${label}.`;
+  }
+  if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
+
+  const { rows } = await pool.query(
+    `UPDATE staff
+     SET receiving_bank_label = $2,
+         receiving_bank_account = $3,
+         receiving_wallet_label = $4,
+         receiving_wallet_number = $5
+     WHERE user_id = $1
+     RETURNING user_id, receiving_bank_label, receiving_bank_account,
+               receiving_wallet_label, receiving_wallet_number`,
+    [
+      owner.user_id,
+      clean(body.bank_label),
+      clean(body.bank_account),
+      clean(body.wallet_label),
+      clean(body.wallet_number),
+    ],
+  );
+  return {
+    accounts: accountsFromRow(rows[0]),
+    owner_admin_id: Number(owner.user_id),
+    can_edit: true,
+  };
 }

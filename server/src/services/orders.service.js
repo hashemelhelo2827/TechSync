@@ -112,7 +112,10 @@ export async function placeOrder(user, body) {
       ],
     );
 
-    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : '';
+    const ref =
+      body.method !== 'cash' && typeof body.reference_number === 'string'
+        ? body.reference_number.trim()
+        : '';
     if (ref) {
       const { rows: paid } = await client.query(
         `UPDATE payments SET status = 'pending', reference_number = $2
