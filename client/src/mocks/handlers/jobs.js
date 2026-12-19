@@ -245,10 +245,16 @@ export const jobHandlers = [
         slot = candidates[0].slot
       }
     }
+    let assetId = null
+    if (!blank(body.asset_id)) {
+      const a = (t.assets ?? []).find((x) => x.asset_id === Number(body.asset_id) && x.owner_customer_id === id)
+      if (!a) fields.asset_id = 'Choose one of your saved vehicles or appliances.'
+      else assetId = a.asset_id
+    }
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
 
     const r = {
-      service_request_id: nextId(t.service_requests, 'service_request_id'), customer_id: id, asset_id: null,
+      service_request_id: nextId(t.service_requests, 'service_request_id'), customer_id: id, asset_id: assetId,
       service_id: Number(body.service_id), slot_id: slot?.slot_id ?? null, status: 'open',
       request_type: slot ? 'direct' : 'posted', priority_level: body.priority_level,
       location_governorate: clean(body.location_governorate), location_district: clean(body.location_district),

@@ -19,6 +19,7 @@ const PAGES = {
     technicians: lazy(() => import('./pages/customer/SearchTechnicians.jsx')),
     companies: lazy(() => import('./pages/customer/Companies.jsx')),
     requests: lazy(() => import('./pages/customer/MyRequests.jsx')),
+    assets: lazy(() => import('./pages/customer/AssetsFamily.jsx')),
     parts: lazy(() => import('./pages/shared/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     payments: lazy(() => import('./pages/shared/MyPayments.jsx')),

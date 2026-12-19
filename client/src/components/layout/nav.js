@@ -1,5 +1,5 @@
 import {
-  Award, Boxes, Building2, CalendarClock, ChartColumn, ClipboardList, FileBarChart, Inbox, LayoutDashboard,
+  Award, Boxes, Building2, CalendarClock, Car, ChartColumn, ClipboardList, FileBarChart, Inbox, LayoutDashboard,
   LifeBuoy, MessageSquare, Package, Scale, Search, Settings, ShieldCheck, Star, UserRound, Users,
   Wallet, Wrench,
 } from 'lucide-react'
@@ -20,6 +20,7 @@ export const NAV = {
     { path: 'technicians', label: 'Find a technician', Icon: Search, covers: 'Customer functionalities 2, 4 and 5' },
     { path: 'companies', label: 'Companies', Icon: Building2, covers: 'Browse companies, chat and book services (D-123)' },
     { path: 'requests', label: 'My requests', Icon: ClipboardList, covers: 'Customer functionalities 3, 5, 6, 7 and 8' },
+    { path: 'assets', label: 'Assets & family', Icon: Car, covers: 'Manage vehicles, household appliances and family links (D-124)' },
     { path: 'parts', label: 'Parts catalog', Icon: Boxes, covers: 'Ordering parts (report §5 item 24, DECISIONS D-078)' },
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Customer functionality 9' },
     { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Customer functionalities 7 and 9' },

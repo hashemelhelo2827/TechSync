@@ -173,8 +173,10 @@ function CompanyBookingPanel({ company: c }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const catalog = useApi('/services')
+  const assetsRes = useApi('/me/assets')
   const [form, setForm] = useState({
     service_id: '',
+    asset_id: '',
     priority_level: 'normal',
     location_governorate: user.address_governorate ?? '',
     location_street: user.address_street ?? '',
@@ -199,6 +201,7 @@ function CompanyBookingPanel({ company: c }) {
         body: {
           company_id: c.user_id,
           service_id: Number(form.service_id),
+          ...(form.asset_id ? { asset_id: Number(form.asset_id) } : {}),
           priority_level: form.priority_level,
           location_governorate: form.location_governorate,
           location_street: form.location_street.trim(),
@@ -214,6 +217,7 @@ function CompanyBookingPanel({ company: c }) {
   }
 
   const services = catalog.data?.services ?? []
+  const assets = assetsRes.data?.assets ?? []
 
   return (
     <section aria-labelledby="book-company-title" className={`${frame.tower} is-deep p-6 lg:sticky lg:top-6`}>
@@ -231,6 +235,21 @@ function CompanyBookingPanel({ company: c }) {
           onChange={set('service_id')}
           error={errors.service_id}
         />
+        {assets.length > 0 && (
+          <SelectField
+            label="Vehicle or appliance (optional)"
+            placeholder="None selected"
+            options={assets.map((a) => ({
+              value: String(a.asset_id),
+              label: a.asset_type === 'vehicle'
+                ? `${[a.make ?? a.brand, a.model, a.year].filter(Boolean).join(' ') || 'Vehicle'} · ${a.plate_number}`
+                : [a.appliance_type, a.brand, a.model].filter(Boolean).join(' · '),
+            }))}
+            value={form.asset_id}
+            onChange={set('asset_id')}
+            error={errors.asset_id}
+          />
+        )}
         <SelectField
           label="Priority"
           options={PRIORITIES}

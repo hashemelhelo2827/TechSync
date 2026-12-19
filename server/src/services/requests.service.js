@@ -103,18 +103,29 @@ export async function createRequest(user, body) {
       }
     }
 
+    let assetId = null;
+    if (body.asset_id != null) {
+      const { rows: assetRows } = await client.query(
+        'SELECT asset_id FROM assets WHERE asset_id = $1 AND owner_customer_id = $2',
+        [body.asset_id, user.user_id],
+      );
+      if (!assetRows[0]) fields.asset_id = 'Choose one of your saved vehicles or appliances.';
+      else assetId = assetRows[0].asset_id;
+    }
+
     if (Object.keys(fields).length) {
       throw unprocessable('Some details need fixing.', fields);
     }
 
     const { rows } = await client.query(
       `INSERT INTO service_requests
-         (customer_id, service_id, slot_id, request_type, priority_level,
+         (customer_id, asset_id, service_id, slot_id, request_type, priority_level,
           location_governorate, location_district, location_city, location_street, budget)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         user.user_id,
+        assetId,
         body.service_id,
         slotId,
         slotId ? 'direct' : 'posted',

@@ -28,6 +28,7 @@ export const requestSchema = z.object({
   location_city: optionalText,
   location_street: z.string().trim().min(1, 'Enter the street and building.'),
   slot_id: z.string().optional(),
+  asset_id: z.string().optional(),
 })
 
 // Technician functionality 4: a bid. bids.proposed_price and estimated_minutes, both above zero.
