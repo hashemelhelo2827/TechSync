@@ -291,7 +291,7 @@ export const technicianHandlers = [
     t.orders.push(order)
     t.order_items.push(...items)
     notify(t, company.user_id, 'order_placed', { order_id }, order.order_date)
-    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : ''
+    const ref = body.method !== 'cash' && typeof body.reference_number === 'string' ? body.reference_number.trim() : ''
     const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id, service_request_id: null, payer_user_id: id,
       payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method,

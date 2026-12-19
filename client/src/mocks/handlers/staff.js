@@ -234,6 +234,72 @@ export const staffHandlers = [
     return HttpResponse.json({ payments })
   }),
 
+  // Platform receiving accounts stored on the oldest active admin's staff row (D-122).
+  http.get('*/payments/accounts', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const meUser = t.users.find((u) => u.user_id === id)
+    const admins = t.staff
+      .filter((s) => s.role === 'admin')
+      .map((s) => ({ s, u: t.users.find((u) => u.user_id === s.user_id) }))
+      .filter((x) => x.u?.is_active)
+      .sort((a, b) => a.u.created_at.localeCompare(b.u.created_at) || a.u.user_id - b.u.user_id)
+    const owner = admins[0]?.s ?? null
+    return HttpResponse.json({
+      accounts: {
+        bank_label: owner?.receiving_bank_label || 'TechSync Bank Account (CIB Egypt)',
+        bank_account: owner?.receiving_bank_account || 'EG38 0010 0123 0000 0010 0045 8921 0',
+        wallet_label: owner?.receiving_wallet_label || 'TechSync Vodafone Cash / Wallet',
+        wallet_number: owner?.receiving_wallet_number || '0100 912 5083',
+      },
+      owner_admin_id: owner?.user_id ?? null,
+      can_edit: Boolean(owner && meUser?.user_type === 'staff' && owner.user_id === id),
+    })
+  }),
+
+  http.put('*/staff/payment-accounts', async ({ request }) => {
+    await delay()
+    const { t, id, error } = staffMe(request)
+    if (error) return error
+    const admins = t.staff
+      .filter((s) => s.role === 'admin')
+      .map((s) => ({ s, u: t.users.find((u) => u.user_id === s.user_id) }))
+      .filter((x) => x.u?.is_active)
+      .sort((a, b) => a.u.created_at.localeCompare(b.u.created_at) || a.u.user_id - b.u.user_id)
+    const owner = admins[0]?.s ?? null
+    if (!owner || owner.user_id !== id) {
+      return fail(403, 'Only the oldest active admin can edit the platform payment accounts.')
+    }
+    const b = await request.json()
+    const fields = {}
+    for (const [k, label] of [
+      ['bank_label', 'a bank account label'],
+      ['bank_account', 'a bank account or IBAN'],
+      ['wallet_label', 'a wallet label'],
+      ['wallet_number', 'a wallet phone number'],
+    ]) {
+      if (blank(b[k])) fields[k] = `Enter ${label}.`
+    }
+    if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
+    owner.receiving_bank_label = clean(b.bank_label)
+    owner.receiving_bank_account = clean(b.bank_account)
+    owner.receiving_wallet_label = clean(b.wallet_label)
+    owner.receiving_wallet_number = clean(b.wallet_number)
+    save()
+    return HttpResponse.json({
+      accounts: {
+        bank_label: owner.receiving_bank_label,
+        bank_account: owner.receiving_bank_account,
+        wallet_label: owner.receiving_wallet_label,
+        wallet_number: owner.receiving_wallet_number,
+      },
+      owner_admin_id: owner.user_id,
+      can_edit: true,
+    })
+  }),
+
   // Staff approves or rejects a pending bank/wallet transfer payment (D-116).
   http.patch('*/staff/payments/:id', async ({ request, params }) => {
     await delay()

@@ -7,7 +7,7 @@ import { rewardRows } from './rewards.js'
 // Seed accounts have no password: the fake API lets them sign in with any password (see DemoAccounts).
 
 // Bump when the seed's shape changes, so browsers drop fake data saved by an older version.
-export const SEED_VERSION = 13
+export const SEED_VERSION = 14
 
 const at = '2026-11-02T09:00:00.000Z'
 const user = (user_id, user_type, first_name, last_name, email, phone_number, address_governorate, extra = {}) => ({
@@ -38,7 +38,16 @@ export function seed() {
       user(15, 'customer', 'Khaled', 'Shawky', 'khaled.shawky@techsync.test', '012 5566 7788', 'Qalyubia'),
     ],
     staff: [
-      { user_id: 1, role: 'admin', privilege: 'standard', department_shift: 'Operations, day shift' },
+      {
+        user_id: 1,
+        role: 'admin',
+        privilege: 'full',
+        department_shift: 'Operations, day shift',
+        receiving_bank_label: 'TechSync Bank Account (CIB Egypt)',
+        receiving_bank_account: 'EG38 0010 0123 0000 0010 0045 8921 0',
+        receiving_wallet_label: 'TechSync Vodafone Cash / Wallet',
+        receiving_wallet_number: '0100 912 5083',
+      },
     ],
     customers: [
       { user_id: 3, preferred_language: 'en' },

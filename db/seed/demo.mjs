@@ -215,6 +215,21 @@ async function createAdmin(client, t, row, hash, ids) {
     `UPDATE users SET address_governorate = $2, is_verified = $3, is_active = $4, created_at = $5, updated_at = $6 WHERE user_id = $1`,
     [rows[0].id, row.address_governorate, row.is_verified, row.is_active, row.created_at, row.updated_at],
   );
+  if (s.receiving_bank_account || s.receiving_wallet_number) {
+    await client.query(
+      `UPDATE staff
+       SET receiving_bank_label = $2, receiving_bank_account = $3,
+           receiving_wallet_label = $4, receiving_wallet_number = $5
+       WHERE user_id = $1`,
+      [
+        rows[0].id,
+        s.receiving_bank_label ?? null,
+        s.receiving_bank_account ?? null,
+        s.receiving_wallet_label ?? null,
+        s.receiving_wallet_number ?? null,
+      ],
+    );
+  }
   ids.users ??= new Map();
   ids.users.set(row.user_id, rows[0].id);
 }

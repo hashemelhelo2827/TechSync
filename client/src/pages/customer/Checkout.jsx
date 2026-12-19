@@ -41,6 +41,7 @@ export default function Checkout() {
   const { id } = useParams()
   const { data, error, loading, reload } = useApi(`/requests/${id}`)
   const rewards = useApi('/rewards')
+  const accountsRes = useApi('/payments/accounts')
   const navigate = useNavigate()
   const [method, setMethod] = useState('card')
   const [referenceNumber, setReferenceNumber] = useState('')
@@ -80,7 +81,13 @@ export default function Checkout() {
       setState({ busy: false, error: err.message, refError: err.fields?.reference_number ?? '' })
     }
   }
-  const activeMethod = METHODS.find((m) => m.value === method) ?? METHODS[0]
+  const liveAccounts = accountsRes.data?.accounts
+  const methods = METHODS.map((m) => (
+    m.value === 'card'
+      ? { ...m, accountLabel: liveAccounts?.bank_label ?? m.accountLabel, accountValue: liveAccounts?.bank_account ?? m.accountValue }
+      : { ...m, accountLabel: liveAccounts?.wallet_label ?? m.accountLabel, accountValue: liveAccounts?.wallet_number ?? m.accountValue }
+  ))
+  const activeMethod = methods.find((m) => m.value === method) ?? methods[0]
 
   return (
     <div className="flex flex-col gap-5">
@@ -113,7 +120,7 @@ export default function Checkout() {
             <fieldset>
               <legend className="text-[15px] font-semibold">Pay with</legend>
               <div className="mt-4 flex flex-col gap-2.5">
-                {METHODS.map((m) => (
+                {methods.map((m) => (
                   <label key={m.value} className="flex cursor-pointer items-center gap-3.5 rounded-[14px] border border-line p-4 has-checked:border-accent has-checked:bg-accent-soft/60 has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
                     <input type="radio" name="method" value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} className="sr-only" />
                     <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-accent-soft text-accent-text" aria-hidden="true"><m.Icon className="size-4.5" /></span>
