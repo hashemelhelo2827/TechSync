@@ -19,3 +19,26 @@ export async function hash(password) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password))
   return `mock-sha256:${[...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')}`
 }
+
+// Trigram similarity matching mirroring PostgreSQL pg_trgm word_similarity (D-123).
+function trigrams(str) {
+  const s = `  ${String(str).toLowerCase().trim()} `
+  const out = new Set()
+  for (let i = 0; i <= s.length - 3; i++) out.add(s.slice(i, i + 3))
+  return out
+}
+
+export function trgmMatch(haystack, needle, threshold = 0.35) {
+  if (!needle) return true
+  if (!haystack) return false
+  const h = String(haystack).toLowerCase()
+  const n = String(needle).toLowerCase().trim()
+  if (!n) return true
+  if (h.includes(n)) return true
+  const nt = trigrams(n)
+  if (!nt.size) return false
+  const ht = trigrams(h)
+  let shared = 0
+  for (const g of nt) if (ht.has(g)) shared++
+  return shared / nt.size >= threshold
+}

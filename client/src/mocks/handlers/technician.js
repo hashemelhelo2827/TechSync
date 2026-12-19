@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
-import { blank, clean, currentUserId, fail } from './http.js'
+import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
 import { buyerOrder } from './account.js'
 import { spendRedemption, usableRedemption } from '../rewards.js'
 import { serviceOf, technicianIdOf } from './jobs.js'
@@ -244,7 +244,7 @@ export const technicianHandlers = [
         const company = t.companies.find((c) => c.user_id === cp.company_id)
         return { ...part, company: { user_id: company.user_id, company_name: company.company_name }, unit_price: cp.unit_price, stock_qty: cp.stock_qty }
       })
-      .filter((i) => !q || [i.name, i.brand, i.model_number, i.company.company_name].some((v) => v?.toLowerCase().includes(q)))
+      .filter((i) => !q || [i.name, i.brand, i.model_number, i.company.company_name].some((v) => trgmMatch(v, q)))
       .sort((a, b) => a.name.localeCompare(b.name) || a.unit_price - b.unit_price)
     return HttpResponse.json({ items })
   }),

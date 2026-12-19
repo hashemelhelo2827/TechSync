@@ -44,6 +44,105 @@ export async function listEmployers() {
   return { companies: rows };
 }
 
+// Public company directory with pg_trgm typo-tolerant search (D-123).
+export async function listPublicCompanies(query = {}) {
+  const q = typeof query.q === 'string' ? query.q.trim() : '';
+  const governorate =
+    typeof query.governorate === 'string' && query.governorate.trim()
+      ? query.governorate.trim()
+      : null;
+  const conditions = ['u.is_active'];
+  const values = [];
+  if (q) {
+    values.push(q);
+    const p = `$${values.length}`;
+    conditions.push(`(
+      c.company_name ILIKE '%' || ${p} || '%'
+      OR word_similarity(${p}, c.company_name) >= 0.35
+      OR coalesce(c.business_category, '') ILIKE '%' || ${p} || '%'
+      OR word_similarity(${p}, coalesce(c.business_category, '')) >= 0.35
+    )`);
+  }
+  if (governorate) {
+    values.push(governorate);
+    conditions.push(`u.address_governorate = $${values.length}`);
+  }
+  const { rows } = await pool.query(
+    `SELECT c.user_id, c.company_name, c.company_type, c.business_category, c.website,
+            u.address_governorate, u.bio, u.is_verified, u.created_at,
+            (SELECT count(*)::int FROM technicians t JOIN users tu ON tu.user_id = t.user_id
+             WHERE t.company_id = c.user_id AND t.is_active AND tu.is_active) AS technician_count,
+            (SELECT count(*)::int FROM technician_slots ts
+             JOIN technicians t ON t.user_id = ts.technician_id
+             JOIN users tu ON tu.user_id = t.user_id
+             WHERE t.company_id = c.user_id AND t.is_active AND tu.is_active
+               AND NOT ts.is_blocked AND ts.start_time > now()
+               AND NOT EXISTS (SELECT 1 FROM service_requests r WHERE r.slot_id = ts.slot_id)) AS free_slots_count,
+            (SELECT count(*)::int FROM company_parts cp
+             WHERE cp.company_id = c.user_id AND cp.is_listed AND cp.stock_qty > 0) AS parts_count,
+            (SELECT round(avg(r.rating)::numeric, 2) FROM reviews r WHERE r.company_id = c.user_id) AS rating_avg,
+            (SELECT count(*)::int FROM reviews r WHERE r.company_id = c.user_id) AS review_count
+     FROM companies c
+     JOIN users u ON u.user_id = c.user_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY rating_avg DESC NULLS LAST, technician_count DESC, c.company_name`,
+    values,
+  );
+  return { companies: rows };
+}
+
+// Public company profile for customers/users to inspect, chat with, and book services (D-123).
+export async function getPublicCompany(id) {
+  const numId = Number(id);
+  if (!Number.isInteger(numId) || numId <= 0) throw notFound('No company with that id.');
+  const { rows } = await pool.query(
+    `SELECT c.user_id, c.company_name, c.company_type, c.business_category, c.website,
+            u.first_name, u.last_name, u.address_governorate, u.address_city, u.bio, u.is_verified, u.created_at,
+            (SELECT round(avg(r.rating)::numeric, 2) FROM reviews r WHERE r.company_id = c.user_id) AS rating_avg,
+            (SELECT count(*)::int FROM reviews r WHERE r.company_id = c.user_id) AS review_count
+     FROM companies c
+     JOIN users u ON u.user_id = c.user_id
+     WHERE c.user_id = $1 AND u.is_active`,
+    [numId],
+  );
+  if (!rows[0]) throw notFound('No company with that id.');
+  const [techs, parts, reviews] = await Promise.all([
+    pool.query(
+      `SELECT u.user_id, u.first_name, u.last_name, u.address_governorate, u.is_verified,
+              t.years_of_experience, t.rating_cache,
+              coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills s WHERE s.technician_id = t.user_id), '{}') AS skills,
+              (SELECT min(ts.start_time) FROM technician_slots ts
+               WHERE ts.technician_id = t.user_id AND NOT ts.is_blocked AND ts.start_time > now()
+                 AND NOT EXISTS (SELECT 1 FROM service_requests r WHERE r.slot_id = ts.slot_id)) AS next_free_slot
+       FROM technicians t JOIN users u ON u.user_id = t.user_id
+       WHERE t.company_id = $1 AND t.is_active AND u.is_active
+       ORDER BY t.rating_cache DESC NULLS LAST, u.user_id`,
+      [numId],
+    ),
+    pool.query(
+      `SELECT p.part_id, p.name, p.brand, p.model_number, cp.unit_price, cp.stock_qty
+       FROM company_parts cp JOIN parts p ON p.part_id = cp.part_id
+       WHERE cp.company_id = $1 AND cp.is_listed
+       ORDER BY p.name`,
+      [numId],
+    ),
+    pool.query(
+      `SELECT r.review_id, r.rating, r.comment, r.review_date,
+              jsonb_build_object('user_id', u.user_id, 'user_type', u.user_type, 'first_name', u.first_name, 'last_name', u.last_name) AS reviewer
+       FROM reviews r JOIN users u ON u.user_id = r.reviewer_id
+       WHERE r.company_id = $1
+       ORDER BY r.review_date DESC, r.review_id DESC`,
+      [numId],
+    ),
+  ]);
+  return {
+    company: rows[0],
+    technicians: techs.rows,
+    parts: parts.rows,
+    reviews: reviews.rows,
+  };
+}
+
 // --- profile ---------------------------------------------------------------
 
 async function profile(userId, db = pool) {

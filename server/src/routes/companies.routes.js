@@ -11,6 +11,10 @@ export const companiesRouter = Router();
 
 companiesRouter.use(requireAuth);
 
+companiesRouter.get('/', async (req, res) => {
+  res.status(200).json(await company.listPublicCompanies(req.query));
+});
+
 companiesRouter.get('/employers', async (_req, res) => {
   res.status(200).json(await company.listEmployers());
 });
@@ -62,4 +66,8 @@ companiesRouter.get('/me/reviews', async (req, res) => {
 
 companiesRouter.get('/me/sales', async (req, res) => {
   res.status(200).json(await company.sales(req.user));
+});
+
+companiesRouter.get('/:id', async (req, res) => {
+  res.status(200).json(await company.getPublicCompany(req.params.id));
 });
