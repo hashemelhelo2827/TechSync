@@ -12,6 +12,17 @@ const blank = (v) => v === undefined || v === null || String(v).trim() === '';
 const clean = (v) => (blank(v) ? null : String(v).trim());
 const int = (v) => (typeof v === 'number' ? v : blank(v) ? NaN : Number(v));
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+const parseId = (v, max = Number.MAX_SAFE_INTEGER) => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : 0;
+};
+const validPrice = (raw, n) =>
+  !blank(raw) &&
+  /^\d+(?:\.\d{1,2})?$/.test(String(raw).trim()) &&
+  Number.isFinite(n) &&
+  n >= 0 &&
+  n <= 1_000_000;
+const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const checked = (fields, values) => {
   if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
   return values;
@@ -70,7 +81,7 @@ export async function createCategory(body) {
 export async function updateCategory(id, body) {
   return withTransaction(async (db) => {
     await db.query('LOCK TABLE categories IN SHARE ROW EXCLUSIVE MODE');
-    const current = await lockRow(db, 'categories', 'category_id', Number(id) || 0, 'There is no category with that number.');
+    const current = await lockRow(db, 'categories', 'category_id', parseId(id, 32_767), 'There is no category with that number.');
     const v = await checkCategory(db, { ...current, ...body }, current);
     const { rows } = await db.query(
       'UPDATE categories SET name = $2, default_duration_minutes = $3 WHERE category_id = $1 RETURNING *',
@@ -83,7 +94,7 @@ export async function updateCategory(id, body) {
 
 export async function deleteCategory(id) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'categories', 'category_id', Number(id) || 0, 'There is no category with that number.');
+    const current = await lockRow(db, 'categories', 'category_id', parseId(id, 32_767), 'There is no category with that number.');
     if (await count(db, 'SELECT count(*)::int AS n FROM services WHERE category_id = $1', current.category_id)) {
       throw conflict('Move or remove the services in this category before deleting it.');
     }
@@ -107,7 +118,7 @@ async function checkService(db, body) {
   }
   if (!v.name) fields.name = 'Give the service a name.';
   else if (v.name.length > 100) fields.name = 'Keep the name to 100 characters.';
-  if (!(v.base_price >= 0 && v.base_price <= 1_000_000) || Number.isNaN(v.base_price) || Math.round(v.base_price * 100) !== v.base_price * 100) {
+  if (!validPrice(body.base_price, v.base_price)) {
     fields.base_price = 'Enter a price from 0 with at most two decimals.';
   }
   if (v.estimated_duration_minutes !== null && !whole(v.estimated_duration_minutes, 1, 10_000)) {
@@ -140,7 +151,7 @@ export async function createService(body) {
 
 export async function updateService(id, body) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'services', 'service_id', Number(id) || 0, 'There is no service with that number.');
+    const current = await lockRow(db, 'services', 'service_id', parseId(id), 'There is no service with that number.');
     const v = await checkService(db, { ...current, ...body });
     const { rows } = await db.query(
       'UPDATE services SET category_id = $2, name = $3, base_price = $4, estimated_duration_minutes = $5 WHERE service_id = $1 RETURNING *',
@@ -153,7 +164,7 @@ export async function updateService(id, body) {
 
 export async function deleteService(id) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'services', 'service_id', Number(id) || 0, 'There is no service with that number.');
+    const current = await lockRow(db, 'services', 'service_id', parseId(id), 'There is no service with that number.');
     if (await count(db, 'SELECT count(*)::int AS n FROM service_requests WHERE service_id = $1', current.service_id)) {
       throw conflict('This service has service requests and cannot be deleted.');
     }
@@ -207,7 +218,7 @@ export async function createPart(body) {
 
 export async function updatePart(id, body) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'parts', 'part_id', Number(id) || 0, 'There is no part with that number.');
+    const current = await lockRow(db, 'parts', 'part_id', parseId(id), 'There is no part with that number.');
     const v = checkPart({ ...current, ...body });
     const { rows } = await db.query(
       'UPDATE parts SET name = $2, colour = $3, weight_grams = $4, brand = $5, model_number = $6 WHERE part_id = $1 RETURNING *',
@@ -220,7 +231,7 @@ export async function updatePart(id, body) {
 
 export async function deletePart(id) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'parts', 'part_id', Number(id) || 0, 'There is no part with that number.');
+    const current = await lockRow(db, 'parts', 'part_id', parseId(id), 'There is no part with that number.');
     if (await count(db, 'SELECT count(*)::int AS n FROM order_items WHERE part_id = $1', current.part_id)) {
       throw conflict('This part appears in past orders and cannot be deleted.');
     }
@@ -238,8 +249,11 @@ async function checkTier(db, body, current) {
   const v = {
     tier_name: clean(body.tier_name),
     min_lifetime_points: int(body.min_lifetime_points),
-    privileges: body.privileges && typeof body.privileges === 'object' ? body.privileges : {},
+    privileges: plainObject(body.privileges) ? body.privileges : {},
   };
+  if (body.privileges !== undefined && body.privileges !== null && !plainObject(body.privileges)) {
+    fields.privileges = 'Privileges must be a JSON object.';
+  }
   if (!v.tier_name) fields.tier_name = 'Give the tier a name.';
   else if (v.tier_name.length > 40) fields.tier_name = 'Keep the name to 40 characters.';
   else if ((await db.query('SELECT 1 FROM tiers WHERE lower(tier_name) = lower($1) AND tier_name <> $2', [v.tier_name, current?.tier_name ?? ''])).rows.length) {
@@ -273,7 +287,7 @@ export async function createTier(body) {
 export async function updateTier(name, body) {
   return withTransaction(async (db) => {
     await db.query('LOCK TABLE tiers IN SHARE ROW EXCLUSIVE MODE');
-    const current = await lockRow(db, 'tiers', 'tier_name', decodeURIComponent(name), 'There is no tier with that name.');
+    const current = await lockRow(db, 'tiers', 'tier_name', name, 'There is no tier with that name.');
     const v = await checkTier(db, { ...current, ...body }, current);
     const { rows } = await db.query(
       'UPDATE tiers SET tier_name = $2, min_lifetime_points = $3, privileges = $4 WHERE tier_name = $1 RETURNING *',
@@ -285,7 +299,7 @@ export async function updateTier(name, body) {
 
 export async function deleteTier(name) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'tiers', 'tier_name', decodeURIComponent(name), 'There is no tier with that name.');
+    const current = await lockRow(db, 'tiers', 'tier_name', name, 'There is no tier with that name.');
     await db.query('DELETE FROM tiers WHERE tier_name = $1', [current.tier_name]);
   });
 }
@@ -338,7 +352,7 @@ export async function createPointRule(body) {
 export async function updatePointRule(id, body) {
   return withTransaction(async (db) => {
     await db.query('LOCK TABLE point_rules IN SHARE ROW EXCLUSIVE MODE');
-    const current = await lockRow(db, 'point_rules', 'rule_id', Number(id) || 0, 'There is no point rule with that number.');
+    const current = await lockRow(db, 'point_rules', 'rule_id', parseId(id, 32_767), 'There is no point rule with that number.');
     const v = await checkPointRule(db, { ...current, ...body }, current);
     const { rows } = await db.query(
       'UPDATE point_rules SET action = $2, base_points = $3, daily_cap = $4, applies_to_role = $5, is_penalty = $6 WHERE rule_id = $1 RETURNING *',
@@ -350,7 +364,7 @@ export async function updatePointRule(id, body) {
 
 export async function deletePointRule(id) {
   return withTransaction(async (db) => {
-    const current = await lockRow(db, 'point_rules', 'rule_id', Number(id) || 0, 'There is no point rule with that number.');
+    const current = await lockRow(db, 'point_rules', 'rule_id', parseId(id, 32_767), 'There is no point rule with that number.');
     if (await count(db, 'SELECT count(*)::int AS n FROM points_ledger WHERE rule_id = $1', current.rule_id)) {
       throw conflict('Ledger entries reference this rule, so it cannot be deleted.');
     }
