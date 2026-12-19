@@ -127,42 +127,55 @@ function DeleteButton({ what, blocked, onDelete }) {
 // --- categories (report §3.12 row 13) ---------------------------------------
 
 function Categories({ item, open, setNotice }) {
-  const { data, error, loading, reload } = useApi('/staff/categories')
-  if (loading) return <Loading label="Loading categories" />
-  if (error) return <LoadError error={error} onRetry={reload} />
+  const res = useApi('/staff/categories')
+  if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
+  if (!res.data) return <Loading label="Loading categories…" />
 
-  const categories = data.categories
-  const selected = item === 'new' ? 'new' : categories.find((c) => String(c.category_id) === item) ?? null
+  const categories = res.data.categories
+  const current = item === 'new' ? null : categories.find((c) => String(c.category_id) === item)
 
   const columns = [
-    { key: 'name', label: 'Category', render: (c) => <span className="font-medium">{c.name}</span> },
-    { key: 'default_duration_minutes', label: 'Default duration', align: 'right', render: (c) => `${number(c.default_duration_minutes)} min` },
-    { key: 'service_count', label: 'Services', align: 'right', render: (c) => number(c.service_count) },
+    {
+      key: 'name',
+      header: 'Category',
+      sort: (c) => c.name,
+      cell: (c) => (
+        <button
+          type="button"
+          onClick={() => { setNotice(''); open(c.category_id) }}
+          aria-current={current?.category_id === c.category_id || undefined}
+          className="cursor-pointer text-left font-medium underline-offset-2 hover:underline aria-[current]:underline"
+        >
+          {c.name}
+        </button>
+      ),
+    },
+    { key: 'default_duration_minutes', header: 'Default duration', align: 'right', sort: (c) => c.default_duration_minutes, cell: (c) => `${number(c.default_duration_minutes)} min` },
+    { key: 'service_count', header: 'Services', align: 'right', sort: (c) => c.service_count, cell: (c) => number(c.service_count) },
   ]
 
   return (
     <Split
       list={(
         <>
+          <AddTile onClick={() => { setNotice(''); open('new') }} title="New category" note="Create a new service category and its fallback duration." className="self-start" />
           <Table
             caption="Service categories"
             columns={columns}
             rows={categories}
             rowKey={(c) => c.category_id}
-            activeKey={selected && selected !== 'new' ? selected.category_id : null}
-            onRowClick={(c) => { setNotice(''); open(c.category_id) }}
+            initialSort={{ key: 'name', dir: 'asc' }}
             empty="No categories yet."
           />
-          <AddTile label="Add a category" note="Create a new service category and its fallback duration" onClick={() => { setNotice(''); open('new') }} />
         </>
       )}
-      editor={selected ? (
+      editor={item === 'new' || current ? (
         <CategoryEditor
-          key={selected === 'new' ? 'new' : selected.category_id}
-          category={selected === 'new' ? null : selected}
+          key={item}
+          category={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added category ${next.name}.` : `Saved category ${next.name}.`); reload(); open(next.category_id) }}
-          onDeleted={(gone) => { setNotice(`Deleted category ${gone.name}.`); reload(); open(null) }}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added category ${next.name}.` : `Saved category ${next.name}.`); res.reload(); open(next.category_id) }}
+          onDeleted={(gone) => { setNotice(`Deleted category ${gone.name}.`); res.reload(); open(null) }}
         />
       ) : <Placeholder text="Pick a category to edit or delete it, or add a new one." />}
     />
@@ -211,23 +224,37 @@ function CategoryEditor({ category, onClose, onSaved, onDeleted }) {
 function Services({ item, open, setNotice }) {
   const svcs = useApi('/staff/services')
   const cats = useApi('/staff/categories')
-  if (svcs.loading || cats.loading) return <Loading label="Loading services" />
-  if (svcs.error) return <LoadError error={svcs.error} onRetry={svcs.reload} />
-  if (cats.error) return <LoadError error={cats.error} onRetry={cats.reload} />
+  if (svcs.error && !svcs.data) return <LoadError error={svcs.error} onRetry={svcs.reload} />
+  if (cats.error && !cats.data) return <LoadError error={cats.error} onRetry={cats.reload} />
+  if (!svcs.data || !cats.data) return <Loading label="Loading services…" />
 
   const services = svcs.data.services
   const categories = cats.data.categories
-  const selected = item === 'new' ? 'new' : services.find((s) => String(s.service_id) === item) ?? null
+  const current = item === 'new' ? null : services.find((s) => String(s.service_id) === item)
 
   const columns = [
-    { key: 'name', label: 'Service', render: (s) => <span className="font-medium">{s.name}</span> },
-    { key: 'category_name', label: 'Category', render: (s) => s.category_name },
-    { key: 'base_price', label: 'Base price', align: 'right', render: (s) => money(s.base_price) },
+    {
+      key: 'name',
+      header: 'Service',
+      sort: (s) => s.name,
+      cell: (s) => (
+        <button
+          type="button"
+          onClick={() => { setNotice(''); open(s.service_id) }}
+          aria-current={current?.service_id === s.service_id || undefined}
+          className="cursor-pointer text-left font-medium underline-offset-2 hover:underline aria-[current]:underline"
+        >
+          {s.name}
+        </button>
+      ),
+    },
+    { key: 'category_name', header: 'Category', sort: (s) => s.category_name, cell: (s) => s.category_name },
+    { key: 'base_price', header: 'Base price', align: 'right', sort: (s) => Number(s.base_price), cell: (s) => money(s.base_price) },
     {
       key: 'estimated_duration_minutes',
-      label: 'Duration',
+      header: 'Duration',
       align: 'right',
-      render: (s) => (s.estimated_duration_minutes ? `${number(s.estimated_duration_minutes)} min` : `${number(s.default_duration_minutes)} min (default)`),
+      cell: (s) => (s.estimated_duration_minutes ? `${number(s.estimated_duration_minutes)} min` : `${number(s.default_duration_minutes)} min (default)`),
     },
   ]
 
@@ -235,22 +262,21 @@ function Services({ item, open, setNotice }) {
     <Split
       list={(
         <>
+          <AddTile onClick={() => { setNotice(''); open('new') }} title="New service" note="Add a maintenance service to the customer catalog." className="self-start" />
           <Table
             caption="Catalog services"
             columns={columns}
             rows={services}
             rowKey={(s) => s.service_id}
-            activeKey={selected && selected !== 'new' ? selected.service_id : null}
-            onRowClick={(s) => { setNotice(''); open(s.service_id) }}
+            initialSort={{ key: 'category_name', dir: 'asc' }}
             empty="No services yet."
           />
-          <AddTile label="Add a service" note="Add a maintenance service to the customer catalog" onClick={() => { setNotice(''); open('new') }} />
         </>
       )}
-      editor={selected ? (
+      editor={item === 'new' || current ? (
         <ServiceEditor
-          key={selected === 'new' ? 'new' : selected.service_id}
-          service={selected === 'new' ? null : selected}
+          key={item}
+          service={current}
           categories={categories}
           onClose={() => open(null)}
           onSaved={(next, isNew) => { setNotice(isNew ? `Added service ${next.name}.` : `Saved service ${next.name}.`); svcs.reload(); open(next.service_id) }}
@@ -320,43 +346,56 @@ function ServiceEditor({ service, categories, onClose, onSaved, onDeleted }) {
 // --- parts (report §3.12 row 15) --------------------------------------------
 
 function Parts({ item, open, setNotice }) {
-  const { data, error, loading, reload } = useApi('/staff/parts')
-  if (loading) return <Loading label="Loading parts" />
-  if (error) return <LoadError error={error} onRetry={reload} />
+  const res = useApi('/staff/parts')
+  if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
+  if (!res.data) return <Loading label="Loading parts…" />
 
-  const parts = data.parts
-  const selected = item === 'new' ? 'new' : parts.find((p) => String(p.part_id) === item) ?? null
+  const parts = res.data.parts
+  const current = item === 'new' ? null : parts.find((p) => String(p.part_id) === item)
 
   const columns = [
-    { key: 'name', label: 'Part', render: (p) => <span className="font-medium">{p.name}</span> },
-    { key: 'brand', label: 'Brand', render: (p) => p.brand || '—' },
-    { key: 'model_number', label: 'Model', render: (p) => p.model_number || '—' },
-    { key: 'listing_count', label: 'Suppliers', align: 'right', render: (p) => number(p.listing_count) },
+    {
+      key: 'name',
+      header: 'Part',
+      sort: (p) => p.name,
+      cell: (p) => (
+        <button
+          type="button"
+          onClick={() => { setNotice(''); open(p.part_id) }}
+          aria-current={current?.part_id === p.part_id || undefined}
+          className="cursor-pointer text-left font-medium underline-offset-2 hover:underline aria-[current]:underline"
+        >
+          {p.name}
+        </button>
+      ),
+    },
+    { key: 'brand', header: 'Brand', sort: (p) => p.brand ?? '', cell: (p) => p.brand || '—' },
+    { key: 'model_number', header: 'Model', cell: (p) => p.model_number || '—' },
+    { key: 'listing_count', header: 'Suppliers', align: 'right', sort: (p) => p.listing_count, cell: (p) => number(p.listing_count) },
   ]
 
   return (
     <Split
       list={(
         <>
+          <AddTile onClick={() => { setNotice(''); open('new') }} title="New part" note="Add a replacement part to the master catalog." className="self-start" />
           <Table
             caption="Master parts catalog"
             columns={columns}
             rows={parts}
             rowKey={(p) => p.part_id}
-            activeKey={selected && selected !== 'new' ? selected.part_id : null}
-            onRowClick={(p) => { setNotice(''); open(p.part_id) }}
+            initialSort={{ key: 'name', dir: 'asc' }}
             empty="No parts yet."
           />
-          <AddTile label="Add a part" note="Add a replacement part to the master catalog" onClick={() => { setNotice(''); open('new') }} />
         </>
       )}
-      editor={selected ? (
+      editor={item === 'new' || current ? (
         <PartEditor
-          key={selected === 'new' ? 'new' : selected.part_id}
-          part={selected === 'new' ? null : selected}
+          key={item}
+          part={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added part ${next.name}.` : `Saved part ${next.name}.`); reload(); open(next.part_id) }}
-          onDeleted={(gone) => { setNotice(`Deleted part ${gone.name}.`); reload(); open(null) }}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added part ${next.name}.` : `Saved part ${next.name}.`); res.reload(); open(next.part_id) }}
+          onDeleted={(gone) => { setNotice(`Deleted part ${gone.name}.`); res.reload(); open(null) }}
         />
       ) : <Placeholder text="Pick a part to edit or delete it, or add a new part." />}
     />
