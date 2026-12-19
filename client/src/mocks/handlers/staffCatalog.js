@@ -10,6 +10,13 @@ import { staffMe } from './staff.js'
 const ACCOUNT_ROLES = ['customer', 'technician', 'company', 'staff']
 const int = (v) => (typeof v === 'number' ? v : blank(v) ? NaN : Number(v))
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
+const validPrice = (raw, n) =>
+  !blank(raw) &&
+  /^\d+(?:\.\d{1,2})?$/.test(String(raw).trim()) &&
+  Number.isFinite(n) &&
+  n >= 0 &&
+  n <= 1_000_000
+const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const catView = (t, c) => ({
   ...c,
@@ -119,7 +126,7 @@ export const staffCatalogHandlers = [
     if (!whole(category_id, 1, 32_767) || !t.categories.some((c) => c.category_id === category_id)) fields.category_id = 'Pick a category.'
     if (!name) fields.name = 'Give the service a name.'
     else if (name.length > 100) fields.name = 'Keep the name to 100 characters.'
-    if (!(base_price >= 0 && base_price <= 1_000_000) || Number.isNaN(base_price) || Math.round(base_price * 100) !== base_price * 100) {
+    if (!validPrice(body.base_price, base_price)) {
       fields.base_price = 'Enter a price from 0 with at most two decimals.'
     }
     if (estimated_duration_minutes !== null && !whole(estimated_duration_minutes, 1, 10_000)) {
@@ -147,7 +154,7 @@ export const staffCatalogHandlers = [
     if (!whole(category_id, 1, 32_767) || !t.categories.some((c) => c.category_id === category_id)) fields.category_id = 'Pick a category.'
     if (!name) fields.name = 'Give the service a name.'
     else if (name.length > 100) fields.name = 'Keep the name to 100 characters.'
-    if (!(base_price >= 0 && base_price <= 1_000_000) || Number.isNaN(base_price) || Math.round(base_price * 100) !== base_price * 100) {
+    if (!validPrice(body.base_price, base_price)) {
       fields.base_price = 'Enter a price from 0 with at most two decimals.'
     }
     if (estimated_duration_minutes !== null && !whole(estimated_duration_minutes, 1, 10_000)) {
@@ -264,8 +271,9 @@ export const staffCatalogHandlers = [
     else if (t.tiers.some((x) => x.tier_name.toLowerCase() === tier_name.toLowerCase())) fields.tier_name = 'Another tier already has this name.'
     if (!whole(min_lifetime_points, 0, 1_000_000)) fields.min_lifetime_points = 'Enter whole points from 0 to 1,000,000.'
     else if (t.tiers.some((x) => x.min_lifetime_points === min_lifetime_points)) fields.min_lifetime_points = 'Another tier already uses this threshold.'
+    if (body.privileges !== undefined && body.privileges !== null && !plainObject(body.privileges)) fields.privileges = 'Privileges must be a JSON object.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
-    const tier = { tier_name, min_lifetime_points, privileges: body.privileges ?? {} }
+    const tier = { tier_name, min_lifetime_points, privileges: plainObject(body.privileges) ? body.privileges : {} }
     t.tiers.push(tier)
     save()
     return HttpResponse.json({ tier }, { status: 201 })
@@ -275,7 +283,7 @@ export const staffCatalogHandlers = [
     await delay(120)
     const { t, err } = staffMe(request)
     if (err) return err
-    const key = decodeURIComponent(params.name)
+    const key = params.name
     const current = t.tiers.find((x) => x.tier_name === key)
     if (!current) return fail(404, 'There is no tier with that name.')
     const body = { ...current, ...(await request.json().catch(() => ({}))) }
@@ -287,8 +295,9 @@ export const staffCatalogHandlers = [
     else if (t.tiers.some((x) => x.tier_name.toLowerCase() === tier_name.toLowerCase() && x.tier_name !== current.tier_name)) fields.tier_name = 'Another tier already has this name.'
     if (!whole(min_lifetime_points, 0, 1_000_000)) fields.min_lifetime_points = 'Enter whole points from 0 to 1,000,000.'
     else if (t.tiers.some((x) => x.min_lifetime_points === min_lifetime_points && x.tier_name !== current.tier_name)) fields.min_lifetime_points = 'Another tier already uses this threshold.'
+    if (body.privileges !== undefined && body.privileges !== null && !plainObject(body.privileges)) fields.privileges = 'Privileges must be a JSON object.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
-    Object.assign(current, { tier_name, min_lifetime_points, privileges: body.privileges ?? current.privileges })
+    Object.assign(current, { tier_name, min_lifetime_points, privileges: plainObject(body.privileges) ? body.privileges : {} })
     save()
     return HttpResponse.json({ tier: current })
   }),
@@ -297,7 +306,7 @@ export const staffCatalogHandlers = [
     await delay(120)
     const { t, err } = staffMe(request)
     if (err) return err
-    const key = decodeURIComponent(params.name)
+    const key = params.name
     const idx = t.tiers.findIndex((x) => x.tier_name === key)
     if (idx < 0) return fail(404, 'There is no tier with that name.')
     t.tiers.splice(idx, 1)
