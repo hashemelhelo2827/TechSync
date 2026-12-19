@@ -281,7 +281,7 @@ export const jobHandlers = [
     if (!['open', 'assigned'].includes(r.status)) return fail(422, 'Work has started, so this request can no longer be cancelled. Contact support.')
     for (const b of t.bids) if (b.request_id === r.service_request_id && b.status === 'pending') b.status = 'rejected'
     const payment = paymentOf(t, r)
-    if (payment?.status === 'held') { payment.status = 'refunded'; returnRedemption(t, payment) }
+    if (payment?.status === 'pending' || payment?.status === 'held') { payment.status = 'refunded'; returnRedemption(t, payment) }
     r.slot_id = null
     r.status = 'cancelled'
     addEvent(t, r, 'cancelled', id)

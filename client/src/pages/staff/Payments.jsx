@@ -79,7 +79,7 @@ export default function Payments() {
 
   // Money that went through escrow, by the month it was paid in. A refunded payment went back, so it is left out.
   const months = lastSixMonths().map((m) => {
-    const paid = all.filter((p) => p.status !== 'refunded' && p.created_at.startsWith(m))
+    const paid = all.filter((p) => (p.status === 'held' || p.status === 'released') && p.created_at.startsWith(m))
     return { month: m, amount: total(paid), payments: paid.length }
   })
 

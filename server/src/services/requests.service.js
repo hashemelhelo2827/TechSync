@@ -158,11 +158,11 @@ export async function cancelRequest(user, id) {
       [requestId],
     );
 
-    // A held payment is refunded, and the reward on it goes back to pending
+    // A pending or held payment is refunded, and the reward on it goes back to pending
     // (the points are not returned; the reward is — D-075).
     const payment = await client.query(
       `SELECT payment_id FROM payments
-       WHERE service_request_id = $1 AND status = 'held'`,
+       WHERE service_request_id = $1 AND status IN ('pending', 'held')`,
       [requestId],
     );
     if (payment.rows[0]) {

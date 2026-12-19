@@ -338,6 +338,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `Time` | Simple | D | When it was paid. |
 | | `Status` | Simple | D | Pending, held in escrow, released, refunded. |
 | | `PaymentMethod` | Simple | D | Card, wallet, cash. Only the method is stored, never card data. |
+| | `reference_number` | Simple, nullable | N | Transfer reference number entered by the payer for bank/wallet verification before escrow is held (D-116). |
 | | `PlatformFeeAmount` | Derived | D | `Amount` times the platform fee rate; computed, not stored. |
 | | `service_request_id` | FK, nullable | F | A payment may settle a service, not only an order. Exactly one of this and `Order` is set. |
 | | `Order` (`PayedWith`) | FK, nullable | D | The order a transaction settles. |

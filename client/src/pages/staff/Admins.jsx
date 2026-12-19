@@ -16,7 +16,7 @@ import { dateShort, fullName, statusLabel } from '../../lib/format.js'
 import { adminSchema } from '../../lib/validation/staff.js'
 import { useApi } from '../../lib/useApi.js'
 
-// Admin functionality 2 (report §2.5, D-115): only admins can add (admin or support) or delete staff accounts.
+// Admin functionality 2 (report §2.5, D-116): only admins can add (admin or support) or delete staff accounts.
 // Support staff can view the list but cannot add or remove accounts.
 // GET /staff/users?type=staff, POST /staff/admins, DELETE /staff/admins/:id.
 

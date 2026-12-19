@@ -150,7 +150,7 @@ export const technicianHandlers = [
     return HttpResponse.json({ technician: profileView(t, id) })
   }),
 
-  // Technician company affiliation (D-117): request to join (requires company approval) or leave/cancel freely.
+  // Technician company affiliation (D-118): request to join (requires company approval) or leave/cancel freely.
   http.post('*/me/technician/company', async ({ request }) => {
     await delay()
     const { error, t, id } = me(request, 'technician')

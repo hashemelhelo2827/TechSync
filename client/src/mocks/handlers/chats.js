@@ -64,7 +64,7 @@ function ownSession(t, id, params) {
 }
 
 // Who "Contact support" reaches: distribute across active staff by fewest open
-// conversations, preferring admins on ties (D-115).
+// conversations, preferring admins on ties (D-116).
 function supportDesk(t) {
   const openCount = (uid) =>
     t.chat_sessions.filter((s) => s.status === 'open' && (s.initiator_id === uid || s.receiver_id === uid)).length

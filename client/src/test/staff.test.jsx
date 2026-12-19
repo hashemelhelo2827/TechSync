@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { db } from '../mocks/db.js'
 import { renderApp, SEED } from './utils.jsx'
 
 // The staff desk (DECISIONS D-059, D-063) against the fake API's seed: Admin functionalities 2, 5, 6 and
@@ -112,19 +113,73 @@ describe('staff desk', () => {
 
   it('adds an admin, refusing an email already in use', async () => {
     const user = renderApp('/staff/admins', { as: SEED.staff })
-    const form = await screen.findByRole('form', { name: 'Add an admin' })
+    const form = await screen.findByRole('form', { name: 'Add staff account' })
     await user.type(within(form).getByLabelText('First name'), 'Laila')
     await user.type(within(form).getByLabelText('Last name'), 'Fawzy')
     await user.type(within(form).getByLabelText('Email'), 'nour.hassan@techsync.test')
     await user.type(within(form).getByLabelText('Phone number'), '011 2020 3030')
+    await user.click(within(form).getByLabelText(/Admin account/))
     await user.type(within(form).getByLabelText('Password'), 'staffdesk1')
     await user.type(within(form).getByLabelText('Type the password again'), 'staffdesk1')
-    await user.click(within(form).getByRole('button', { name: 'Add admin' }))
+    await user.click(within(form).getByRole('button', { name: 'Add staff account' }))
     expect(await within(form).findByText('An account already uses this email.')).toBeInTheDocument()
     await user.clear(within(form).getByLabelText('Email'))
     await user.type(within(form).getByLabelText('Email'), 'laila.fawzy@techsync.test')
-    await user.click(within(form).getByRole('button', { name: 'Add admin' }))
-    expect(await screen.findByText('Laila Fawzy can now sign in with the email and password you set.')).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Add staff account' }))
+    expect(await screen.findByText('Laila Fawzy (Admin) can now sign in with the email and password you set.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Laila Fawzy' })).toBeInTheDocument()
   }, 20000)
+
+  it('deletes a staff account added by an admin', async () => {
+    const user = renderApp('/staff/admins', { as: SEED.staff })
+    const form = await screen.findByRole('form', { name: 'Add staff account' })
+    await user.type(within(form).getByLabelText('First name'), 'Tamer')
+    await user.type(within(form).getByLabelText('Last name'), 'Samy')
+    await user.type(within(form).getByLabelText('Email'), 'tamer.samy@techsync.test')
+    await user.type(within(form).getByLabelText('Phone number'), '011 4040 5050')
+    await user.type(within(form).getByLabelText('Password'), 'staffdesk1')
+    await user.type(within(form).getByLabelText('Type the password again'), 'staffdesk1')
+    await user.click(within(form).getByRole('button', { name: 'Add staff account' }))
+    expect(await screen.findByText('Tamer Samy (Support) can now sign in with the email and password you set.')).toBeInTheDocument()
+    const row = screen.getByRole('link', { name: 'Tamer Samy' }).closest('tr')
+    await user.click(within(row).getByRole('button', { name: 'Delete' }))
+    await user.click(within(row).getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('Removed staff account Tamer Samy.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Tamer Samy' })).not.toBeInTheDocument()
+  }, 20000)
+
+  it('approves a pending transfer payment and moves it to escrow', async () => {
+    const t = db()
+    const paymentId = Math.max(...t.payments.map((p) => p.payment_id)) + 1
+    t.payments.push({
+      payment_id: paymentId, order_id: null, service_request_id: 4, payer_user_id: SEED.customer,
+      payee_technician_id: SEED.technician, payee_company_id: null, amount: 500,
+      method: 'wallet', status: 'pending', reference_number: 'TXN-APP-1', created_at: new Date().toISOString(),
+    })
+    const user = renderApp('/staff/payments', { as: SEED.staff })
+    await user.click(await screen.findByLabelText(/^Pending/))
+    const row = screen.getByText('TXN-APP-1').closest('tr')
+    await user.click(within(row).getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText(`Payment #${paymentId} approved and held in escrow.`)).toBeInTheDocument()
+    expect(t.payments.find((p) => p.payment_id === paymentId).status).toBe('held')
+  })
+
+  it('rejects a pending order payment, cancels the order, and restores stock', async () => {
+    const t = db()
+    const order = t.orders.find((o) => o.status === 'placed')
+    const line = t.order_items.find((i) => i.order_id === order.order_id)
+    const listing = t.company_parts.find((cp) => cp.company_id === line.company_id && cp.part_id === line.part_id)
+    const stockBefore = listing.stock_qty
+    const payment = t.payments.find((p) => p.order_id === order.order_id)
+    payment.status = 'pending'
+    payment.reference_number = 'TXN-REJ-1'
+    const user = renderApp('/staff/payments', { as: SEED.staff })
+    await user.click(await screen.findByLabelText(/^Pending/))
+    const row = screen.getByText('TXN-REJ-1').closest('tr')
+    await user.click(within(row).getByRole('button', { name: 'Reject' }))
+    expect(await screen.findByText(`Payment #${payment.payment_id} rejected.`)).toBeInTheDocument()
+    expect(payment.status).toBe('refunded')
+    expect(order.status).toBe('cancelled')
+    expect(listing.stock_qty).toBe(stockBefore + line.qty)
+  })
 })

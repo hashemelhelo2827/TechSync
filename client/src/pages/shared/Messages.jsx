@@ -40,7 +40,7 @@ export default function Messages() {
     chats: byLatest([chat, ...d.chats.filter((c) => c.session_id !== chat.session_id)]),
   })), [setData])
 
-  // Silent background refresh of the conversation list every 3 s while visible (D-115).
+  // Silent background refresh of the conversation list every 3 s while visible (D-116).
   useEffect(() => {
     const controller = new AbortController()
     const poll = () => {
@@ -165,7 +165,7 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
   const chat = res.data?.chat
   useEffect(() => { if (chat) onChat(chat) }, [chat, onChat])
 
-  // Silent live refresh of incoming messages every 2.5 s while visible (D-115).
+  // Silent live refresh of incoming messages every 2.5 s while visible (D-116).
   useEffect(() => {
     const controller = new AbortController()
     const poll = () => {

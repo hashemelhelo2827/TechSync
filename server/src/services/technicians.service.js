@@ -300,7 +300,7 @@ export async function updateMyTechnicianProfile(user, patch) {
   });
 }
 
-// Technician company affiliation (D-117): request to join a company (company must
+// Technician company affiliation (D-118): request to join a company (company must
 // approve via POST /companies/me/technicians) or leave/cancel freely at any time.
 export async function requestJoinCompany(user, body) {
   const companyId = Number(body.company_id);

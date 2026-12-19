@@ -220,10 +220,13 @@ export const companyHandlers = [
     if (!(ORDER_STEPS[order.status] ?? []).includes(status)) {
       return fail(422, `A ${order.status} order can't be marked ${status}.`)
     }
+    if ((status === 'shipped' || status === 'delivered') && t.payments.some((p) => p.order_id === order.order_id && p.status === 'pending')) {
+      return fail(422, 'This order’s payment is still waiting for staff approval.')
+    }
     order.status = status
-    // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047).
-    const payment = t.payments.find((p) => p.order_id === order.order_id && p.status === 'held')
-    if (payment && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
+    // The order's payment follows it: released on delivery, refunded on cancellation (DECISIONS D-047, D-116).
+    const payment = t.payments.find((p) => p.order_id === order.order_id && (p.status === 'pending' || p.status === 'held'))
+    if (payment && payment.status === 'held' && status === 'delivered') { payment.status = 'released'; payBonus(t, payment) }
     if (payment && status === 'cancelled') { payment.status = 'refunded'; returnRedemption(t, payment) }
     // sp_place_order took the stock when the order was placed; a cancelled order puts it back.
     if (status === 'cancelled') {

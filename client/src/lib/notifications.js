@@ -27,7 +27,9 @@ export function describe(n, area) {
       }
     case 'payment_rejected':
       return {
-        text: `Your payment #${p.payment_id} was rejected. Check the reference number and try again.`,
+        text: p.service_request_id
+          ? `Your payment #${p.payment_id} was rejected. Check the reference number and try again.`
+          : `Your payment #${p.payment_id} was rejected and order #${p.order_id} was cancelled. Place a new order with a valid reference number.`,
         to: p.service_request_id ? job : `${home}/orders`,
       }
     case 'payment_released':

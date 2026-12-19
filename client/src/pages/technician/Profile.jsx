@@ -151,7 +151,7 @@ function ListEditor({ label, hint, values, onChange, tone }) {
   )
 }
 
-// Company affiliation (D-117): a technician can leave their company freely at any time to become a freelancer,
+// Company affiliation (D-118): a technician can leave their company freely at any time to become a freelancer,
 // or request to join an employing company (which must approve the request before linking them).
 function CompanyAffiliation({ technician: t, companies, onChanged }) {
   const { updateUser } = useAuth()

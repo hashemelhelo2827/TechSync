@@ -62,9 +62,10 @@ describe('customer: post a request and choose a bid', () => {
 
     await user.click(screen.getByRole('link', { name: 'Pay into escrow' }))
     await user.click(await screen.findByLabelText(/Mobile wallet/))
-    await user.click(screen.getByRole('button', { name: /^Pay EGP\s950\.00$/ }))
-    expect(await screen.findByText('Paid. EGP 950.00 is held in escrow until the job is completed.')).toBeInTheDocument()
-    expect(step('Paid into escrow')).toHaveTextContent('EGP 950.00 by wallet')
+    await user.type(screen.getByLabelText('Transfer reference number'), 'TXN-9501')
+    await user.click(screen.getByRole('button', { name: /^Submit payment \(EGP\s950\.00\)$/ }))
+    expect(await screen.findByText(/Transfer reference TXN-9501 submitted/)).toBeInTheDocument()
+    expect(step('Payment pending approval')).toHaveTextContent('EGP 950.00 by wallet, waiting for staff approval')
   })
 
   it('lists what needs doing, and cancels a request that has not started', async () => {

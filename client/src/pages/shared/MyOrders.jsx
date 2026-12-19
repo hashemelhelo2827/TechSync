@@ -101,6 +101,7 @@ function OrderRow({ order: o }) {
                   {o.payment.discount > 0 && <span className="text-muted">, {money(o.payment.discount)} off with a reward</span>}
                 </dd>
                 {o.payment.status === 'held' && <p className="mt-1 text-xs text-muted">The company is paid when the parts arrive.</p>}
+                {o.payment.status === 'pending' && <p className="mt-1 text-xs text-muted">Waiting for TechSync staff to verify your transfer reference.</p>}
               </div>
             )}
           </dl>

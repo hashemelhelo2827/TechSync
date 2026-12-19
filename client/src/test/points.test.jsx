@@ -88,6 +88,7 @@ describe('rewards (D-075)', () => {
     expect(within(cart).getByText('You pay')).toBeInTheDocument()
     await again.selectOptions(within(cart).getByLabelText('Governorate'), 'Giza')
     await again.type(within(cart).getByLabelText('Street and building'), '4 Tahrir St')
+    await again.type(within(cart).getByLabelText('Transfer reference number'), 'TXN-2001')
     await again.click(within(cart).getByRole('button', { name: 'Place order' }))
     expect(await screen.findByText(/placed/)).toBeInTheDocument()
     const t = db()

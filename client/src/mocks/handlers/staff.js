@@ -177,7 +177,7 @@ export const staffHandlers = [
     return HttpResponse.json(detail(t, id))
   }),
 
-  // Admin functionality 2: only admins create/delete staff accounts (admin or support, D-115).
+  // Admin functionality 2: only admins create/delete staff accounts (admin or support, D-116).
   http.post('*/staff/admins', async ({ request }) => {
     await delay()
     const { t, id: meId, error } = staffMe(request)
@@ -234,7 +234,7 @@ export const staffHandlers = [
     return HttpResponse.json({ payments })
   }),
 
-  // Staff approves or rejects a pending bank/wallet transfer payment (D-115).
+  // Staff approves or rejects a pending bank/wallet transfer payment (D-116).
   http.patch('*/staff/payments/:id', async ({ request, params }) => {
     await delay()
     const { t, error } = staffMe(request)
@@ -248,6 +248,16 @@ export const staffHandlers = [
     if (action === 'reject') {
       for (const r of t.redemptions) {
         if (r.payment_id === p.payment_id) { r.status = 'pending'; r.payment_id = null }
+      }
+      if (p.order_id != null) {
+        const order = t.orders.find((o) => o.order_id === p.order_id)
+        if (order && order.status === 'placed') {
+          order.status = 'cancelled'
+          for (const line of t.order_items.filter((i) => i.order_id === order.order_id)) {
+            const row = t.company_parts.find((cp) => cp.company_id === line.company_id && cp.part_id === line.part_id)
+            if (row) row.stock_qty += line.qty
+          }
+        }
       }
     }
     notify(t, p.payer_user_id, action === 'approve' ? 'payment_approved' : 'payment_rejected', {

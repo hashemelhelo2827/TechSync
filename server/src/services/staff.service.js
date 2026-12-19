@@ -21,6 +21,7 @@ const DISPUTE_NEXT = { open: ['investigating', 'resolved', 'rejected'], investig
 const TICKET_NEXT = { open: ['in_progress', 'resolved', 'closed'], in_progress: ['resolved', 'closed'], resolved: ['closed'] };
 
 const personOf = (map, id) => (id == null ? null : (map.get(id) ?? null));
+const parsePosInt = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
 // --- accounts -------------------------------------------------------------
 
@@ -140,7 +141,7 @@ export async function manageAccount(me, id, body) {
   });
 }
 
-// Admin functionality 2: an admin creates another admin or support account (`sp_create_admin`, D-115).
+// Admin functionality 2: an admin creates another admin or support account (`sp_create_admin`, D-116).
 export async function createAdmin(me, body) {
   const fields = {};
   for (const [k, label] of [['first_name', 'a first name'], ['last_name', 'a last name'], ['email', 'an email'], ['phone_number', 'a phone number']]) {
@@ -174,6 +175,13 @@ export async function createAdmin(me, body) {
     const id = rows[0].user_id;
     if (role === 'support') {
       await db.query("UPDATE staff SET role = 'support', privilege = 'standard' WHERE user_id = $1", [id]);
+      await db.query(
+        `UPDATE audit_logs SET after = jsonb_set(after, '{role}', '"support"')
+         WHERE entity_name = 'users' AND entity_id = $1 AND action = 'create_admin'`,
+        [id],
+      );
+    } else {
+      await db.query("UPDATE staff SET privilege = 'full' WHERE user_id = $1", [id]);
     }
     return id;
   });
@@ -182,7 +190,7 @@ export async function createAdmin(me, body) {
 }
 
 export async function deleteAdmin(me, id) {
-  const userId = Number(id) || 0;
+  const userId = parsePosInt(id);
   if (userId === me.user_id) throw unprocessable('You can’t delete your own account.');
   return withTransaction(async (db) => {
     const { rows } = await db.query("SELECT user_id, email FROM users WHERE user_id = $1 AND user_type = 'staff' FOR UPDATE", [userId]);
@@ -238,14 +246,14 @@ export async function listPayments() {
   };
 }
 
-// Staff verifies a pending bank/wallet transfer reference and either holds it in escrow or rejects it (D-115).
+// Staff verifies a pending bank/wallet transfer reference and either holds it in escrow or rejects it (D-116).
 export async function decidePayment(me, id, body) {
   const action = body.action;
   if (!['approve', 'reject'].includes(action)) {
     throw unprocessable('Choose approve or reject.', { action: 'Choose approve or reject.' });
   }
-  return withTransaction(async (db) => {
-    const { rows } = await db.query('SELECT * FROM payments WHERE payment_id = $1 FOR UPDATE', [Number(id) || 0]);
+  const result = await withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM payments WHERE payment_id = $1 FOR UPDATE', [parsePosInt(id)]);
     const p = rows[0];
     if (!p) throw notFound('There is no payment with that number.');
     if (p.status !== 'pending') throw conflict('Only pending payments can be approved or rejected.');
@@ -255,6 +263,20 @@ export async function decidePayment(me, id, body) {
 
     if (action === 'reject') {
       await db.query("UPDATE redemptions SET status = 'pending', payment_id = NULL WHERE payment_id = $1", [p.payment_id]);
+      if (p.order_id != null) {
+        const { rows: cancelled } = await db.query(
+          "UPDATE orders SET status = 'cancelled' WHERE order_id = $1 AND status = 'placed' RETURNING order_id",
+          [p.order_id],
+        );
+        if (cancelled[0]) {
+          await db.query(
+            `UPDATE company_parts cp SET stock_qty = cp.stock_qty + i.qty
+             FROM order_items i
+             WHERE i.order_id = $1 AND cp.company_id = i.company_id AND cp.part_id = i.part_id`,
+            [p.order_id],
+          );
+        }
+      }
     }
 
     const payload = JSON.stringify({
@@ -271,9 +293,10 @@ export async function decidePayment(me, id, body) {
       [me.user_id, `payment_${action}`, 'payments', p.payment_id, JSON.stringify({ status: p.status }), JSON.stringify({ status: nextStatus })],
     );
 
-    const { payments } = await listPayments();
-    return { payment: payments.find((x) => x.payment_id === p.payment_id) ?? { ...p, status: nextStatus } };
+    return { paymentId: p.payment_id, fallback: { ...p, status: nextStatus } };
   });
+  const { payments } = await listPayments();
+  return { payment: payments.find((x) => x.payment_id === result.paymentId) ?? result.fallback };
 }
 
 async function disputeViews(db, disputes) {

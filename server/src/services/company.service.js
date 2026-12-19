@@ -33,7 +33,7 @@ export async function companyOf(user, needs, db = pool) {
   return company;
 }
 
-// Active companies that employ technicians (for technician join requests, D-117).
+// Active companies that employ technicians (for technician join requests, D-118).
 export async function listEmployers() {
   const { rows } = await pool.query(
     `SELECT c.user_id, c.company_name, c.business_category, u.address_governorate
@@ -264,14 +264,23 @@ export async function moveOrder(user, orderId, status) {
     if (!(ORDER_STEPS[order.status] ?? []).includes(status)) {
       throw unprocessable(`A ${order.status} order can't be marked ${status}.`);
     }
+    if (status === 'shipped' || status === 'delivered') {
+      const { rows: pending } = await client.query(
+        "SELECT 1 FROM payments WHERE order_id = $1 AND status = 'pending' FOR UPDATE",
+        [order.order_id],
+      );
+      if (pending[0]) {
+        throw unprocessable('This order’s payment is still waiting for staff approval.');
+      }
+    }
     await client.query('UPDATE orders SET status = $2 WHERE order_id = $1', [order.order_id, status]);
 
-    const { rows: held } = await client.query(
-      "SELECT * FROM payments WHERE order_id = $1 AND status = 'held' FOR UPDATE",
+    const { rows: live } = await client.query(
+      "SELECT * FROM payments WHERE order_id = $1 AND status IN ('pending', 'held') FOR UPDATE",
       [order.order_id],
     );
-    const payment = held[0];
-    if (payment && status === 'delivered') {
+    const payment = live[0];
+    if (payment && payment.status === 'held' && status === 'delivered') {
       await client.query("UPDATE payments SET status = 'released' WHERE payment_id = $1", [payment.payment_id]);
       const { rows: bonus } = await client.query(
         `SELECT r.redemption_id FROM redemptions r JOIN rewards w ON w.reward_id = r.reward_id
@@ -360,7 +369,7 @@ export async function answerTechnician(user, body) {
   return { technician: view, decision: body.decision };
 }
 
-// Dismiss/unlink a technician from the company so they become a freelancer again (D-116).
+// Dismiss/unlink a technician from the company so they become a freelancer again (D-117).
 export async function removeTechnician(user, id) {
   const company = await companyOf(user, 'employs');
   const technicianId = Number(id);

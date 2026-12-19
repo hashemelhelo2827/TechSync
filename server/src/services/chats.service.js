@@ -108,7 +108,7 @@ export async function listChats(user) {
 }
 
 // "Contact support": distribute across active staff by fewest open sessions,
-// preferring admins on ties so no single staff member gets every chat (D-115).
+// preferring admins on ties so no single staff member gets every chat (D-116).
 async function supportDesk(db) {
   const { rows } = await db.query(
     `SELECT s.user_id

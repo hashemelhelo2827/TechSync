@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react'
 
 // Label + input + optional hint + validation message, wired for screen readers.
 // Pass react-hook-form's register(...) result straight through: <Field label="Email" {...register('email')} />
-// Password fields automatically include a click-to-toggle eye button to reveal/hide the text (D-119).
+// Password fields automatically include a click-to-toggle eye button to reveal/hide the text (D-120).
 export default function Field({ label, hint, error, className = '', id, ref, type, ...input }) {
   const auto = useId()
   const fieldId = id ?? auto

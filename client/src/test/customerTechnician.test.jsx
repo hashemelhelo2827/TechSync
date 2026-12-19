@@ -50,11 +50,13 @@ describe('customer: checkout reached out of order', () => {
   it('offers card and mobile wallet, and pays the accepted price', async () => {
     const user = renderApp('/customer/requests/4/pay', { as: SEED.customer })
     expect(await screen.findByRole('heading', { name: "You're paying for" })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /^Card/ })).toBeChecked()
-    expect(screen.queryByRole('radio', { name: /cash/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Bank transfer \/ Card/ })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: /^cash$/i })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('radio', { name: /Bank transfer|Mobile wallet/ })).toHaveLength(2)
     await user.click(screen.getByRole('radio', { name: /^Mobile wallet/ }))
-    await user.click(screen.getByRole('button', { name: /^Pay / }))
-    expect(await screen.findByText(/is held in escrow until the job is completed/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Transfer reference number'), 'TXN-4001')
+    await user.click(screen.getByRole('button', { name: /^Submit payment / }))
+    expect(await screen.findByText(/Waiting for TechSync staff approval before escrow is funded/)).toBeInTheDocument()
   })
 })
 
