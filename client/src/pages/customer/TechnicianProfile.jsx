@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { BadgeCheck, Clock } from 'lucide-react'
+import { BadgeCheck, Building2, Clock } from 'lucide-react'
 import DateStrip from '../../components/domain/DateStrip.jsx'
 import MessageLink from '../../components/domain/MessageLink.jsx'
 import BackLink from '../../components/ui/BackLink.jsx'
@@ -48,7 +48,11 @@ export default function TechnicianProfile() {
                   {name}
                   {t.is_verified && <BadgeCheck className="size-5 shrink-0 text-accent" aria-label="Verified" />}
                 </h2>
-                <p className="text-sm text-muted">{t.company ? `Works for ${t.company.company_name}` : 'Freelance'}, based in {t.address_governorate}</p>
+                <p className="text-sm text-muted">
+                  {t.company ? (
+                    <>Works for <Link to={`/customer/companies/${t.company.user_id}`} className="font-medium text-ink underline underline-offset-2 hover:no-underline">{t.company.company_name}</Link></>
+                  ) : 'Freelance'}, based in {t.address_governorate}
+                </p>
                 {!t.is_verified && <p className="mt-1 text-[13px] text-muted">TechSync hasn't checked this technician's qualifications yet.</p>}
               </div>
               <MessageLink person={{ ...t, user_type: 'technician' }} />
@@ -103,7 +107,7 @@ export default function TechnicianProfile() {
           </section>
         </div>
 
-        <BookingPanel technician={t} slots={slots} />
+        {t.company ? <CompanyRedirectPanel technician={t} /> : <BookingPanel technician={t} slots={slots} />}
       </div>
     </div>
   )
@@ -118,6 +122,30 @@ const longDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeri
 
 // The next seven days as a strip; the chosen day's free times listed under it as a little timeline, after
 // the reference's calendar. Each time opens the request form as a direct booking (Customer functionality 5).
+// Company-employed technicians cannot be booked directly (D-123): customers book through their company,
+// which auto-assigns the nearest available technician in the customer's governorate.
+function CompanyRedirectPanel({ technician: t }) {
+  return (
+    <section aria-labelledby="book-title" className={`${frame.tower} is-deep p-6 lg:sticky lg:top-6`}>
+      <FrameArt kind="tower" />
+      <h2 id="book-title" className="flex items-center gap-2 text-[15px] font-semibold">
+        <Building2 className="size-4 text-accent-text" aria-hidden="true" />
+        Book via {t.company.company_name}
+      </h2>
+      <p className="mt-1.5 text-[13px] text-muted">
+        {t.first_name} works for <strong>{t.company.company_name}</strong>, so requests go through the company.
+        TechSync automatically assigns the nearest available technician from {t.company.company_name} in your governorate.
+      </p>
+      <div className="mt-4 flex flex-col gap-2.5">
+        <Link to={`/customer/companies/${t.company.user_id}`} className={`${button.accent} w-full justify-center rounded-full`}>
+          Open {t.company.company_name} &amp; book
+        </Link>
+        <MessageLink person={{ user_id: t.company.user_id, first_name: t.company.company_name, last_name: '', user_type: 'company' }} />
+      </div>
+    </section>
+  )
+}
+
 function BookingPanel({ technician: t, slots }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date()

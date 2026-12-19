@@ -22,11 +22,24 @@ export async function listParts(query, db = pool) {
      JOIN parts p ON p.part_id = cp.part_id
      JOIN companies c ON c.user_id = cp.company_id
      WHERE cp.is_listed AND c.company_type = ANY($1)
-       AND ($2 = '' OR p.name ILIKE '%' || $2 || '%'
+       AND ($2 = ''
+            OR p.name ILIKE '%' || $2 || '%'
+            OR word_similarity($2, p.name) >= 0.35
             OR coalesce(p.brand, '') ILIKE '%' || $2 || '%'
+            OR word_similarity($2, coalesce(p.brand, '')) >= 0.35
             OR coalesce(p.model_number, '') ILIKE '%' || $2 || '%'
-            OR c.company_name ILIKE '%' || $2 || '%')
-     ORDER BY p.name, cp.unit_price`,
+            OR word_similarity($2, coalesce(p.model_number, '')) >= 0.35
+            OR c.company_name ILIKE '%' || $2 || '%'
+            OR word_similarity($2, c.company_name) >= 0.35)
+     ORDER BY
+       CASE WHEN $2 = '' THEN 0
+            ELSE -GREATEST(
+              word_similarity($2, p.name),
+              word_similarity($2, coalesce(p.brand, '')),
+              word_similarity($2, coalesce(p.model_number, '')),
+              word_similarity($2, c.company_name)
+            ) END,
+       p.name, cp.unit_price`,
     [SELLS, q],
   );
   return { items: rows };

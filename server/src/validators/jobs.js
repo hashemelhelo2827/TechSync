@@ -38,6 +38,7 @@ export const createRequestSchema = z.object({
   location_district: optionalText(80),
   location_city: optionalText(80),
   slot_id: optionalId,
+  company_id: optionalId,
 });
 
 export const cancelRequestSchema = z.object({

@@ -14,6 +14,8 @@ import { FREE_SLOT, TECHNICIAN_OF, loadPersons } from './views.js';
 
 export function parseTechnicianFilters(query) {
   const skill = typeof query.skill === 'string' ? query.skill.trim() : '';
+  const name = typeof query.name === 'string' ? query.name.trim() : '';
+  const company = typeof query.company === 'string' ? query.company.trim() : '';
   const governorate =
     typeof query.governorate === 'string' && query.governorate.trim()
       ? query.governorate
@@ -21,6 +23,8 @@ export function parseTechnicianFilters(query) {
   const minRating = Number(query.min_rating ?? 0);
   return {
     skill: skill || null,
+    name: name || null,
+    company: company || null,
     governorate,
     minRating: Number.isFinite(minRating) && minRating > 0 ? minRating : 0,
     available: query.available === 'true',
@@ -66,10 +70,34 @@ export async function searchTechnicians(filters, db = pool) {
   const values = [];
 
   if (filters.skill) {
-    values.push(`%${filters.skill}%`);
-    conditions.push(`EXISTS (
-      SELECT 1 FROM technician_skills sk
-      WHERE sk.technician_id = t.user_id AND sk.skill ILIKE $${values.length})`);
+    values.push(filters.skill);
+    const p = `$${values.length}`;
+    conditions.push(`(
+      EXISTS (
+        SELECT 1 FROM technician_skills sk
+        WHERE sk.technician_id = t.user_id
+          AND (sk.skill ILIKE '%' || ${p} || '%' OR word_similarity(${p}, sk.skill) >= 0.35)
+      )
+      OR EXISTS (
+        SELECT 1 FROM technician_qualifications q
+        WHERE q.technician_id = t.user_id
+          AND (q.qualification ILIKE '%' || ${p} || '%' OR word_similarity(${p}, q.qualification) >= 0.35)
+      )
+    )`);
+  }
+  if (filters.name) {
+    values.push(filters.name);
+    const p = `$${values.length}`;
+    conditions.push(
+      `((u.first_name || ' ' || u.last_name) ILIKE '%' || ${p} || '%' OR word_similarity(${p}, u.first_name || ' ' || u.last_name) >= 0.35)`,
+    );
+  }
+  if (filters.company) {
+    values.push(filters.company);
+    const p = `$${values.length}`;
+    conditions.push(
+      `(comp.company_name IS NOT NULL AND (comp.company_name ILIKE '%' || ${p} || '%' OR word_similarity(${p}, comp.company_name) >= 0.35))`,
+    );
   }
   if (filters.governorate) {
     values.push(filters.governorate);

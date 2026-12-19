@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
-import { blank, clean, currentUserId, fail } from './http.js'
+import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
 import { discountOf, payBonus, returnRedemption, spendRedemption, usableRedemption } from '../rewards.js'
 
 // Fake job-loop endpoints (PLAN.md §4 "Customer" and "Technician", DECISIONS D-044): search technicians,
@@ -151,13 +151,15 @@ export const jobHandlers = [
     return HttpResponse.json({ categories: t.categories, services: t.services })
   }),
 
-  // Customer functionality 2: search by skill, governorate, rating and availability.
+  // Customer functionality 2: search by skill/qualification, technician name, company, governorate, rating and availability (D-123).
   http.get('*/technicians', async ({ request }) => {
     await delay()
     const { error, t } = me(request)
     if (error) return error
     const q = new URL(request.url).searchParams
-    const skill = q.get('skill')?.trim().toLowerCase()
+    const skill = q.get('skill')?.trim()
+    const name = q.get('name')?.trim()
+    const company = q.get('company')?.trim()
     const governorate = q.get('governorate')
     const minRating = Number(q.get('min_rating') ?? 0)
     const available = q.get('available') === 'true'
@@ -166,7 +168,13 @@ export const jobHandlers = [
     const technicians = t.technicians
       .filter((tech) => tech.is_active && t.users.find((u) => u.user_id === tech.user_id).is_active)
       .map((tech) => technicianCard(t, tech))
-      .filter((c) => !skill || c.skills.some((s) => s.toLowerCase().includes(skill)))
+      .filter((c) => {
+        if (!skill) return true
+        const quals = t.technician_qualifications.filter((x) => x.technician_id === c.user_id).map((x) => x.qualification)
+        return c.skills.some((s) => trgmMatch(s, skill)) || quals.some((x) => trgmMatch(x, skill))
+      })
+      .filter((c) => !name || trgmMatch(`${c.first_name} ${c.last_name}`, name))
+      .filter((c) => !company || (c.company && trgmMatch(c.company.company_name, company)))
       .filter((c) => !governorate || c.address_governorate === governorate)
       .filter((c) => !minRating || (c.rating_cache ?? 0) >= minRating)
       .filter((c) => !available || (c.next_free_slot && c.next_free_slot <= weekAhead))
@@ -208,9 +216,34 @@ export const jobHandlers = [
     if (blank(body.location_governorate)) fields.location_governorate = 'Choose the governorate.'
     if (blank(body.location_street)) fields.location_street = 'Enter the street and building.'
     let slot = null
-    if (!blank(body.slot_id)) {
+    if (!blank(body.slot_id) && !blank(body.company_id)) {
+      fields.slot_id = 'Book either a freelance technician slot or a company, not both.'
+    } else if (!blank(body.slot_id)) {
       slot = t.technician_slots.find((s) => s.slot_id === Number(body.slot_id))
       if (!slot || !isFree(t, slot)) fields.slot_id = 'That time was just taken. Pick another one.'
+      else {
+        const slotTech = t.technicians.find((x) => x.user_id === slot.technician_id)
+        if (slotTech?.company_id != null) fields.slot_id = 'This technician works for a company. Book through their company instead.'
+      }
+    } else if (!blank(body.company_id)) {
+      const compId = Number(body.company_id)
+      const comp = t.companies.find((c) => c.user_id === compId && ['technician_only', 'both'].includes(c.company_type))
+      const compUser = comp && t.users.find((u) => u.user_id === compId && u.is_active)
+      if (!comp || !compUser) {
+        fields.company_id = 'That company does not offer technician services.'
+      } else {
+        const gov = String(body.location_governorate ?? '').trim().toLowerCase()
+        const candidates = t.technicians
+          .filter((x) => x.company_id === compId && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
+          .flatMap((x) => {
+            const u = t.users.find((y) => y.user_id === x.user_id)
+            const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+            return freeSlots(t, x.user_id).map((s) => ({ slot: s, sameGov }))
+          })
+          .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
+        if (!candidates[0]) return fail(409, 'No technician at this company has an open slot right now.')
+        slot = candidates[0].slot
+      }
     }
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
 
