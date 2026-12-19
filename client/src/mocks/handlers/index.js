@@ -7,6 +7,7 @@ import { notificationHandlers } from './notifications.js'
 import { pointHandlers } from './points.js'
 import { reportHandlers } from './reports.js'
 import { staffHandlers } from './staff.js'
+import { staffCatalogHandlers } from './staffCatalog.js'
 import { staffPointHandlers } from './staffPoints.js'
 import { technicianHandlers } from './technician.js'
 
@@ -15,4 +16,4 @@ import { technicianHandlers } from './technician.js'
 // The staff point rules come before pointHandlers: `*/challenges` would also match `/staff/challenges`.
 // The technician's own routes (`/technicians/me/slots`) come before the job loop's `/technicians/:id`.
 // Notifications come early: their paths sit under `/me`.
-export const handlers = [...authHandlers, ...notificationHandlers, ...companyHandlers, ...technicianHandlers, ...accountHandlers, ...jobHandlers, ...reportHandlers, ...staffHandlers, ...staffPointHandlers, ...pointHandlers, ...chatHandlers]
+export const handlers = [...authHandlers, ...notificationHandlers, ...companyHandlers, ...technicianHandlers, ...accountHandlers, ...jobHandlers, ...reportHandlers, ...staffHandlers, ...staffCatalogHandlers, ...staffPointHandlers, ...pointHandlers, ...chatHandlers]

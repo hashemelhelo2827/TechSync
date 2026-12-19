@@ -69,9 +69,7 @@ ${attributes.map((p) => `<section class="attrs"><h2>ER Diagram: attributes, ${es
 <div class="fig">${p.svg}</div></section>`).join('\n')}`
 
     const schemaPage = `<section class="wide"><h2>Database Schema Diagram</h2>
-<p class="lead">The relations as created by the migrations. Underlined, on a tinted row: primary key; PK and FK mark key
-columns. Each arrow runs from a referencing column (open circle) to the primary key it references (arrowhead).
-Constraints are listed in §7.</p>
+<p class="lead">The 40 relations as created by the migrations, in relational schema notation: each relation is a horizontal row of attribute boxes under its table name; underlined attributes are primary keys, and each arrow runs from a foreign key attribute to the primary key it references. Constraints are listed in §7.</p>
 <div class="fig">${schema.svg}</div></section>`
 
     // A new page for each numbered section (## 1. … ## 7.), not for its subsections (## 2.1 …).

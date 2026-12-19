@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import * as staff from '../services/staff.service.js';
 import * as rules from '../services/staffPoints.service.js';
+import * as staffCatalog from '../services/staffCatalog.service.js';
 import { forbidden } from '../utils/errors.js';
 
 const staffOnly = [
@@ -48,6 +49,27 @@ staffRouter.get('/challenges', ok(() => rules.listChallenges()));
 staffRouter.post('/challenges', created((req) => rules.createChallenge(req.body ?? {})));
 staffRouter.patch('/challenges/:id', ok((req) => rules.updateChallenge(req.params.id, req.body ?? {})));
 staffRouter.delete('/challenges/:id', gone((req) => rules.deleteChallenge(req.params.id)));
+
+staffRouter.get('/categories', ok(() => staffCatalog.listCategories()));
+staffRouter.post('/categories', created((req) => staffCatalog.createCategory(req.body ?? {})));
+staffRouter.patch('/categories/:id', ok((req) => staffCatalog.updateCategory(req.params.id, req.body ?? {})));
+staffRouter.delete('/categories/:id', gone((req) => staffCatalog.deleteCategory(req.params.id)));
+staffRouter.get('/services', ok(() => staffCatalog.listServices()));
+staffRouter.post('/services', created((req) => staffCatalog.createService(req.body ?? {})));
+staffRouter.patch('/services/:id', ok((req) => staffCatalog.updateService(req.params.id, req.body ?? {})));
+staffRouter.delete('/services/:id', gone((req) => staffCatalog.deleteService(req.params.id)));
+staffRouter.get('/parts', ok(() => staffCatalog.listParts()));
+staffRouter.post('/parts', created((req) => staffCatalog.createPart(req.body ?? {})));
+staffRouter.patch('/parts/:id', ok((req) => staffCatalog.updatePart(req.params.id, req.body ?? {})));
+staffRouter.delete('/parts/:id', gone((req) => staffCatalog.deletePart(req.params.id)));
+staffRouter.get('/tiers', ok(() => staffCatalog.listTiers()));
+staffRouter.post('/tiers', created((req) => staffCatalog.createTier(req.body ?? {})));
+staffRouter.patch('/tiers/:name', ok((req) => staffCatalog.updateTier(req.params.name, req.body ?? {})));
+staffRouter.delete('/tiers/:name', gone((req) => staffCatalog.deleteTier(req.params.name)));
+staffRouter.get('/point-rules', ok(() => staffCatalog.listPointRules()));
+staffRouter.post('/point-rules', created((req) => staffCatalog.createPointRule(req.body ?? {})));
+staffRouter.patch('/point-rules/:id', ok((req) => staffCatalog.updatePointRule(req.params.id, req.body ?? {})));
+staffRouter.delete('/point-rules/:id', gone((req) => staffCatalog.deletePointRule(req.params.id)));
 
 supportRouter.get('/users/:id', ok((req) => staff.getAccount(req.params.id)));
 supportRouter.get('/requests', ok(() => staff.listRequests()));
