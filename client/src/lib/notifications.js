@@ -34,6 +34,16 @@ export function describe(n, area) {
       return { text: `The payment for job #${request} was released to you.`, to: job }
     case 'order_placed':
       return { text: `New order #${p.order_id} to fulfil.`, to: `${home}/orders` }
+    case 'technician_left_company':
+      return {
+        text: `${p.technician_name ?? 'A technician'} left your company and is now a freelancer.`,
+        to: '/company/technicians',
+      }
+    case 'technician_join_requested':
+      return {
+        text: `${p.technician_name ?? 'A technician'} requested to join your company.`,
+        to: '/company/technicians',
+      }
     case 'badge_earned':
       return { text: `You earned the ${p.name} badge.`, to: `${home}/points` }
     case 'challenge_completed':

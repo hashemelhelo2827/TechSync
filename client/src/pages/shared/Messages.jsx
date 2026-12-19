@@ -48,7 +48,15 @@ export default function Messages() {
       api('/chats', { signal: controller.signal }).then((d) => setData(d)).catch(() => {})
     }
     const timer = setInterval(poll, 3_000)
-    return () => { controller.abort(); clearInterval(timer) }
+    const onVisible = () => { if (document.visibilityState === 'visible') poll() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', poll)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', poll)
+    }
   }, [setData])
 
   if (list.error && !list.data) return <LoadError error={list.error} onRetry={list.reload} />
@@ -167,7 +175,15 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
         .catch(() => {})
     }
     const timer = setInterval(poll, 2_500)
-    return () => { controller.abort(); clearInterval(timer) }
+    const onVisible = () => { if (document.visibilityState === 'visible') poll() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', poll)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', poll)
+    }
   }, [chatId, setData])
 
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />

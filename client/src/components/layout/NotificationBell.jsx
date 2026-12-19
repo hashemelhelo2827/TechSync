@@ -33,12 +33,14 @@ export default function NotificationBell({ area }) {
     const timer = setInterval(load, REFRESH_MS)
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', load)
     return () => {
       controller.abort()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', load)
     }
-  }, [pathname])
+  }, [pathname, open])
 
   useEffect(() => {
     if (!open) return

@@ -330,6 +330,15 @@ export async function requestJoinCompany(user, body) {
       'UPDATE technicians SET pending_company_id = $2 WHERE user_id = $1',
       [user.user_id, companyId],
     );
+    const { rows: uRows } = await client.query(
+      'SELECT first_name, last_name FROM users WHERE user_id = $1',
+      [user.user_id],
+    );
+    const techName = uRows[0] ? `${uRows[0].first_name} ${uRows[0].last_name}`.trim() : 'A technician';
+    await client.query(
+      `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'technician_join_requested', $2::jsonb)`,
+      [companyId, JSON.stringify({ technician_id: user.user_id, technician_name: techName })],
+    );
     return { technician: await myProfile(user, client) };
   });
 }
@@ -341,13 +350,25 @@ export async function leaveCompany(user) {
       [user.user_id],
     );
     if (!rows[0]) throw notFound('Technician account not found.');
-    if (rows[0].company_id == null && rows[0].pending_company_id == null) {
+    const prevCompanyId = rows[0].company_id;
+    if (prevCompanyId == null && rows[0].pending_company_id == null) {
       throw conflict('You are already working as a freelancer with no pending request.');
     }
     await client.query(
       'UPDATE technicians SET company_id = NULL, pending_company_id = NULL WHERE user_id = $1',
       [user.user_id],
     );
+    if (prevCompanyId != null) {
+      const { rows: uRows } = await client.query(
+        'SELECT first_name, last_name FROM users WHERE user_id = $1',
+        [user.user_id],
+      );
+      const techName = uRows[0] ? `${uRows[0].first_name} ${uRows[0].last_name}`.trim() : 'A technician';
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'technician_left_company', $2::jsonb)`,
+        [prevCompanyId, JSON.stringify({ technician_id: user.user_id, technician_name: techName })],
+      );
+    }
     return { technician: await myProfile(user, client) };
   });
 }

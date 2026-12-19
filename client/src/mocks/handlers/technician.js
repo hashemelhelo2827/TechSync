@@ -171,6 +171,9 @@ export const technicianHandlers = [
       return fail(422, 'That company does not employ technicians.', { company_id: 'Choose an active company that employs technicians.' })
     }
     tech.pending_company_id = companyId
+    const u = t.users.find((x) => x.user_id === id)
+    const techName = u ? `${u.first_name} ${u.last_name}`.trim() : 'A technician'
+    notify(t, companyId, 'technician_join_requested', { technician_id: id, technician_name: techName })
     save()
     return HttpResponse.json({ technician: profileView(t, id) })
   }),
@@ -180,11 +183,17 @@ export const technicianHandlers = [
     const { error, t, id } = me(request, 'technician')
     if (error) return error
     const tech = t.technicians.find((x) => x.user_id === id)
-    if (tech.company_id == null && tech.pending_company_id == null) {
+    const prevCompanyId = tech.company_id
+    if (prevCompanyId == null && tech.pending_company_id == null) {
       return fail(409, 'You are already working as a freelancer with no pending request.')
     }
     tech.company_id = null
     tech.pending_company_id = null
+    if (prevCompanyId != null) {
+      const u = t.users.find((x) => x.user_id === id)
+      const techName = u ? `${u.first_name} ${u.last_name}`.trim() : 'A technician'
+      notify(t, prevCompanyId, 'technician_left_company', { technician_id: id, technician_name: techName })
+    }
     save()
     return HttpResponse.json({ technician: profileView(t, id) })
   }),
