@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import Field from '../../components/ui/Field.jsx'
+import Field, { SelectField } from '../../components/ui/Field.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -16,23 +16,45 @@ import { dateShort, fullName, statusLabel } from '../../lib/format.js'
 import { adminSchema } from '../../lib/validation/staff.js'
 import { useApi } from '../../lib/useApi.js'
 
-// Admin functionality 2 (report §2.5): the staff accounts, and adding an admin. Support and admin are one staff
-// account since D-059, so every new account gets the role 'admin' (report §3.12.2 staff.role). The form stands in
-// the cog tower, the vertical sheet's frame for a short column of fields (DECISIONS D-063).
-// GET /staff/users?type=staff, POST /staff/admins.
+// Admin functionality 2 (report §2.5, D-115): only admins can add (admin or support) or delete staff accounts.
+// Support staff can view the list but cannot add or remove accounts.
+// GET /staff/users?type=staff, POST /staff/admins, DELETE /staff/admins/:id.
 
-const EMPTY = { first_name: '', last_name: '', email: '', phone_number: '', department_shift: '', password: '', confirm: '' }
+const EMPTY = { first_name: '', last_name: '', email: '', phone_number: '', role: 'admin', department_shift: '', password: '', confirm: '' }
+const ROLE_OPTIONS = [
+  { value: 'admin', label: 'Admin' },
+  { value: 'support', label: 'Support' },
+]
 
 export default function Admins() {
   const { user: me } = useAuth()
+  const isAdmin = me.role === 'admin'
   const res = useApi('/staff/users?type=staff')
   const [notice, setNotice] = useState('')
+  const [confirmId, setConfirmId] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const [deleteErr, setDeleteErr] = useState('')
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data) return <Loading label="Loading staff accounts…" />
 
   const added = (user) => {
     res.setData((d) => ({ users: [...d.users, user] }))
-    setNotice(`${fullName(user)} can now sign in with the email and password you set.`)
+    setNotice(`${fullName(user)} (${statusLabel(user.role ?? 'admin')}) can now sign in with the email and password you set.`)
+  }
+
+  const remove = async (u) => {
+    setBusyId(u.user_id)
+    setDeleteErr('')
+    try {
+      await api(`/staff/admins/${u.user_id}`, { method: 'DELETE' })
+      res.setData((d) => ({ users: d.users.filter((x) => x.user_id !== u.user_id) }))
+      setConfirmId(null)
+      setNotice(`Removed staff account ${fullName(u)}.`)
+    } catch (err) {
+      setDeleteErr(err.message)
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const columns = [
@@ -49,16 +71,35 @@ export default function Admins() {
     { key: 'shift', header: 'Shift', sort: (u) => u.department_shift ?? '', cell: (u) => u.department_shift || <span className="text-muted">Not given</span> },
     { key: 'joined', header: 'Added', sort: (u) => u.created_at, cell: (u) => dateShort(u.created_at) },
     { key: 'state', header: 'State', sort: (u) => (u.is_active ? 1 : 0), cell: (u) => (u.is_active ? <StatusBadge tone="good" label="Active" /> : <StatusBadge tone="critical" label="Disabled" />) },
+    ...(isAdmin ? [{
+      key: 'actions', header: '', align: 'right',
+      cell: (u) => (u.user_id === me.user_id ? null : confirmId === u.user_id ? (
+        <span className="inline-flex items-center gap-1.5">
+          <button type="button" disabled={busyId === u.user_id} onClick={() => remove(u)} className={`${button.small} border-danger text-danger`}>
+            {busyId === u.user_id ? 'Deleting…' : 'Confirm'}
+          </button>
+          <button type="button" onClick={() => setConfirmId(null)} className={button.small}>Cancel</button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => { setDeleteErr(''); setConfirmId(u.user_id) }} className="cursor-pointer text-xs font-medium text-danger hover:underline">
+          Delete
+        </button>
+      )),
+    }] : []),
   ]
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
+    <div className={`grid grid-cols-1 gap-6 ${isAdmin ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : ''} xl:items-start`}>
       <div className="flex min-w-0 flex-col gap-3">
-        <p className="max-w-prose text-sm text-muted">Everyone who can open the staff desk. Each one answers tickets, decides disputes and runs reports.</p>
+        <p className="max-w-prose text-sm text-muted">
+          Everyone who can open the staff desk.
+          {!isAdmin && ' Only admins can add or remove staff accounts.'}
+        </p>
+        {deleteErr && <p role="alert" className="text-sm text-danger">{deleteErr}</p>}
         <Table caption="Staff accounts" columns={columns} rows={res.data.users} rowKey={(u) => u.user_id} initialSort={{ key: 'joined', dir: 'asc' }} empty="No staff accounts." />
         <Notice text={notice} />
       </div>
-      <AddAdmin onAdded={added} />
+      {isAdmin && <AddAdmin onAdded={added} />}
     </div>
   )
 }
@@ -82,19 +123,20 @@ function AddAdmin({ onAdded }) {
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} aria-labelledby="add-admin-title" className={`${frame.tower} is-deep px-6 py-6`}>
       <FrameArt kind="tower" />
-      <h2 id="add-admin-title" className="text-lg font-semibold">Add an admin</h2>
-      <p className="mt-1 mb-5 text-sm text-muted">They sign in with this email and password, and see the same staff desk you do.</p>
+      <h2 id="add-admin-title" className="text-lg font-semibold">Add staff account</h2>
+      <p className="mt-1 mb-5 text-sm text-muted">Create an admin or support account. Only admins can add or delete staff.</p>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <Field label="First name" autoComplete="off" error={err('first_name')} {...register('first_name')} />
         <Field label="Last name" autoComplete="off" error={err('last_name')} {...register('last_name')} />
       </div>
       <Field label="Email" type="email" autoComplete="off" error={err('email')} {...register('email')} />
       <Field label="Phone number" type="tel" inputMode="tel" error={err('phone_number')} {...register('phone_number')} />
+      <SelectField label="Role" options={ROLE_OPTIONS} error={err('role')} {...register('role')} />
       <Field label="Shift (optional)" placeholder="Morning, 8:00 to 16:00" error={err('department_shift')} {...register('department_shift')} />
       <Field label="Password" type="password" autoComplete="new-password" hint="At least 8 characters. Share it with them privately." error={err('password')} {...register('password')} />
       <Field label="Type the password again" type="password" autoComplete="new-password" error={err('confirm')} {...register('confirm')} />
       {errors.root && <p role="alert" className="mb-3 text-sm text-danger">{errors.root.message}</p>}
-      <button type="submit" disabled={isSubmitting} className={`${button.accent} w-full`}>{isSubmitting ? 'Adding…' : 'Add admin'}</button>
+      <button type="submit" disabled={isSubmitting} className={`${button.accent} w-full`}>{isSubmitting ? 'Adding…' : 'Add staff account'}</button>
     </form>
   )
 }

@@ -240,12 +240,21 @@ export const technicianHandlers = [
     t.orders.push(order)
     t.order_items.push(...items)
     notify(t, company.user_id, 'order_placed', { order_id }, order.order_date)
+    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : ''
     const payment = {
       payment_id: nextId(t.payments, 'payment_id'), order_id, service_request_id: null, payer_user_id: id,
-      payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method, status: 'held', created_at: order.order_date,
+      payee_technician_id: null, payee_company_id: company.user_id, amount: total_price, method: body.method,
+      status: ref ? 'pending' : 'held', reference_number: ref || null, created_at: order.order_date,
     }
     t.payments.push(payment)
     spendRedemption(redemption, payment)
+    if (ref) {
+      for (const s of t.staff) {
+        if (t.users.some((u) => u.user_id === s.user_id && u.is_active)) {
+          notify(t, s.user_id, 'payment_submitted', { payment_id: payment.payment_id, order_id })
+        }
+      }
+    }
     save()
     return HttpResponse.json({ order: buyerOrder(t, order) }, { status: 201 })
   }),

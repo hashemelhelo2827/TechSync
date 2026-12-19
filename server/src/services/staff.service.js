@@ -140,13 +140,15 @@ export async function manageAccount(me, id, body) {
   });
 }
 
-// Admin functionality 2: an admin creates another admin (`sp_create_admin`).
+// Admin functionality 2: an admin creates another admin or support account (`sp_create_admin`, D-115).
 export async function createAdmin(me, body) {
   const fields = {};
   for (const [k, label] of [['first_name', 'a first name'], ['last_name', 'a last name'], ['email', 'an email'], ['phone_number', 'a phone number']]) {
     if (blank(body[k])) fields[k] = `Enter ${label}.`;
   }
   if (typeof body.password !== 'string' || body.password.length < 8) fields.password = 'Use at least 8 characters.';
+  const role = body.role == null || body.role === '' ? 'admin' : String(body.role).trim();
+  if (!['admin', 'support'].includes(role)) fields.role = 'Pick admin or support.';
   if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
 
   const email = String(body.email).trim().toLowerCase();
@@ -158,11 +160,39 @@ export async function createAdmin(me, body) {
     throw conflict('An account already uses this phone number.', { phone_number: 'An account already uses this phone number.' });
   }
   const hashed = await bcrypt.hash(body.password, env.BCRYPT_ROUNDS);
-  const { rows } = await pool.query('SELECT sp_create_admin($1, $2, $3, $4, $5, $6, $7) AS user_id', [
-    email, phone, hashed, clean(body.first_name), clean(body.last_name), clean(body.department_shift), me.user_id,
-  ]);
-  const [user] = await listRows(pool, [await loadUserRow(rows[0].user_id)]);
+  const newId = await withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT sp_create_admin($1, $2, $3, $4, $5, $6, $7) AS user_id', [
+      email, phone, hashed, clean(body.first_name), clean(body.last_name), clean(body.department_shift), me.user_id,
+    ]);
+    const id = rows[0].user_id;
+    if (role === 'support') {
+      await db.query("UPDATE staff SET role = 'support', privilege = 'standard' WHERE user_id = $1", [id]);
+    }
+    return id;
+  });
+  const [user] = await listRows(pool, [await loadUserRow(newId)]);
   return { user };
+}
+
+export async function deleteAdmin(me, id) {
+  const userId = Number(id) || 0;
+  if (userId === me.user_id) throw unprocessable('You can’t delete your own account.');
+  return withTransaction(async (db) => {
+    const { rows } = await db.query("SELECT user_id, email FROM users WHERE user_id = $1 AND user_type = 'staff' FOR UPDATE", [userId]);
+    if (!rows[0]) throw notFound('There is no staff account with that number.');
+    try {
+      await db.query('DELETE FROM users WHERE user_id = $1', [userId]);
+    } catch (err) {
+      if (err.code === '23503') {
+        throw conflict('This staff account has activity history and cannot be deleted; disable it instead.');
+      }
+      throw err;
+    }
+    await db.query(
+      "INSERT INTO audit_logs (actor_user_id, action, entity_name, entity_id, before) VALUES ($1, 'delete_staff', 'staff', $2, $3)",
+      [me.user_id, userId, JSON.stringify({ email: rows[0].email })],
+    );
+  });
 }
 
 // --- money: payments and disputes (Admin 6, Support 3) --------------------
@@ -199,6 +229,44 @@ export async function listPayments() {
       };
     }),
   };
+}
+
+// Staff verifies a pending bank/wallet transfer reference and either holds it in escrow or rejects it (D-115).
+export async function decidePayment(me, id, body) {
+  const action = body.action;
+  if (!['approve', 'reject'].includes(action)) {
+    throw unprocessable('Choose approve or reject.', { action: 'Choose approve or reject.' });
+  }
+  return withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM payments WHERE payment_id = $1 FOR UPDATE', [Number(id) || 0]);
+    const p = rows[0];
+    if (!p) throw notFound('There is no payment with that number.');
+    if (p.status !== 'pending') throw conflict('Only pending payments can be approved or rejected.');
+
+    const nextStatus = action === 'approve' ? 'held' : 'refunded';
+    await db.query('UPDATE payments SET status = $2 WHERE payment_id = $1', [p.payment_id, nextStatus]);
+
+    if (action === 'reject') {
+      await db.query("UPDATE redemptions SET status = 'pending', payment_id = NULL WHERE payment_id = $1", [p.payment_id]);
+    }
+
+    const payload = JSON.stringify({
+      payment_id: p.payment_id,
+      ...(p.service_request_id ? { service_request_id: p.service_request_id } : {}),
+      ...(p.order_id ? { order_id: p.order_id } : {}),
+    });
+    await db.query(
+      'INSERT INTO notifications (user_id, kind, payload) VALUES ($1, $2, $3::jsonb)',
+      [p.payer_user_id, action === 'approve' ? 'payment_approved' : 'payment_rejected', payload],
+    );
+    await db.query(
+      'INSERT INTO audit_logs (actor_user_id, action, entity_name, entity_id, before, after) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
+      [me.user_id, `payment_${action}`, 'payments', p.payment_id, JSON.stringify({ status: p.status }), JSON.stringify({ status: nextStatus })],
+    );
+
+    const { payments } = await listPayments();
+    return { payment: payments.find((x) => x.payment_id === p.payment_id) ?? { ...p, status: nextStatus } };
+  });
 }
 
 async function disputeViews(db, disputes) {

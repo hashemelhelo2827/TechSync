@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, nextId, publicUser, save } from '../db.js'
+import { notify } from '../notifications.js'
 import { blank, clean, currentUserId, fail, hash } from './http.js'
 import { requestSummary } from './jobs.js'
 import { bonusOf, discountOf } from '../rewards.js'
@@ -176,17 +177,21 @@ export const staffHandlers = [
     return HttpResponse.json(detail(t, id))
   }),
 
-  // Admin functionality 2: an admin creates another admin (DB_Project.pdf p.7 "User support").
+  // Admin functionality 2: only admins create/delete staff accounts (admin or support, D-115).
   http.post('*/staff/admins', async ({ request }) => {
     await delay()
-    const { t, error } = staffMe(request)
+    const { t, id: meId, error } = staffMe(request)
     if (error) return error
+    const meStaff = t.staff.find((s) => s.user_id === meId)
+    if (meStaff?.role !== 'admin') return fail(403, 'Only admins can manage staff accounts.')
     const b = await request.json()
     const fields = {}
     for (const [k, label] of [['first_name', 'a first name'], ['last_name', 'a last name'], ['email', 'an email'], ['phone_number', 'a phone number']]) {
       if (blank(b[k])) fields[k] = `Enter ${label}.`
     }
     if (!b.password || b.password.length < 8) fields.password = 'Use at least 8 characters.'
+    const role = b.role == null || b.role === '' ? 'admin' : String(b.role).trim()
+    if (!['admin', 'support'].includes(role)) fields.role = 'Pick admin or support.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
     if (findBy(t.users, 'email', b.email)) return fail(409, 'An account already uses this email.', { email: 'An account already uses this email.' })
     if (findBy(t.users, 'phone_number', b.phone_number)) return fail(409, 'An account already uses this phone number.', { phone_number: 'An account already uses this phone number.' })
@@ -197,9 +202,25 @@ export const staffHandlers = [
       first_name: clean(b.first_name), last_name: clean(b.last_name), address_governorate: null, address_district: null, address_city: null,
       address_street: null, bio: null, is_verified: true, is_active: true, created_at: now, updated_at: now,
     })
-    t.staff.push({ user_id: id, role: 'admin', privilege: 'standard', department_shift: clean(b.department_shift) })
+    t.staff.push({ user_id: id, role, privilege: role === 'admin' ? 'full' : 'standard', department_shift: clean(b.department_shift) })
     save()
     return HttpResponse.json({ user: listRow(t, t.users.find((u) => u.user_id === id)) }, { status: 201 })
+  }),
+
+  http.delete('*/staff/admins/:id', async ({ request, params }) => {
+    await delay()
+    const { t, id: meId, error } = staffMe(request)
+    if (error) return error
+    const meStaff = t.staff.find((s) => s.user_id === meId)
+    if (meStaff?.role !== 'admin') return fail(403, 'Only admins can manage staff accounts.')
+    const targetId = Number(params.id)
+    if (targetId === meId) return fail(422, 'You can’t delete your own account.')
+    const uIdx = t.users.findIndex((u) => u.user_id === targetId && u.user_type === 'staff')
+    if (uIdx < 0) return fail(404, 'There is no staff account with that number.')
+    t.users.splice(uIdx, 1)
+    t.staff = t.staff.filter((s) => s.user_id !== targetId)
+    save()
+    return new HttpResponse(null, { status: 204 })
   }),
 
   // Admin functionality 6: every payment, newest first, with who paid whom for what (DECISIONS D-066).
@@ -209,6 +230,31 @@ export const staffHandlers = [
     if (error) return error
     const payments = [...t.payments].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.payment_id - a.payment_id).map((p) => paymentView(t, p))
     return HttpResponse.json({ payments })
+  }),
+
+  // Staff approves or rejects a pending bank/wallet transfer payment (D-115).
+  http.patch('*/staff/payments/:id', async ({ request, params }) => {
+    await delay()
+    const { t, error } = staffMe(request)
+    if (error) return error
+    const p = t.payments.find((x) => x.payment_id === Number(params.id))
+    if (!p) return fail(404, 'There is no payment with that number.')
+    if (p.status !== 'pending') return fail(409, 'Only pending payments can be approved or rejected.')
+    const { action } = await request.json().catch(() => ({}))
+    if (!['approve', 'reject'].includes(action)) return fail(422, 'Choose approve or reject.', { action: 'Choose approve or reject.' })
+    p.status = action === 'approve' ? 'held' : 'refunded'
+    if (action === 'reject') {
+      for (const r of t.redemptions) {
+        if (r.payment_id === p.payment_id) { r.status = 'pending'; r.payment_id = null }
+      }
+    }
+    notify(t, p.payer_user_id, action === 'approve' ? 'payment_approved' : 'payment_rejected', {
+      payment_id: p.payment_id,
+      ...(p.service_request_id ? { service_request_id: p.service_request_id } : {}),
+      ...(p.order_id ? { order_id: p.order_id } : {}),
+    })
+    save()
+    return HttpResponse.json({ payment: paymentView(t, p) })
   }),
 
   http.get('*/staff/disputes', async ({ request }) => {

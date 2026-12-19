@@ -3,12 +3,15 @@ import { Link } from 'react-router'
 import { Search } from 'lucide-react'
 import BarChart from '../../components/ui/BarChart.jsx'
 import ChartCard from '../../components/ui/ChartCard.jsx'
+import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
 import { CogShape, HexNutShape, OilCanShape, ShapeStat } from '../../components/ui/Shapes.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
+import { button } from '../../components/ui/button.js'
+import { api } from '../../lib/api.js'
 import { dateShort, money, moneyWhole, month, monthShort, number, statusLabel } from '../../lib/format.js'
 import { disputed, displayName } from '../../lib/staff.js'
 import { useApi } from '../../lib/useApi.js'
@@ -46,8 +49,26 @@ export default function Payments() {
   const res = useApi('/staff/payments')
   const [show, setShow] = useState('all')
   const [q, setQ] = useState('')
+  const [notice, setNotice] = useState('')
+  const [actionErr, setActionErr] = useState('')
+  const [busyId, setBusyId] = useState(null)
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data) return <Loading label="Loading payments…" />
+
+  const decide = async (p, action) => {
+    setBusyId(p.payment_id)
+    setNotice('')
+    setActionErr('')
+    try {
+      const { payment: updated } = await api(`/staff/payments/${p.payment_id}`, { method: 'PATCH', body: { action } })
+      res.setData((d) => ({ payments: d.payments.map((x) => (x.payment_id === updated.payment_id ? updated : x)) }))
+      setNotice(action === 'approve' ? `Payment #${p.payment_id} approved and held in escrow.` : `Payment #${p.payment_id} rejected.`)
+    } catch (err) {
+      setActionErr(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   const all = res.data.payments
   const by = (status) => all.filter((p) => p.status === status)
@@ -64,7 +85,7 @@ export default function Payments() {
 
   const test = FILTERS.find(([k]) => k === show)[2]
   const needle = q.trim().toLowerCase()
-  const matches = (p) => !needle || [`#${p.payment_id}`, displayName(p.payer), displayName(p.payee), purpose(p), p.method].some((v) => v?.toLowerCase().includes(needle))
+  const matches = (p) => !needle || [`#${p.payment_id}`, p.reference_number, displayName(p.payer), displayName(p.payee), purpose(p), p.method].some((v) => v?.toLowerCase().includes(needle))
   const shown = all.filter((p) => test(p) && matches(p))
 
   const columns = [
@@ -86,6 +107,7 @@ export default function Payments() {
         : purpose(p)),
     },
     { key: 'method', header: 'Method', sort: (p) => p.method, cell: (p) => statusLabel(p.method) },
+    { key: 'ref', header: 'Reference', cell: (p) => (p.reference_number ? <span className="font-mono text-xs">{p.reference_number}</span> : <span className="text-muted">—</span>) },
     { key: 'amount', header: 'Amount', align: 'right', sort: (p) => Number(p.amount), cell: (p) => <span className="tabular-nums">{money(p.amount)}</span> },
     {
       key: 'status', header: 'Status', sort: (p) => p.status,
@@ -96,6 +118,19 @@ export default function Payments() {
         </span>
       ),
     },
+    {
+      key: 'actions', header: 'Action', align: 'right',
+      cell: (p) => (p.status === 'pending' ? (
+        <span className="inline-flex items-center gap-1.5">
+          <button type="button" disabled={busyId === p.payment_id} onClick={() => decide(p, 'approve')} className={`${button.small} border-accent text-accent-text`}>
+            {busyId === p.payment_id ? 'Saving…' : 'Approve'}
+          </button>
+          <button type="button" disabled={busyId === p.payment_id} onClick={() => decide(p, 'reject')} className={`${button.small} border-danger text-danger`}>
+            Reject
+          </button>
+        </span>
+      ) : null),
+    },
   ]
 
   return (
@@ -105,6 +140,8 @@ export default function Payments() {
         parts arrive, and refunded when it is cancelled.
       </p>
 
+      <Notice text={notice} />
+      {actionErr && <p role="alert" className="text-sm text-danger">{actionErr}</p>}
       <div className="grid grid-cols-1 items-center gap-x-10 gap-y-8 sm:grid-cols-3">
         <HexNutShape label="In escrow" className="mx-auto w-full max-w-[13rem] sm:max-w-[17rem]">
           <ShapeStat label="In escrow" value={moneyWhole(total(held))}

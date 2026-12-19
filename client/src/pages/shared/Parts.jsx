@@ -101,7 +101,7 @@ function Stepper({ item, qty, setQty }) {
 
 function Cart({ lines, setQty, placed, onPlaced }) {
   const { user } = useAuth()
-  const [form, setForm] = useState({ location_governorate: user.address_governorate ?? '', location_city: user.address_city ?? '', location_district: user.address_district ?? '', location_street: user.address_street ?? '', method: 'card' })
+  const [form, setForm] = useState({ location_governorate: user.address_governorate ?? '', location_city: user.address_city ?? '', location_district: user.address_district ?? '', location_street: user.address_street ?? '', method: 'card', reference_number: '' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [redemption, setRedemption] = useState('')
@@ -126,6 +126,7 @@ function Cart({ lines, setQty, placed, onPlaced }) {
     const errs = {}
     if (!form.location_governorate) errs.location_governorate = 'Choose the governorate.'
     if (!form.location_street.trim()) errs.location_street = 'Enter the street and building.'
+    if (!form.reference_number.trim()) errs.reference_number = 'Enter the transfer reference number.'
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
@@ -156,7 +157,7 @@ function Cart({ lines, setQty, placed, onPlaced }) {
       {placed && lines.length === 0 && (
         <div className="mx-4 mb-4 rounded-[14px] bg-accent-soft px-4 py-3 text-sm">
           <p role="status" className="font-semibold">{placed.length === 1 ? `Order ${placed[0].order_id} placed.` : `Orders ${placed.map((o) => o.order_id).join(' and ')} placed.`}</p>
-          <p className="text-[13px] text-muted">Your payment is held until the parts arrive. <Link to={`/${user.user_type}/orders`} className="font-medium text-accent-text underline-offset-2 hover:underline">Track your orders</Link></p>
+          <p className="text-[13px] text-muted">Your transfer reference was submitted and is waiting for staff approval before escrow is held. <Link to={`/${user.user_type}/orders`} className="font-medium text-accent-text underline-offset-2 hover:underline">Track your orders</Link></p>
         </div>
       )}
       {lines.length === 0 ? (
@@ -190,6 +191,14 @@ function Cart({ lines, setQty, placed, onPlaced }) {
           <SelectField label="Governorate" placeholder="Choose a governorate" options={GOVERNORATES.map((g) => ({ value: g, label: g }))} value={form.location_governorate} onChange={set('location_governorate')} error={errors.location_governorate} />
           <Field label="Street and building" value={form.location_street} onChange={set('location_street')} error={errors.location_street} />
           <SelectField label="Pay by" options={METHODS} value={form.method} onChange={set('method')} error={errors.method} />
+          <div className="mb-3 rounded-[12px] border border-line bg-panel-solid p-3 text-xs">
+            <p className="text-muted">{form.method === 'wallet' ? 'TechSync Vodafone Cash / Wallet' : 'TechSync Bank Account (CIB Egypt)'}</p>
+            <p className="mt-0.5 font-mono text-sm font-semibold select-all">
+              {form.method === 'wallet' ? '0100 912 5083' : 'EG38 0010 0123 0000 0010 0045 8921 0'}
+            </p>
+            <p className="mt-1 text-muted">Transfer {money(total - off)} then enter the reference number below for staff verification.</p>
+          </div>
+          <Field label="Transfer reference number" placeholder="e.g. TXN-849201" value={form.reference_number} onChange={set('reference_number')} error={errors.reference_number} />
           {errors.root && <p role="alert" className="mb-3 text-sm text-danger">{errors.root}</p>}
           <button type="submit" disabled={busy} className={`${button.accent} w-full rounded-full`}>{busy ? 'Placing…' : byCompany.length > 1 ? `Place ${byCompany.length} orders` : 'Place order'}</button>
         </form>

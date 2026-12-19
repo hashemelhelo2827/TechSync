@@ -18,6 +18,18 @@ export function describe(n, area) {
       return { text: `Your booking #${request} was turned down. You can book another technician.`, to: job }
     case 'job_completed':
       return { text: `Request #${request} is complete. You can review the technician.`, to: job }
+    case 'payment_submitted':
+      return { text: `New transfer payment #${p.payment_id} is waiting for approval.`, to: '/staff/payments' }
+    case 'payment_approved':
+      return {
+        text: `Your payment #${p.payment_id} was verified and held in escrow.`,
+        to: p.service_request_id ? job : `${home}/orders`,
+      }
+    case 'payment_rejected':
+      return {
+        text: `Your payment #${p.payment_id} was rejected. Check the reference number and try again.`,
+        to: p.service_request_id ? job : `${home}/orders`,
+      }
     case 'payment_released':
       return { text: `The payment for job #${request} was released to you.`, to: job }
     case 'order_placed':

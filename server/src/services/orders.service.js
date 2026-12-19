@@ -112,6 +112,23 @@ export async function placeOrder(user, body) {
       ],
     );
 
+    const ref = typeof body.reference_number === 'string' ? body.reference_number.trim() : '';
+    if (ref) {
+      const { rows: paid } = await client.query(
+        `UPDATE payments SET status = 'pending', reference_number = $2
+         WHERE order_id = $1 RETURNING payment_id`,
+        [rows[0].order_id, ref],
+      );
+      if (paid[0]) {
+        await client.query(
+          `INSERT INTO notifications (user_id, kind, payload)
+           SELECT s.user_id, 'payment_submitted', jsonb_build_object('payment_id', $1::bigint, 'order_id', $2::bigint)
+           FROM staff s JOIN users u ON u.user_id = s.user_id WHERE u.is_active`,
+          [paid[0].payment_id, rows[0].order_id],
+        );
+      }
+    }
+
     const { rows: orders } = await client.query(
       'SELECT * FROM orders WHERE order_id = $1',
       [rows[0].order_id],

@@ -107,11 +107,19 @@ export async function listChats(user) {
   return { chats: await chatViews(pool, rows, user.user_id) };
 }
 
-// "Contact support": a support account if one is active, else any active staff (D-059).
+// "Contact support": distribute across active staff by fewest open sessions,
+// preferring admins on ties so no single staff member gets every chat (D-115).
 async function supportDesk(db) {
   const { rows } = await db.query(
-    `SELECT s.user_id FROM staff s JOIN users u ON u.user_id = s.user_id
-     WHERE u.is_active ORDER BY (s.role = 'support') DESC, s.user_id LIMIT 1`,
+    `SELECT s.user_id
+     FROM staff s
+     JOIN users u ON u.user_id = s.user_id
+     LEFT JOIN chat_sessions cs
+       ON cs.status = 'open' AND (cs.initiator_id = s.user_id OR cs.receiver_id = s.user_id)
+     WHERE u.is_active
+     GROUP BY s.user_id, s.role
+     ORDER BY count(cs.session_id) ASC, (s.role = 'admin') DESC, s.user_id ASC
+     LIMIT 1`,
   );
   return rows[0]?.user_id ?? null;
 }

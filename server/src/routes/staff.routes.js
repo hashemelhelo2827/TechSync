@@ -17,6 +17,11 @@ const staffOnly = [
   },
 ];
 
+const adminOnly = (req, _res, next) => {
+  if (req.user.role !== 'admin') throw forbidden('Only admins can manage staff accounts.');
+  next();
+};
+
 export const staffRouter = Router();
 export const supportRouter = Router();
 staffRouter.use(...staffOnly);
@@ -31,8 +36,10 @@ const gone = (fn) => async (req, res) => {
 
 staffRouter.get('/users', ok((req) => staff.listUsers(req.query)));
 staffRouter.patch('/users/:id', ok((req) => staff.manageAccount(req.user, req.params.id, req.body ?? {})));
-staffRouter.post('/admins', created((req) => staff.createAdmin(req.user, req.body ?? {})));
+staffRouter.post('/admins', adminOnly, created((req) => staff.createAdmin(req.user, req.body ?? {})));
+staffRouter.delete('/admins/:id', adminOnly, gone((req) => staff.deleteAdmin(req.user, req.params.id)));
 staffRouter.get('/payments', ok(() => staff.listPayments()));
+staffRouter.patch('/payments/:id', ok((req) => staff.decidePayment(req.user, req.params.id, req.body ?? {})));
 staffRouter.get('/disputes', ok(() => staff.listDisputes()));
 staffRouter.patch('/disputes/:id', ok((req) => staff.moveDispute(req.params.id, req.body ?? {})));
 staffRouter.get('/audit', ok(() => staff.listAudit()));

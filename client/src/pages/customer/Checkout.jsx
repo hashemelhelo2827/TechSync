@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CreditCard, ShieldCheck, TicketPercent, Wallet } from 'lucide-react'
 import BackLink from '../../components/ui/BackLink.jsx'
+import Field from '../../components/ui/Field.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
@@ -18,8 +19,22 @@ import { frame } from '../../components/ui/frame.js'
 // is still paid the full price, which is what escrow holds.
 
 const METHODS = [
-  { value: 'card', label: 'Card', note: 'Debit or credit card.', Icon: CreditCard },
-  { value: 'wallet', label: 'Mobile wallet', note: 'Paid from your phone.', Icon: Wallet },
+  {
+    value: 'card',
+    label: 'Bank transfer / Card',
+    note: 'Transfer to TechSync’s bank account and enter the reference number.',
+    accountLabel: 'TechSync Bank Account (CIB Egypt)',
+    accountValue: 'EG38 0010 0123 0000 0010 0045 8921 0',
+    Icon: CreditCard,
+  },
+  {
+    value: 'wallet',
+    label: 'Mobile wallet (Vodafone Cash)',
+    note: 'Transfer to TechSync’s mobile wallet and enter the reference number.',
+    accountLabel: 'TechSync Vodafone Cash / Wallet',
+    accountValue: '0100 912 5083',
+    Icon: Wallet,
+  },
 ]
 
 export default function Checkout() {
@@ -28,8 +43,9 @@ export default function Checkout() {
   const rewards = useApi('/rewards')
   const navigate = useNavigate()
   const [method, setMethod] = useState('card')
+  const [referenceNumber, setReferenceNumber] = useState('')
   const [redemption, setRedemption] = useState('')
-  const [state, setState] = useState({ busy: false, error: '' })
+  const [state, setState] = useState({ busy: false, error: '', refError: '' })
 
   if (error && !data) return <LoadError error={error} onRetry={error.status === 404 ? undefined : reload} />
   if (loading && !data) return <Loading label="Loading the checkout…" />
@@ -44,14 +60,27 @@ export default function Checkout() {
 
   const pay = async (e) => {
     e.preventDefault()
-    setState({ busy: true, error: '' })
+    const ref = referenceNumber.trim()
+    if (!ref) {
+      setState({ busy: false, error: '', refError: 'Enter the transfer reference number from your bank or wallet.' })
+      return
+    }
+    setState({ busy: true, error: '', refError: '' })
     try {
-      await api(`/requests/${r.service_request_id}/pay`, { method: 'POST', body: { method, ...(chosen ? { redemption_id: chosen.redemption_id } : {}) } })
-      navigate(back, { state: { notice: `${off ? `Paid ${money(due)} with ${money(off)} off` : 'Paid'}. ${money(r.accepted_price)} is held in escrow until the job is completed.` } })
+      await api(`/requests/${r.service_request_id}/pay`, {
+        method: 'POST',
+        body: { method, reference_number: ref, ...(chosen ? { redemption_id: chosen.redemption_id } : {}) },
+      })
+      navigate(back, {
+        state: {
+          notice: `Transfer reference ${ref} submitted (${money(due)}). Waiting for TechSync staff approval before escrow is funded.`,
+        },
+      })
     } catch (err) {
-      setState({ busy: false, error: err.message })
+      setState({ busy: false, error: err.message, refError: err.fields?.reference_number ?? '' })
     }
   }
+  const activeMethod = METHODS.find((m) => m.value === method) ?? METHODS[0]
 
   return (
     <div className="flex flex-col gap-5">
@@ -96,6 +125,20 @@ export default function Checkout() {
                 ))}
               </div>
             </fieldset>
+            <div className="mt-4 rounded-[14px] border border-line bg-panel-solid p-4 text-sm">
+              <p className="text-xs font-medium text-muted">{activeMethod.accountLabel}</p>
+              <p className="mt-1 font-mono text-[15px] font-semibold select-all">{activeMethod.accountValue}</p>
+              <p className="mt-1 text-xs text-muted">Send {money(due)} to this TechSync account, then enter the transfer reference number below. Staff will verify and hold it in escrow.</p>
+            </div>
+            <div className="mt-4">
+              <Field
+                label="Transfer reference number"
+                placeholder="e.g. TXN-849201"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value)}
+                error={state.refError}
+              />
+            </div>
             {ready.length > 0 && (
               <fieldset className="mt-5">
                 <legend className="flex items-center gap-1.5 text-[15px] font-semibold"><TicketPercent className="size-4 text-accent-text" aria-hidden="true" />Use a reward</legend>
@@ -111,7 +154,7 @@ export default function Checkout() {
             )}
             {state.error && <p role="alert" className="mt-4 text-sm text-danger">{state.error}</p>}
             <button type="submit" disabled={state.busy} className={`${button.accent} mt-5 w-full rounded-full`}>
-              {state.busy ? 'Paying…' : `Pay ${money(due)}`}
+              {state.busy ? 'Submitting…' : `Submit payment (${money(due)})`}
             </button>
           </form>
         ) : (
