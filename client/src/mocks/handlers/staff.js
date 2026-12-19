@@ -190,7 +190,9 @@ export const staffHandlers = [
       if (blank(b[k])) fields[k] = `Enter ${label}.`
     }
     if (!b.password || b.password.length < 8) fields.password = 'Use at least 8 characters.'
-    const role = b.role == null || b.role === '' ? 'admin' : String(b.role).trim()
+    const role = typeof b.is_admin === 'boolean'
+      ? (b.is_admin ? 'admin' : 'support')
+      : (b.role == null || b.role === '' ? 'admin' : String(b.role).trim())
     if (!['admin', 'support'].includes(role)) fields.role = 'Pick admin or support.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
     if (findBy(t.users, 'email', b.email)) return fail(409, 'An account already uses this email.', { email: 'An account already uses this email.' })

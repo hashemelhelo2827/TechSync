@@ -147,7 +147,14 @@ export async function createAdmin(me, body) {
     if (blank(body[k])) fields[k] = `Enter ${label}.`;
   }
   if (typeof body.password !== 'string' || body.password.length < 8) fields.password = 'Use at least 8 characters.';
-  const role = body.role == null || body.role === '' ? 'admin' : String(body.role).trim();
+  const role =
+    typeof body.is_admin === 'boolean'
+      ? body.is_admin
+        ? 'admin'
+        : 'support'
+      : body.role == null || body.role === ''
+        ? 'admin'
+        : String(body.role).trim();
   if (!['admin', 'support'].includes(role)) fields.role = 'Pick admin or support.';
   if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
 

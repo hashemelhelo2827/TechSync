@@ -9,7 +9,7 @@ export const adminSchema = z.object({
   last_name: text.min(1, 'Enter their last name.'),
   email: text.min(1, 'Enter their email.').pipe(z.email('Enter an email like name@example.com.')),
   phone_number: text.min(1, 'Enter their phone number.').regex(/^\+?[\d\s-]{8,20}$/, 'Use digits only, like 010 1234 5678.'),
-  role: z.enum(['admin', 'support']).default('admin'),
+  is_admin: z.boolean().default(false),
   department_shift: text,
   password: z.string().min(8, 'Use at least 8 characters.'),
   confirm: z.string(),

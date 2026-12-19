@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import Field, { SelectField } from '../../components/ui/Field.jsx'
+import Field from '../../components/ui/Field.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -20,11 +20,7 @@ import { useApi } from '../../lib/useApi.js'
 // Support staff can view the list but cannot add or remove accounts.
 // GET /staff/users?type=staff, POST /staff/admins, DELETE /staff/admins/:id.
 
-const EMPTY = { first_name: '', last_name: '', email: '', phone_number: '', role: 'admin', department_shift: '', password: '', confirm: '' }
-const ROLE_OPTIONS = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'support', label: 'Support' },
-]
+const EMPTY = { first_name: '', last_name: '', email: '', phone_number: '', is_admin: false, department_shift: '', password: '', confirm: '' }
 
 export default function Admins() {
   const { user: me } = useAuth()
@@ -108,9 +104,12 @@ function AddAdmin({ onAdded }) {
   const { register, handleSubmit, setError, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(adminSchema), defaultValues: EMPTY })
   const err = (n) => errors[n]?.message
 
-  const onSubmit = async ({ confirm: _confirm, ...values }) => {
+  const onSubmit = async ({ confirm: _confirm, is_admin, ...values }) => {
     try {
-      const { user } = await api('/staff/admins', { method: 'POST', body: values })
+      const { user } = await api('/staff/admins', {
+        method: 'POST',
+        body: { ...values, is_admin: Boolean(is_admin), role: is_admin ? 'admin' : 'support' },
+      })
       reset(EMPTY)
       onAdded(user)
     } catch (error) {
@@ -131,7 +130,13 @@ function AddAdmin({ onAdded }) {
       </div>
       <Field label="Email" type="email" autoComplete="off" error={err('email')} {...register('email')} />
       <Field label="Phone number" type="tel" inputMode="tel" error={err('phone_number')} {...register('phone_number')} />
-      <SelectField label="Role" options={ROLE_OPTIONS} error={err('role')} {...register('role')} />
+      <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-md border border-line bg-card px-3 py-2.5 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-accent" {...register('is_admin')} />
+        <span>
+          <span className="block font-medium">Admin account</span>
+          <span className="block text-xs text-muted">Checked = Admin (can add/delete staff). Unchecked = Support.</span>
+        </span>
+      </label>
       <Field label="Shift (optional)" placeholder="Morning, 8:00 to 16:00" error={err('department_shift')} {...register('department_shift')} />
       <Field label="Password" type="password" autoComplete="new-password" hint="At least 8 characters. Share it with them privately." error={err('password')} {...register('password')} />
       <Field label="Type the password again" type="password" autoComplete="new-password" error={err('confirm')} {...register('confirm')} />
