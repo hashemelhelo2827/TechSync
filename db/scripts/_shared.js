@@ -20,14 +20,17 @@ export const TESTS_DIR = path.join(ROOT, 'db', 'tests');
 export const META_SCHEMA = 'techsync_meta';
 
 const ENV_FILE = path.join(ROOT, '.env');
-if (!existsSync(ENV_FILE)) {
-  console.error('[db] Missing .env at the repository root.');
+if (existsSync(ENV_FILE)) {
+  process.loadEnvFile(ENV_FILE);
+} else if (!process.env.DATABASE_URL) {
+  console.error('[db] Missing .env at the repository root (and DATABASE_URL is not set).');
   console.error('[db] Copy .env.example to .env and fill in PGPASSWORD.');
   process.exit(1);
 }
-process.loadEnvFile(ENV_FILE);
 
 export const config = {
+  databaseUrl: process.env.DATABASE_URL,
+  ssl: process.env.PGSSL,
   host: process.env.PGHOST ?? 'localhost',
   port: Number(process.env.PGPORT ?? 5432),
   user: process.env.PGUSER,
@@ -36,22 +39,38 @@ export const config = {
   testDatabase: process.env.PGDATABASE_TEST,
 };
 
-for (const key of ['user', 'password', 'database']) {
-  if (!config[key]) {
-    console.error(`[db] .env is missing PG${key.toUpperCase()}. See .env.example.`);
-    process.exit(1);
+if (!config.databaseUrl) {
+  for (const key of ['user', 'password', 'database']) {
+    if (!config[key]) {
+      console.error(`[db] .env is missing PG${key.toUpperCase()}. See .env.example.`);
+      process.exit(1);
+    }
   }
 }
 
 /** Connect to one database. `database` defaults to the development database. */
 export async function connect(database = config.database) {
-  const client = new pg.Client({
-    host: config.host,
-    port: config.port,
-    user: config.user,
-    password: config.password,
-    database,
-  });
+  const useUrl = Boolean(config.databaseUrl) && database === config.database;
+  const isLocal = useUrl
+    ? /@(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(config.databaseUrl)
+    : ['localhost', '127.0.0.1', '::1'].includes(config.host);
+  const ssl = config.ssl === 'false'
+    ? false
+    : config.ssl === 'true' || config.ssl === 'require' || (useUrl && !isLocal)
+      ? { rejectUnauthorized: false }
+      : undefined;
+  const client = new pg.Client(
+    useUrl
+      ? { connectionString: config.databaseUrl, ssl }
+      : {
+          host: config.host,
+          port: config.port,
+          user: config.user,
+          password: config.password,
+          database,
+          ssl,
+        },
+  );
   await client.connect();
   return client;
 }
