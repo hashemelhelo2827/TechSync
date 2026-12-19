@@ -10,14 +10,14 @@ import { conflict, notFound, unprocessable } from '../utils/errors.js';
 const ACCOUNT_ROLES = ['customer', 'technician', 'company', 'staff'];
 const blank = (v) => v === undefined || v === null || String(v).trim() === '';
 const clean = (v) => (blank(v) ? null : String(v).trim());
-const int = (v) => (typeof v === 'number' ? v : blank(v) ? NaN : Number(v));
+const int = (v) => (typeof v === 'number' ? v : typeof v === 'string' && !blank(v) ? Number(v) : NaN);
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const parseId = (v, max = Number.MAX_SAFE_INTEGER) => {
   const n = Number(v);
   return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : 0;
 };
 const validPrice = (raw, n) =>
-  !blank(raw) &&
+  (typeof raw === 'number' || (typeof raw === 'string' && !blank(raw))) &&
   /^\d+(?:\.\d{1,2})?$/.test(String(raw).trim()) &&
   Number.isFinite(n) &&
   n >= 0 &&
@@ -109,7 +109,7 @@ async function checkService(db, body) {
   const v = {
     category_id: int(body.category_id),
     name: clean(body.name),
-    base_price: Number(body.base_price),
+    base_price: typeof body.base_price === 'number' || typeof body.base_price === 'string' ? Number(body.base_price) : NaN,
     estimated_duration_minutes: blank(body.estimated_duration_minutes) ? null : int(body.estimated_duration_minutes),
   };
   if (!whole(v.category_id, 1, 32_767)) fields.category_id = 'Pick a category.';
@@ -312,7 +312,11 @@ async function checkPointRule(db, body, current) {
     action: clean(body.action),
     base_points: int(body.base_points),
     daily_cap: blank(body.daily_cap) ? null : int(body.daily_cap),
-    applies_to_role: blank(body.applies_to_role) ? null : String(body.applies_to_role).trim(),
+    applies_to_role: blank(body.applies_to_role)
+      ? null
+      : typeof body.applies_to_role === 'string'
+        ? body.applies_to_role.trim()
+        : '__invalid__',
     is_penalty: Boolean(body.is_penalty),
   };
   if (!v.action) fields.action = 'Give the rule an action name.';

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { api } from '../lib/api.js'
 import { renderApp, SEED } from './utils.jsx'
 
 // End-to-end GUI checks (against MSW) for all five Staff CRUD tables added in D-113:
@@ -40,6 +41,13 @@ describe('staff catalog and points rules CRUD UI', () => {
     const form = await screen.findByRole('form', { name: 'New service' })
     await user.type(within(form).getByLabelText('Service name'), 'Filter swap')
     await user.selectOptions(within(form).getByLabelText('Category'), '1')
+    await user.click(within(form).getByRole('button', { name: 'Add service' }))
+    expect(await within(form).findByText('Enter a price from 0 with at most two decimals.')).toBeInTheDocument()
+    await expect(api('/staff/services', {
+      method: 'POST',
+      body: { name: 'Bad', category_id: 1, base_price: [10] },
+    })).rejects.toMatchObject({ status: 422 })
+
     await user.type(within(form).getByLabelText('Base price (EGP)'), '19.99')
     await user.click(within(form).getByRole('button', { name: 'Add service' }))
     expect(await screen.findByText('Added service Filter swap.')).toBeInTheDocument()

@@ -8,10 +8,10 @@ import { staffMe } from './staff.js'
 // server/src/services/staffCatalog.service.js (D-113).
 
 const ACCOUNT_ROLES = ['customer', 'technician', 'company', 'staff']
-const int = (v) => (typeof v === 'number' ? v : blank(v) ? NaN : Number(v))
+const int = (v) => (typeof v === 'number' ? v : typeof v === 'string' && !blank(v) ? Number(v) : NaN)
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
 const validPrice = (raw, n) =>
-  !blank(raw) &&
+  (typeof raw === 'number' || (typeof raw === 'string' && !blank(raw))) &&
   /^\d+(?:\.\d{1,2})?$/.test(String(raw).trim()) &&
   Number.isFinite(n) &&
   n >= 0 &&
@@ -121,7 +121,7 @@ export const staffCatalogHandlers = [
     const fields = {}
     const category_id = int(body.category_id)
     const name = clean(body.name)
-    const base_price = Number(body.base_price)
+    const base_price = typeof body.base_price === 'number' || typeof body.base_price === 'string' ? Number(body.base_price) : NaN
     const estimated_duration_minutes = blank(body.estimated_duration_minutes) ? null : int(body.estimated_duration_minutes)
     if (!whole(category_id, 1, 32_767) || !t.categories.some((c) => c.category_id === category_id)) fields.category_id = 'Pick a category.'
     if (!name) fields.name = 'Give the service a name.'
@@ -149,7 +149,7 @@ export const staffCatalogHandlers = [
     const fields = {}
     const category_id = int(body.category_id)
     const name = clean(body.name)
-    const base_price = Number(body.base_price)
+    const base_price = typeof body.base_price === 'number' || typeof body.base_price === 'string' ? Number(body.base_price) : NaN
     const estimated_duration_minutes = blank(body.estimated_duration_minutes) ? null : int(body.estimated_duration_minutes)
     if (!whole(category_id, 1, 32_767) || !t.categories.some((c) => c.category_id === category_id)) fields.category_id = 'Pick a category.'
     if (!name) fields.name = 'Give the service a name.'
@@ -333,7 +333,7 @@ export const staffCatalogHandlers = [
     const action = clean(body.action)
     const base_points = int(body.base_points)
     const daily_cap = blank(body.daily_cap) ? null : int(body.daily_cap)
-    const applies_to_role = blank(body.applies_to_role) ? null : String(body.applies_to_role).trim()
+    const applies_to_role = blank(body.applies_to_role) ? null : typeof body.applies_to_role === 'string' ? body.applies_to_role.trim() : '__invalid__'
     const is_penalty = Boolean(body.is_penalty)
     if (!action) fields.action = 'Give the rule an action name.'
     else if (action.length > 80) fields.action = 'Keep the action name to 80 characters.'
@@ -360,7 +360,7 @@ export const staffCatalogHandlers = [
     const action = clean(body.action)
     const base_points = int(body.base_points)
     const daily_cap = blank(body.daily_cap) ? null : int(body.daily_cap)
-    const applies_to_role = blank(body.applies_to_role) ? null : String(body.applies_to_role).trim()
+    const applies_to_role = blank(body.applies_to_role) ? null : typeof body.applies_to_role === 'string' ? body.applies_to_role.trim() : '__invalid__'
     const is_penalty = Boolean(body.is_penalty)
     if (!action) fields.action = 'Give the rule an action name.'
     else if (action.length > 80) fields.action = 'Keep the action name to 80 characters.'

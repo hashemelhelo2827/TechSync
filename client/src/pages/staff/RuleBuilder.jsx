@@ -602,7 +602,10 @@ function TierEditor({ tier, onClose, onSaved, onDeleted }) {
       const path = isNew ? '/staff/tiers' : `/staff/tiers/${encodeURIComponent(tier.tier_name)}`
       const { tier: next } = await api(path, {
         method: isNew ? 'POST' : 'PATCH',
-        body: { tier_name: values.tier_name, min_lifetime_points: Number(values.min_lifetime_points) },
+        body: {
+          tier_name: values.tier_name,
+          min_lifetime_points: values.min_lifetime_points === '' ? '' : Number(values.min_lifetime_points),
+        },
       })
       onSaved(next, isNew)
     } catch (error) { serverErrors(error, setError) }
@@ -714,7 +717,7 @@ function PointRuleEditor({ rule, onClose, onSaved, onDeleted }) {
         method: isNew ? 'POST' : 'PATCH',
         body: {
           action: values.action,
-          base_points: Number(values.base_points),
+          base_points: values.base_points === '' ? '' : Number(values.base_points),
           daily_cap: values.daily_cap === '' ? null : Number(values.daily_cap),
           applies_to_role: values.applies_to_role || null,
           is_penalty: Boolean(values.is_penalty),

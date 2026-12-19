@@ -194,7 +194,10 @@ function CategoryEditor({ category, onClose, onSaved, onDeleted }) {
     try {
       const { category: next } = await api(isNew ? '/staff/categories' : `/staff/categories/${category.category_id}`, {
         method: isNew ? 'POST' : 'PATCH',
-        body: { name: values.name, default_duration_minutes: Number(values.default_duration_minutes) },
+        body: {
+          name: values.name,
+          default_duration_minutes: values.default_duration_minutes === '' ? '' : Number(values.default_duration_minutes),
+        },
       })
       onSaved(next, isNew)
     } catch (error) { serverErrors(error, setError) }
@@ -306,8 +309,8 @@ function ServiceEditor({ service, categories, onClose, onSaved, onDeleted }) {
         method: isNew ? 'POST' : 'PATCH',
         body: {
           name: values.name,
-          category_id: Number(values.category_id),
-          base_price: Number(values.base_price),
+          category_id: values.category_id === '' ? '' : Number(values.category_id),
+          base_price: values.base_price === '' ? '' : Number(values.base_price),
           estimated_duration_minutes: values.estimated_duration_minutes === '' ? null : Number(values.estimated_duration_minutes),
         },
       })
