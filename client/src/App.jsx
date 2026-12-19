@@ -58,6 +58,7 @@ const PAGES = {
     users: lazy(() => import('./pages/staff/Users.jsx')),
     admins: lazy(() => import('./pages/staff/Admins.jsx')),
     reports: lazy(() => import('./pages/staff/Reports.jsx')),
+    catalog: lazy(() => import('./pages/staff/Catalog.jsx')),
     rules: lazy(() => import('./pages/staff/RuleBuilder.jsx')),
     messages,
     settings: lazy(() => import('./pages/shared/Settings.jsx')),

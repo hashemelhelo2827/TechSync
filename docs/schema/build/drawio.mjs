@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { instance } from '@viz-js/viz'
 import { entities, relationships, specializations } from './er-model.mjs'
 import { layoutOverview } from './er-layout.mjs'
+import { buildRelationalSchema } from './schema-layout.mjs'
 import { readCatalog } from './catalog.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -161,38 +162,14 @@ function attributePages() {
 
 // --- schema diagram (from the catalog) --------------------------------------------------------------------------
 
-const ROW = 22, HEAD = 28
-
-function schema({ tables, cols, pks, fks }) {
-  const pk = new Set(pks.map((p) => `${p.t}.${p.c}`))
-  const fkCols = new Set(fks.flatMap((f) => f.cols.map((c) => `${f.t}.${c}`)))
-  const nodes = tables.map((t) => {
-    const rows = cols.filter((c) => c.table_name === t)
-    const w = Math.max(textWidth(t, 12) + 40, ...rows.map((c) => textWidth(c.column_name, 11) + 70))
-    return { id: `t_${t}`, t, rows, w, h: HEAD + rows.length * ROW }
-  })
-  const at = layout(nodes, fks.map((f) => [`t_${f.t}`, `t_${f.rt}`]), 'layout=dot rankdir=BT nodesep=0.5 ranksep=1.2', 'dot')
-  const cells = []
-  for (const n of nodes) {
-    cells.push(vertex(n.id, n.t, `swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=${HEAD};horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#1e3a8a;fontColor=#ffffff;strokeColor=#1e3a8a;swimlaneFillColor=#ffffff;rounded=1;arcSize=6;fontSize=12;${FONT}`, at[n.id].x, at[n.id].y, n.w, n.h))
-    n.rows.forEach((c, i) => {
-      const key = `${n.t}.${c.column_name}`
-      const mark = [pk.has(key) ? 'PK' : '', fkCols.has(key) ? 'FK' : ''].filter(Boolean).join(' ')
-      const name = pk.has(key) ? `<u>${esc(c.column_name)}</u>` : esc(c.column_name)
-      const label = mark ? `${name}&nbsp;&nbsp;<font style="font-size:9px" color="#64748b">${mark}</font>` : name
-      const fill = pk.has(key) ? 'fillColor=#eef2ff;' : 'fillColor=none;'
-      cells.push(`        <mxCell id="${n.id}_${c.column_name}" value="${esc(label)}" style="text;strokeColor=none;${fill}align=left;verticalAlign=middle;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=11;${FONT}" vertex="1" parent="${n.id}"><mxGeometry y="${HEAD + i * ROW}" width="${n.w}" height="${ROW}" as="geometry"/></mxCell>`)
-    })
-  }
-  fks.forEach((f, i) => {
-    const target = pks.find((p) => p.t === f.rt)?.c
-    cells.push(`        <mxCell id="fk${i}" value="" style="edgeStyle=entityRelationEdgeStyle;fontSize=10;html=1;endArrow=block;endFill=1;startArrow=oval;startFill=0;startSize=5;endSize=7;strokeColor=#64748b;rounded=1;${FONT}" edge="1" parent="1" source="t_${f.t}_${f.cols[0]}" target="t_${f.rt}_${target}"><mxGeometry relative="1" as="geometry"/></mxCell>`)
-  })
-  return file([{ name: 'Schema', cells }])
-}
+const schema = (catalog) => buildRelationalSchema(catalog)
 
 writeFileSync(new URL('er-overview.drawio', dir), overview())
 writeFileSync(new URL('er-attributes.drawio', dir), attributePages())
-const catalog = await readCatalog()
-writeFileSync(new URL('schema.drawio', dir), schema(catalog))
-console.log(`[diagrams] wrote docs/schema/diagrams/: er-overview.drawio, er-attributes.drawio (${new Set(entities.map((e) => e.group)).size} pages), schema.drawio (${catalog.tables.length} tables, ${catalog.fks.length} foreign keys)`)
+if (!process.argv.includes('--er-only')) {
+  const catalog = await readCatalog()
+  writeFileSync(new URL('schema.drawio', dir), schema(catalog))
+  console.log(`[diagrams] wrote docs/schema/diagrams/: er-overview.drawio, er-attributes.drawio (${new Set(entities.map((e) => e.group)).size} pages), schema.drawio (${catalog.tables.length} tables, ${catalog.fks.length} foreign keys)`)
+} else {
+  console.log(`[diagrams] wrote docs/schema/diagrams/: er-overview.drawio, er-attributes.drawio (${new Set(entities.map((e) => e.group)).size} pages)`)
+}

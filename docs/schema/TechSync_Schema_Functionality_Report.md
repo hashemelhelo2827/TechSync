@@ -402,7 +402,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 
 | Entity | Attribute | Kind | Src | Notes |
 |---|---|---|---|---|
-| `support_ticket` | `ticket_id`, `author_user_id`, `assigned_staff_id`, `subject`, `body`, `status`, `is_escalated`, `created_at`, `closed_at` | — | N | Support functionalities 2, 3 and 5. |
+| `support_ticket` | `ticket_id`, `author_user_id`, `assigned_staff_id`, `ticket_kind`, `subject`, `body`, `status`, `is_escalated`, `created_at`, `closed_at` | — | N | Support functionalities 2, 3 and 5. |
 | `dispute` | `dispute_id`, `TransactionID`, `request_id`, `raised_by`, `status`, `resolution`, `resolved_at` | — | N | Admin functionality 6 and Support functionality 3. |
 | `audit_log` | `log_id`, `actor_user_id`, `action`, `entity_name`, `entity_id`, `before`, `after`, `created_at` | — | N | Marked optional in the review (revision note 5); implemented as a light read-only trail. |
 | `notification` | `notification_id`, `user_id`, `kind`, `payload`, `is_read`, `created_at` | — | N | Needed so bids, awards and releases are visible without a refresh. |
@@ -567,8 +567,7 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 
 | Relationship | Entities and cardinality | Description |
 |---|---|---|
-| belongs to | `messages` N : 1 `ChatSession` — Identifying — Total on `messages` | Ties each message to the chat session in which it was sent. A message cannot exist outside its session. |
-| sent in | `messages` N : 1 `user` (by `sender_role`) | The author of a message is derived from the session's participants plus the stored sender role, so every message has exactly one identifiable sender and ordering is preserved by the per-session sequence number. |
+| belongs to | `messages` N : 1 `ChatSession` — Identifying — Total on `messages` | Ties each message to the chat session in which it was sent. A message cannot exist outside its session. The sender is derived from `ChatSession`'s participants plus `messages.sender_role`, so no separate relationship to `user` is drawn. |
 | started by | `ChatSession` N : 1 `user` — Total on `ChatSession` | The user who started the chat session. A user can start many sessions, and every session has exactly one initiator. |
 | receiver | `ChatSession` N : 1 `user` — Total on `ChatSession` | The user to whom the chat session is addressed. Every session has exactly one receiver. |
 | earns | `Badges` N : M `user` | Records the badges awarded to users. A badge can be earned by many users and a user can earn many badges. The award date and the granted points live on the associative entity. |
@@ -583,14 +582,14 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | schedule | `TECHNICIAN` 1 : N `TECHNICIAN_SCHEDULE` — Identifying | Gives each technician a set of availability slots. A slot is identified by its technician and its start time. |
 | books | `TECHNICIAN_SCHEDULE` 1 : 1 `service_request` | A booked slot belongs to exactly one service request and a request occupies exactly one slot. The booked state is derived from the presence of that request and is never stored as an editable flag. |
 | RequestSender | `Customer` 1 : N `service_request` — Total on `service_request` | The customer who submits a service request. A customer can submit many requests, and every request has a sender. |
-| service_for_asset | `service_request` N : 1 `asset` — Total on `service_request` | Identifies the asset a request is for. An asset can have many requests over time, and every request names one asset. |
+| service_for_asset | `service_request` N : 1 `asset` | Identifies the optional asset a request is for (`asset_id` is nullable, §3.12 row 18). An asset can have many requests over time. |
 | classified as | `service` N : 1 `category` — Total on `service` | Each service belongs to exactly one category, which groups the catalog and the reports (D-108). |
 | RequestsService | `service_request` N : 1 `service` — Total on `service_request` | Gives the kind of service requested, chosen from the catalog. Every request has a service, and a service can be requested many times. |
 | SetBid | `TECHNICIAN` 1 : N `Bid` — Total on `Bid` | The technician who places a bid. A technician can place many bids, and each bid is placed by one technician. Companies compete through their technicians, not by bidding themselves. |
-| ServiceBid | `service_request` 1 : N `Bid` | Connects each bid to the request it is made on. A request can receive many bids, of which at most one may be in the accepted state. |
-| produces | `service_request` 1 : N `request_event` | Every status change of a request is recorded, which gives the customer a progress history. |
+| ServiceBid | `service_request` 1 : N `Bid` — Total on `Bid` | Connects each bid to the request it is made on. A request can receive many bids, of which at most one may be in the accepted state. |
+| produces | `service_request` 1 : N `request_event` — Total on `request_event` | Every status change of a request is recorded, which gives the customer a progress history. |
 | caused by | `request_event` N : 1 `user` | The account whose action changed the request's status; empty when the system changed it (D-108). |
-| invoices | `service_request` 1 : 1 `invoice` | A technician submits one invoice for the request they completed (`invoices.request_id` is unique, §3.12 row 21; D-108). |
+| invoices | `service_request` 1 : 1 `invoice` — Total on `invoice` | A technician submits one invoice for the request they completed (`invoices.request_id` is unique, §3.12 row 24; D-108). |
 | submitted by | `invoice` N : 1 `TECHNICIAN` — Total on `invoice` | The technician who submitted the invoice and is paid by it (D-108). |
 | writes | `user` 1 : N `REVIEW` — Total on `REVIEW` | The author of a review. A user can write many reviews, and every review has an author. |
 | rates (customer) | `Customer` 1 : N `REVIEW` | A review may target a customer, typically written by a technician after a job. |
@@ -599,26 +598,26 @@ Entity names follow §3; the SQL table for each relation is given in §3.11.
 | rates (part) | `Part` 1 : N `REVIEW` | A review may target a part, written by a buyer after delivery. |
 | rates (service) | `service` 1 : N `REVIEW` | A review may target a service type, independent of the technician who performed it. A review names exactly one of these five subjects. |
 | context | `REVIEW` N : 1 `service_request`, `REVIEW` N : 1 `Order` | An optional link from a review to the request or order that justified it. Kept optional because service-level and part-level reviews can exist without one. |
-| Pays | `user` 1 : N `Transaction` | The account that funds a payment: a customer paying for a service, or a customer or technician paying for parts. Points to the supertype for the same reason as `places`, since more than one subtype can pay. A user can make many payments, and each payment is funded by one user. |
+| Pays | `user` 1 : N `Transaction` — Total on `Transaction` | The account that funds a payment: a customer paying for a service, or a customer or technician paying for parts. Points to the supertype for the same reason as `places`, since more than one subtype can pay. A user can make many payments, and each payment is funded by one user. |
 | settles | `Transaction` 1 : 1 `service_request` **or** 1 : 1 `Order` | A payment settles exactly one service request or one order, never both and never neither. For a service request the destination is the technician the customer hired; for an order it is the selling company. |
 | releases to (company) | `Transaction` N : 1 `company` | The escrow payee of an order payment is the order's company; a payment has exactly one payee (D-108). |
 | releases to | `Transaction` N : 1 `TECHNICIAN` | The escrow payee of a service payment is the hired technician. Released money is recorded as a status transition on the payment, not as a second row. |
 | places | `user` 1 : N `Order` — Total on `Order` | The account that placed the order. It points to the **supertype** rather than to a subtype, because either a customer or a technician buys parts, while company and staff accounts never do; that restriction is enforced by the database, not left to the interface. A user can place many orders, and every order has exactly one placer. |
-| seller | `company` 1 : N `Order` | The company that fulfils the order. An order is placed with exactly one company; a customer buying from two companies places two orders. |
+| seller | `company` 1 : N `Order` — Total on `Order` | The company that fulfils the order. An order is placed with exactly one company; a customer buying from two companies places two orders. |
 | order_item | `Order` M : N `Part` — Attributes: `quantity`, `unit_price_at_order` | Lists the parts in an order. Every line belongs to the order's company, pinned by `order_item.company_id`, so an order can never pull stock from a second seller. |
 | from inventory | `order_item` N : 1 `Supplies` | Ties an order line to the exact inventory listing that was sold, so stock, price, and company are consistent. Because the order already names one company, the composite key makes the two agree by construction. |
 | awarded by | `point_rule` 1 : N `points_ledger` | Optional: an entry may name a rule. None does, because points come from badges and challenges; every entry names its source row (`source_type`, `source_id`), which keeps each award auditable and idempotent. |
-| holds points | `user` 1 : N `points_ledger` | A user's balance is the sum of their ledger entries. The ledger is append-only; corrections are new rows, never edits. |
+| holds points | `user` 1 : N `points_ledger` — Total on `points_ledger` | A user's balance is the sum of their ledger entries. The ledger is append-only; corrections are new rows, never edits. |
 | reaches tier | `user` N : 1 `tier` | A user's tier is derived from lifetime points and only moves upward. |
 | joins | `user` N : M `challenge` | Records which users joined which challenges, with progress and completion dates. |
 | redeems | `user` N : M `reward` | Records points spent on rewards, with the date and status of each redemption. |
-| used on | `redemption` N : 0..1 `Transaction` | A used reward names the payment it was used on; a payment takes at most one per account (the buyer's discount, the paid company's bonus). |
-| raises | `user` 1 : N `support_ticket` | A user can raise many tickets; each ticket has one author and at most one assigned staff member. |
+| used on | `redemption` N : 1 `Transaction` | A used reward names the payment it was used on (optional/partial on `redemption`); a payment takes at most one per account (the buyer's discount, the paid company's bonus). |
+| raises | `user` 1 : N `support_ticket` — Total on `support_ticket` | A user can raise many tickets; each ticket has one author and at most one assigned staff member. |
 | handles | `Staff` 1 : N `support_ticket` | Support staff take ownership of tickets and can escalate them to an administrator. |
 | disputes | `Transaction` 1 : N `dispute`, `service_request` 1 : N `dispute` | A dispute concerns a payment, the job behind it, or both, and carries its status and resolution. |
 | raised by | `dispute` N : 1 `user` — Total on `dispute` | The account that opened the dispute (D-108). |
-| records | `Staff` 1 : N `audit_log` | A sensitive action is attributed to the staff member or user who performed it. |
-| notifies | `user` 1 : N `notification` | A user receives notifications produced by bids, awards, releases, and tier changes. |
+| records | `user` 1 : N `audit_log` | A sensitive action is attributed to the user who performed it (`audit_logs.actor_user_id -> users`, §3.12 row 39). |
+| notifies | `user` 1 : N `notification` — Total on `notification` | A user receives notifications produced by bids, awards, releases, and tier changes. |
 
 Cardinality rules enforced beyond those of the original design:
 
@@ -801,7 +800,7 @@ PostgreSQL indexes primary keys and unique constraints by itself and nothing els
 | `notifications (user_id, is_read)` | Unread badge in the header. |
 | `points_ledger (user_id, created_at)` | Balance and ledger page. |
 | `technician_slots (start_time)` | Availability search across technicians. |
-| GIN trigram: `technician_skills.skill` | Near-spelling skill search, so `skell` still finds `skill (electrical)`. |
+| GIN trigram: `technician_skills.skill`, `technician_qualifications.qualification` | Near-spelling skill and qualification search, so `skell` still finds `skill (electrical)` and partial certificate searches stay fast (D-114). |
 | GIN trigram: `services.name`, `parts.name` | Catalog search with the same tolerance. |
 | `payments (status, created_at)` | Revenue-by-month report. |
 
@@ -809,7 +808,7 @@ PostgreSQL indexes primary keys and unique constraints by itself and nothing els
 
 | Extension | Needed by |
 |---|---|
-| `pg_trgm` | The three GIN trigram indexes in §7.4. |
+| `pg_trgm` | The four GIN trigram indexes in §7.4. |
 | `btree_gist` | The slot-overlap `EXCLUDE` constraint, C09. |
 
 Both ship with PostgreSQL 16 and are enabled by a single `CREATE EXTENSION IF NOT EXISTS` in `001_extensions.sql`. If the grader runs on a server where extensions are restricted, C09 is the only rule lost and the slot overlap falls back to an application check.

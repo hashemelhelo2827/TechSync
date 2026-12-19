@@ -27,7 +27,13 @@ import { useApi } from '../../lib/useApi.js'
 // sits on the track; the editor is a toolbox (a form, frame.js). ?tab= picks the list, ?item= the row open in the
 // editor ('new' for a new one).
 
-const TABS = [['rewards', 'Rewards'], ['badges', 'Badges'], ['challenges', 'Challenges']]
+const TABS = [
+  ['rewards', 'Rewards'],
+  ['badges', 'Badges'],
+  ['challenges', 'Challenges'],
+  ['tiers', 'Tiers'],
+  ['point-rules', 'Point rules'],
+]
 const WHERE = { services: 'Services (customers)', orders: 'Parts orders (technicians)', payouts: 'Payouts (companies)' }
 // how a reward of each kind reads to the account that holds it
 const WORTH = { services: (m) => `${m} off a service`, orders: (m) => `${m} off a parts order`, payouts: (m) => `a ${m} payout bonus` }
@@ -67,6 +73,8 @@ export default function RuleBuilder() {
       {tab === 'rewards' && <Rewards {...props} />}
       {tab === 'badges' && <Badges {...props} />}
       {tab === 'challenges' && <Challenges {...props} />}
+      {tab === 'tiers' && <Tiers {...props} />}
+      {tab === 'point-rules' && <PointRules {...props} />}
     </div>
   )
 }
@@ -514,6 +522,198 @@ function ChallengeEditor({ challenge, metrics, onSaved, onDeleted, onClose }) {
       )}
       <Field label="Last day" type="date" error={err('ends_at')} {...register('ends_at')} />
       <Field label="Reward points" type="number" inputMode="numeric" min="1" error={err('reward_points')} {...register('reward_points')} />
+    </Editor>
+  )
+}
+
+// --- tiers (report §3.12 row 32, D-113) -------------------------------------
+
+function Tiers({ item, open, setNotice }) {
+  const { data, error, loading, reload } = useApi('/staff/tiers')
+  if (loading) return <Loading label="Loading tiers" />
+  if (error) return <LoadError error={error} onRetry={reload} />
+
+  const tiers = data.tiers
+  const selected = item === 'new' ? 'new' : tiers.find((t) => t.tier_name === item) ?? null
+
+  const columns = [
+    { key: 'tier_name', label: 'Tier', render: (t) => <span className="font-medium">{t.tier_name}</span> },
+    { key: 'min_lifetime_points', label: 'Minimum lifetime points', align: 'right', render: (t) => number(t.min_lifetime_points) },
+  ]
+
+  return (
+    <Split
+      list={(
+        <>
+          <Table
+            caption="Standing tiers"
+            columns={columns}
+            rows={tiers}
+            rowKey={(t) => t.tier_name}
+            activeKey={selected && selected !== 'new' ? selected.tier_name : null}
+            onRowClick={(t) => { setNotice(''); open(t.tier_name) }}
+            empty="No tiers yet."
+          />
+          <AddTile label="Add a tier" note="Define a new standing rung and its minimum lifetime points" onClick={() => { setNotice(''); open('new') }} />
+        </>
+      )}
+      editor={selected ? (
+        <TierEditor
+          key={selected === 'new' ? 'new' : selected.tier_name}
+          tier={selected === 'new' ? null : selected}
+          onClose={() => open(null)}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added tier ${next.tier_name}.` : `Saved tier ${next.tier_name}.`); reload(); open(next.tier_name) }}
+          onDeleted={(gone) => { setNotice(`Removed tier ${gone.tier_name}.`); reload(); open(null) }}
+        />
+      ) : <Placeholder text="Pick a tier to edit its name or threshold, or add a new tier." />}
+    />
+  )
+}
+
+function TierEditor({ tier, onClose, onSaved, onDeleted }) {
+  const isNew = !tier
+  const defaults = tier
+    ? { tier_name: tier.tier_name, min_lifetime_points: String(tier.min_lifetime_points) }
+    : { tier_name: '', min_lifetime_points: '' }
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({ defaultValues: defaults })
+  const err = (n) => errors[n]?.message
+
+  const onSubmit = async (values) => {
+    try {
+      const path = isNew ? '/staff/tiers' : `/staff/tiers/${encodeURIComponent(tier.tier_name)}`
+      const { tier: next } = await api(path, {
+        method: isNew ? 'POST' : 'PATCH',
+        body: { tier_name: values.tier_name, min_lifetime_points: Number(values.min_lifetime_points) },
+      })
+      onSaved(next, isNew)
+    } catch (error) { serverErrors(error, setError) }
+  }
+
+  return (
+    <Editor
+      title={isNew ? 'New tier' : tier.tier_name}
+      about="Tiers show standing based on lifetime points earned."
+      onSubmit={handleSubmit(onSubmit)} errors={errors} submitting={isSubmitting} submitLabel={isNew ? 'Add tier' : 'Save tier'} onClose={onClose}
+      footer={!isNew && (
+        <DeleteButton
+          what={tier.tier_name}
+          onDelete={async () => { await api(`/staff/tiers/${encodeURIComponent(tier.tier_name)}`, { method: 'DELETE' }); onDeleted(tier) }}
+        />
+      )}
+    >
+      <Field label="Tier name" autoComplete="off" error={err('tier_name')} {...register('tier_name')} />
+      <Field label="Minimum lifetime points" type="number" inputMode="numeric" min="0" error={err('min_lifetime_points')} {...register('min_lifetime_points')} />
+    </Editor>
+  )
+}
+
+// --- point_rules (report §3.12 row 30, D-113) -------------------------------
+
+const RULE_ROLES = [
+  { value: '', label: 'All account types' },
+  { value: 'customer', label: 'Customer' },
+  { value: 'technician', label: 'Technician' },
+  { value: 'company', label: 'Company' },
+  { value: 'staff', label: 'Staff' },
+]
+
+function PointRules({ item, open, setNotice }) {
+  const { data, error, loading, reload } = useApi('/staff/point-rules')
+  if (loading) return <Loading label="Loading point rules" />
+  if (error) return <LoadError error={error} onRetry={reload} />
+
+  const rules = data.rules
+  const selected = item === 'new' ? 'new' : rules.find((r) => String(r.rule_id) === item) ?? null
+
+  const columns = [
+    { key: 'action', label: 'Action', render: (r) => <span className="font-medium">{r.action}</span> },
+    { key: 'base_points', label: 'Points', align: 'right', render: (r) => number(r.base_points) },
+    { key: 'daily_cap', label: 'Daily cap', align: 'right', render: (r) => (r.daily_cap == null ? '—' : number(r.daily_cap)) },
+    { key: 'applies_to_role', label: 'Role', render: (r) => (r.applies_to_role ? ACCOUNT_LABEL[r.applies_to_role] ?? r.applies_to_role : 'All') },
+    { key: 'is_penalty', label: 'Kind', render: (r) => (r.is_penalty ? 'Penalty' : 'Award') },
+  ]
+
+  return (
+    <Split
+      list={(
+        <>
+          <Table
+            caption="Point rules"
+            columns={columns}
+            rows={rules}
+            rowKey={(r) => r.rule_id}
+            activeKey={selected && selected !== 'new' ? selected.rule_id : null}
+            onRowClick={(r) => { setNotice(''); open(r.rule_id) }}
+            empty="No per-action point rules yet. Add one below."
+          />
+          <AddTile label="Add a point rule" note="Configure a per-action point award or penalty" onClick={() => { setNotice(''); open('new') }} />
+        </>
+      )}
+      editor={selected ? (
+        <PointRuleEditor
+          key={selected === 'new' ? 'new' : selected.rule_id}
+          rule={selected === 'new' ? null : selected}
+          onClose={() => open(null)}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added rule ${next.action}.` : `Saved rule ${next.action}.`); reload(); open(next.rule_id) }}
+          onDeleted={(gone) => { setNotice(`Removed rule ${gone.action}.`); reload(); open(null) }}
+        />
+      ) : <Placeholder text="Pick a point rule to edit or remove it, or add a new one." />}
+    />
+  )
+}
+
+function PointRuleEditor({ rule, onClose, onSaved, onDeleted }) {
+  const isNew = !rule
+  const defaults = rule
+    ? {
+        action: rule.action,
+        base_points: String(rule.base_points),
+        daily_cap: rule.daily_cap == null ? '' : String(rule.daily_cap),
+        applies_to_role: rule.applies_to_role ?? '',
+        is_penalty: Boolean(rule.is_penalty),
+      }
+    : { action: '', base_points: '', daily_cap: '', applies_to_role: '', is_penalty: false }
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({ defaultValues: defaults })
+  const err = (n) => errors[n]?.message
+
+  const onSubmit = async (values) => {
+    try {
+      const { rule: next } = await api(isNew ? '/staff/point-rules' : `/staff/point-rules/${rule.rule_id}`, {
+        method: isNew ? 'POST' : 'PATCH',
+        body: {
+          action: values.action,
+          base_points: Number(values.base_points),
+          daily_cap: values.daily_cap === '' ? null : Number(values.daily_cap),
+          applies_to_role: values.applies_to_role || null,
+          is_penalty: Boolean(values.is_penalty),
+        },
+      })
+      onSaved(next, isNew)
+    } catch (error) { serverErrors(error, setError) }
+  }
+
+  return (
+    <Editor
+      title={isNew ? 'New point rule' : rule.action}
+      about="Configure an action, its base points, optional daily cap, and role scope."
+      onSubmit={handleSubmit(onSubmit)} errors={errors} submitting={isSubmitting} submitLabel={isNew ? 'Add rule' : 'Save rule'} onClose={onClose}
+      footer={!isNew && (
+        <DeleteButton
+          what={rule.action}
+          onDelete={async () => { await api(`/staff/point-rules/${rule.rule_id}`, { method: 'DELETE' }); onDeleted(rule) }}
+        />
+      )}
+    >
+      <Field label="Action" autoComplete="off" error={err('action')} {...register('action')} />
+      <div className="grid gap-x-3 sm:grid-cols-2">
+        <Field label="Base points" type="number" inputMode="numeric" error={err('base_points')} {...register('base_points')} />
+        <Field label="Daily cap (optional)" type="number" inputMode="numeric" min="0" error={err('daily_cap')} {...register('daily_cap')} />
+      </div>
+      <SelectField label="Applies to" options={RULE_ROLES} error={err('applies_to_role')} {...register('applies_to_role')} />
+      <label className="mb-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-ink" {...register('is_penalty')} />
+        <span>Penalty rule (deducts points)</span>
+      </label>
     </Editor>
   )
 }
