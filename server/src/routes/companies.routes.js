@@ -47,6 +47,11 @@ companiesRouter.post('/me/technicians', async (req, res) => {
   res.status(200).json(await company.answerTechnician(req.user, req.body ?? {}));
 });
 
+companiesRouter.delete('/me/technicians/:id', async (req, res) => {
+  await company.removeTechnician(req.user, req.params.id);
+  res.status(204).end();
+});
+
 companiesRouter.get('/me/reviews', async (req, res) => {
   res.status(200).json(await company.listReviews(req.user));
 });

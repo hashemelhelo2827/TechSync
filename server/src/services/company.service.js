@@ -349,6 +349,17 @@ export async function answerTechnician(user, body) {
   return { technician: view, decision: body.decision };
 }
 
+// Dismiss/unlink a technician from the company so they become a freelancer again (D-116).
+export async function removeTechnician(user, id) {
+  const company = await companyOf(user, 'employs');
+  const technicianId = Number(id);
+  const { rows } = await pool.query(
+    'UPDATE technicians SET company_id = NULL WHERE user_id = $1 AND company_id = $2 RETURNING user_id',
+    [Number.isInteger(technicianId) ? technicianId : 0, company.user_id],
+  );
+  if (!rows[0]) throw notFound('That technician does not work for your company.');
+}
+
 // --- reviews (C4) and sales (7) -------------------------------------------
 
 export async function listReviews(user) {

@@ -20,6 +20,7 @@ const years = (n) => (n === 1 ? '1 year' : `${n} years`)
 export default function Technicians() {
   const { data, error, loading, reload, setData } = useApi('/companies/me/technicians')
   const [busy, setBusy] = useState(null)
+  const [confirmId, setConfirmId] = useState(null)
   const [notice, setNotice] = useState({ text: '', failed: false })
 
   if (error && !data) return <LoadError error={error} onRetry={reload} />
@@ -39,6 +40,20 @@ export default function Technicians() {
           : `You declined ${fullName(tech)}. They stay on TechSync as a freelancer.`,
         failed: false,
       })
+    } catch (e) {
+      setNotice({ text: e.message, failed: true })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const remove = async (tech) => {
+    setBusy(tech.user_id)
+    try {
+      await api(`/companies/me/technicians/${tech.user_id}`, { method: 'DELETE' })
+      setData((d) => ({ ...d, members: d.members.filter((m) => m.user_id !== tech.user_id) }))
+      setConfirmId(null)
+      setNotice({ text: `${fullName(tech)} was removed from your company and is now a freelancer.`, failed: false })
     } catch (e) {
       setNotice({ text: e.message, failed: true })
     } finally {
@@ -67,6 +82,21 @@ export default function Technicians() {
     { key: 'exp', header: 'Experience', align: 'right', sort: (t) => t.years_of_experience, cell: (t) => years(t.years_of_experience) },
     { key: 'rating', header: 'Rating', align: 'right', sort: (t) => t.rating_cache ?? -1, cell: (t) => <Rating value={t.rating_cache} /> },
     { key: 'verified', header: 'Identity', cell: (t) => <StatusBadge label={t.is_verified ? 'Verified' : 'Not verified yet'} tone={t.is_verified ? 'good' : 'neutral'} /> },
+    {
+      key: 'actions', header: '', align: 'right',
+      cell: (t) => (confirmId === t.user_id ? (
+        <span className="inline-flex items-center gap-1.5">
+          <button type="button" disabled={busy === t.user_id} onClick={() => remove(t)} className={`${button.small} border-danger text-danger`}>
+            {busy === t.user_id ? 'Removing…' : 'Confirm'}
+          </button>
+          <button type="button" onClick={() => setConfirmId(null)} className={button.small}>Cancel</button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => setConfirmId(t.user_id)} className="cursor-pointer text-xs font-medium text-danger hover:underline">
+          Remove
+        </button>
+      )),
+    },
   ]
 
   return (

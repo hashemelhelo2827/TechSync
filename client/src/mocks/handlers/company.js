@@ -239,6 +239,17 @@ export const companyHandlers = [
     return HttpResponse.json({ technician: technicianView(t, tech), decision })
   }),
 
+  http.delete('*/companies/me/technicians/:id', async ({ request, params }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'employs' })
+    if (error) return error
+    const tech = t.technicians.find((x) => x.user_id === Number(params.id) && x.company_id === company.user_id)
+    if (!tech) return fail(404, 'That technician does not work for your company.')
+    tech.company_id = null
+    save()
+    return new HttpResponse(null, { status: 204 })
+  }),
+
   // Reviews about the company, its technicians and the parts it sells (Company functionality C4).
   http.get('*/companies/me/reviews', async ({ request }) => {
     await delay()
