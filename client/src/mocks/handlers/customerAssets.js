@@ -34,6 +34,26 @@ function shapeAsset(t, a) {
   }
 }
 
+function validateAsset(b, type) {
+  const fields = {}
+  if (!['vehicle', 'household'].includes(type)) {
+    fields.asset_type = 'Choose vehicle or household.'
+    return fields
+  }
+  if (type === 'vehicle') {
+    if (blank(b.plate_number)) fields.plate_number = 'Enter the license plate number.'
+    if (!blank(b.year) && !(Number.isInteger(Number(b.year)) && Number(b.year) >= 1950 && Number(b.year) <= 2100)) {
+      fields.year = 'Enter a valid year (1950–2100).'
+    }
+    if (!blank(b.mileage) && !(Number.isInteger(Number(b.mileage)) && Number(b.mileage) >= 0)) {
+      fields.mileage = 'Enter whole km, 0 or more.'
+    }
+  } else if (blank(b.appliance_type)) {
+    fields.appliance_type = 'Enter the appliance type (e.g. Split AC, Washing machine).'
+  }
+  return fields
+}
+
 export const customerAssetHandlers = [
   http.get('*/me/assets', async ({ request }) => {
     await delay()
@@ -51,19 +71,8 @@ export const customerAssetHandlers = [
     const { error, t, id } = customerMe(request)
     if (error) return error
     const b = await request.json()
-    const type = b.asset_type === 'household' ? 'household' : 'vehicle'
-    const fields = {}
-    if (type === 'vehicle') {
-      if (blank(b.plate_number)) fields.plate_number = 'Enter the license plate number.'
-      if (!blank(b.year) && !(Number.isInteger(Number(b.year)) && Number(b.year) >= 1950 && Number(b.year) <= 2100)) {
-        fields.year = 'Enter a valid year (1950–2100).'
-      }
-      if (!blank(b.mileage) && !(Number.isInteger(Number(b.mileage)) && Number(b.mileage) >= 0)) {
-        fields.mileage = 'Enter whole km, 0 or more.'
-      }
-    } else if (blank(b.appliance_type)) {
-      fields.appliance_type = 'Enter the appliance type (e.g. Split AC, Washing machine).'
-    }
+    const type = typeof b.asset_type === 'string' ? b.asset_type.trim() : b.asset_type
+    const fields = validateAsset(b, type)
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
     if (type === 'vehicle' && t.vehicles.some((v) => v.plate_number.toLowerCase() === clean(b.plate_number).toLowerCase())) {
       return fail(409, 'A vehicle with this plate number is already registered.', { plate_number: 'Already registered.' })
@@ -99,15 +108,13 @@ export const customerAssetHandlers = [
     const current = shapeAsset(t, asset)
     const b = { ...current, ...(await request.json()) }
     const type = current.asset_type
-    const fields = {}
-    if (type === 'vehicle') {
-      if (blank(b.plate_number)) fields.plate_number = 'Enter the license plate number.'
-    } else if (blank(b.appliance_type)) {
-      fields.appliance_type = 'Enter the appliance type.'
-    }
+    const fields = validateAsset(b, type)
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
     if (type === 'vehicle' && t.vehicles.some((v) => v.asset_id !== assetId && v.plate_number.toLowerCase() === clean(b.plate_number).toLowerCase())) {
       return fail(409, 'A vehicle with this plate number is already registered.', { plate_number: 'Already registered.' })
+    }
+    if (type === 'household' && !blank(b.serial_number) && t.household_assets.some((h) => h.asset_id !== assetId && h.serial_number?.toLowerCase() === clean(b.serial_number).toLowerCase())) {
+      return fail(409, 'An appliance with this serial number is already registered.', { serial_number: 'Already registered.' })
     }
     asset.brand = clean(b.brand) ?? (type === 'vehicle' ? clean(b.make) : null)
     asset.model = clean(b.model)

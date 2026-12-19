@@ -77,7 +77,7 @@ function validateAsset(body, type) {
 }
 
 export async function createMyAsset(user, body) {
-  const type = body.asset_type === 'household' ? 'household' : 'vehicle';
+  const type = typeof body.asset_type === 'string' ? body.asset_type.trim() : body.asset_type;
   const fields = validateAsset(body, type);
   if (Object.keys(fields).length) throw unprocessable('Some details need fixing.', fields);
 
