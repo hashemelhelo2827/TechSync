@@ -20,19 +20,29 @@ const control = 'h-10 w-full rounded-md border border-line bg-card px-3 text-[15
 
 export default function SearchTechnicians() {
   const [skill, setSkill] = useState('')
-  const [typed, setTyped] = useState('')
+  const [typedSkill, setTypedSkill] = useState('')
+  const [techName, setTechName] = useState('')
+  const [typedName, setTypedName] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [typedCompany, setTypedCompany] = useState('')
   const [governorate, setGovernorate] = useState('')
   const [minRating, setMinRating] = useState('')
   const [available, setAvailable] = useState(false)
 
   // Search once typing pauses, not on every key.
   useEffect(() => {
-    const id = setTimeout(() => setSkill(typed.trim()), 250)
+    const id = setTimeout(() => {
+      setSkill(typedSkill.trim())
+      setTechName(typedName.trim())
+      setCompanyName(typedCompany.trim())
+    }, 250)
     return () => clearTimeout(id)
-  }, [typed])
+  }, [typedSkill, typedName, typedCompany])
 
   const query = new URLSearchParams()
   if (skill) query.set('skill', skill)
+  if (techName) query.set('name', techName)
+  if (companyName) query.set('company', companyName)
   if (governorate) query.set('governorate', governorate)
   if (minRating) query.set('min_rating', minRating)
   if (available) query.set('available', 'true')
@@ -41,11 +51,19 @@ export default function SearchTechnicians() {
 
   return (
     <div className="flex flex-col gap-5">
-      <form role="search" aria-label="Find a technician" onSubmit={(e) => e.preventDefault()} className={`${frame.track} grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto] xl:items-end`}>
+      <form role="search" aria-label="Find a technician" onSubmit={(e) => e.preventDefault()} className={`${frame.track} grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:items-end`}>
         <FrameArt kind="track" />
         <div>
-          <label htmlFor="skill" className="mb-1.5 block text-[13px]">Skill</label>
-          <input id="skill" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Split AC, brakes, fridges…" className={`${control} placeholder:text-muted/70`} />
+          <label htmlFor="skill" className="mb-1.5 block text-[13px]">Skill or qualification</label>
+          <input id="skill" type="search" value={typedSkill} onChange={(e) => setTypedSkill(e.target.value)} placeholder="Split AC, brakes, HVAC…" className={`${control} placeholder:text-muted/70`} />
+        </div>
+        <div>
+          <label htmlFor="tech-name" className="mb-1.5 block text-[13px]">Technician name</label>
+          <input id="tech-name" type="search" value={typedName} onChange={(e) => setTypedName(e.target.value)} placeholder="Ahmed, Omar, Youssef…" className={`${control} placeholder:text-muted/70`} />
+        </div>
+        <div>
+          <label htmlFor="company-name" className="mb-1.5 block text-[13px]">Company</label>
+          <input id="company-name" type="search" value={typedCompany} onChange={(e) => setTypedCompany(e.target.value)} placeholder="NileFix, EgyptAir…" className={`${control} placeholder:text-muted/70`} />
         </div>
         <div>
           <label htmlFor="governorate" className="mb-1.5 block text-[13px]">Governorate</label>
@@ -74,7 +92,7 @@ export default function SearchTechnicians() {
           {loading && !data ? '' : `${number(list.length)} ${list.length === 1 ? 'technician' : 'technicians'}`}
         </p>
         <p className="text-sm text-muted">
-          Not sure who to pick? <Link to="/customer/requests/new" className="font-semibold text-ink underline underline-offset-2 hover:no-underline">Post a request</Link> and let technicians bid.
+          Want to book through a company? <Link to="/customer/companies" className="font-semibold text-ink underline underline-offset-2 hover:no-underline">Browse companies</Link> · or <Link to="/customer/requests/new" className="font-semibold text-ink underline underline-offset-2 hover:no-underline">Post a request</Link>.
         </p>
       </div>
 
@@ -104,7 +122,11 @@ function TechnicianCard({ t }) {
             {t.is_verified && <BadgeCheck className="size-4 shrink-0 text-accent" aria-label="Verified" />}
           </p>
           <p className="text-[13px] text-muted">
-            {t.company ? t.company.company_name : 'Freelance'}, {t.address_governorate}
+            {t.company ? (
+              <Link to={`/customer/companies/${t.company.user_id}`} className="font-medium text-ink underline-offset-2 hover:underline">
+                {t.company.company_name}
+              </Link>
+            ) : 'Freelance'}, {t.address_governorate}
           </p>
         </div>
         {t.rating_cache != null

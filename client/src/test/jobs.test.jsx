@@ -12,7 +12,7 @@ describe('customer: find and book a technician', () => {
   it('searches by skill and opens a profile with reviews and free times', async () => {
     const user = renderApp('/customer/technicians', { as: SEED.customer })
     expect(await screen.findByText('Youssef Ibrahim')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Skill'), 'split')
+    await user.type(screen.getByLabelText('Skill or qualification'), 'split')
     await waitFor(() => expect(screen.queryByText('Youssef Ibrahim')).not.toBeInTheDocument())
     expect(screen.getByRole('status')).toHaveTextContent('1 technician')
     await user.click(screen.getByRole('link', { name: "View Ahmed Mostafa's profile" }))

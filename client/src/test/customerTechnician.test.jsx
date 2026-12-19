@@ -112,3 +112,43 @@ describe('technician: open requests and jobs', () => {
     expect(screen.queryByRole('link', { name: /for job \d+$/ })).not.toBeInTheDocument()
   })
 })
+
+describe('customer: companies, search filters, assets and family (D-123, D-124)', () => {
+  it('filters technicians by name and redirects company technicians to their company page', async () => {
+    const user = renderApp('/customer/technicians', { as: SEED.customer })
+    expect(await screen.findByText('Ahmed Mostafa')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Technician name'), 'Youssif')
+    await waitFor(() => expect(screen.queryByText('Ahmed Mostafa')).not.toBeInTheDocument())
+    expect(screen.getByText('Youssef Ibrahim')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: "View Youssef Ibrahim's profile" }))
+    expect(await screen.findByRole('heading', { name: /Book via Delta Auto Care/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Open Delta Auto Care & book' }))
+    expect(await screen.findByRole('heading', { name: 'Book with Delta Auto Care' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Delta Auto Care/, level: 2 })).toBeInTheDocument()
+  }, 15000)
+
+  it('adds and deletes a vehicle, and links and removes a family member', async () => {
+    const user = renderApp('/customer/assets', { as: SEED.customer })
+    await user.type(await screen.findByLabelText('Plate number'), 'ABC 9999')
+    await user.type(screen.getByLabelText('Make / Brand'), 'Toyota')
+    await user.type(screen.getByLabelText('Model'), 'Corolla')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    expect(await screen.findByText('Vehicle added. You can now pick it when requesting a repair.')).toBeInTheDocument()
+    expect(screen.getByText('ABC 9999')).toBeInTheDocument()
+
+    const list = screen.getByRole('region', { name: /Saved vehicles & appliances/ })
+    await user.click(within(list).getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(list).getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('Asset removed.')).toBeInTheDocument()
+    expect(screen.queryByText('ABC 9999')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('radio', { name: /^Family members/ }))
+    await user.type(await screen.findByLabelText('Email or phone number'), 'laila.mansour@techsync.test')
+    await user.click(screen.getByRole('button', { name: 'Link family member' }))
+    expect(await screen.findByText('Laila Mansour is now linked as a family member.')).toBeInTheDocument()
+    const familyList = screen.getByRole('region', { name: /Linked family members/ })
+    await user.click(within(familyList).getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('Removed Laila Mansour from your family list.')).toBeInTheDocument()
+  }, 15000)
+})

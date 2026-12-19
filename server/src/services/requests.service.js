@@ -36,11 +36,34 @@ async function loadRequestRow(db, id, { forUpdate = false } = {}) {
 /** A slot that can be booked right now: not blocked, ahead of us, unheld. */
 async function findFreeSlot(db, slotId) {
   const { rows } = await db.query(
-    `SELECT slot_id FROM technician_slots ts
+    `SELECT ts.slot_id, t.company_id
+     FROM technician_slots ts
+     JOIN technicians t ON t.user_id = ts.technician_id
      WHERE ts.slot_id = $1 AND NOT ts.is_blocked AND ts.start_time > now()
        AND NOT EXISTS (SELECT 1 FROM service_requests WHERE slot_id = ts.slot_id)
      FOR UPDATE OF ts`,
     [slotId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Auto-pick the earliest free slot of an active technician in a company, preferring the request's governorate (D-123). */
+async function findCompanyAutoSlot(db, companyId, governorate) {
+  const { rows } = await db.query(
+    `SELECT ts.slot_id, ts.technician_id
+     FROM technician_slots ts
+     JOIN technicians t ON t.user_id = ts.technician_id
+     JOIN users u ON u.user_id = t.user_id
+     WHERE t.company_id = $1
+       AND t.is_active AND u.is_active
+       AND NOT ts.is_blocked AND ts.start_time > now()
+       AND NOT EXISTS (SELECT 1 FROM service_requests WHERE slot_id = ts.slot_id)
+     ORDER BY
+       CASE WHEN $2::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($2) THEN 0 ELSE 1 END,
+       ts.start_time ASC
+     LIMIT 1
+     FOR UPDATE OF ts`,
+    [companyId, governorate ?? null],
   );
   return rows[0] ?? null;
 }
@@ -55,10 +78,39 @@ export async function createRequest(user, body) {
     if (!service.rows[0]) fields.service_id = 'Choose the service you need.';
 
     let slotId = null;
-    if (body.slot_id != null) {
+    if (body.slot_id != null && body.company_id != null) {
+      fields.slot_id = 'Book either a freelance technician slot or a company, not both.';
+    } else if (body.slot_id != null) {
       const slot = await findFreeSlot(client, body.slot_id);
       if (!slot) fields.slot_id = 'That time was just taken. Pick another one.';
-      else slotId = slot.slot_id;
+      else if (slot.company_id != null) {
+        fields.slot_id = 'This technician works for a company. Book through their company instead.';
+      } else slotId = slot.slot_id;
+    } else if (body.company_id != null) {
+      const { rows: comp } = await client.query(
+        `SELECT c.user_id FROM companies c JOIN users u ON u.user_id = c.user_id
+         WHERE c.user_id = $1 AND u.is_active AND c.company_type IN ('technician_only', 'both')`,
+        [body.company_id],
+      );
+      if (!comp[0]) {
+        fields.company_id = 'That company does not offer technician services.';
+      } else {
+        const autoSlot = await findCompanyAutoSlot(client, body.company_id, body.location_governorate);
+        if (!autoSlot) {
+          throw conflict('No technician at this company has an open slot right now.');
+        }
+        slotId = autoSlot.slot_id;
+      }
+    }
+
+    let assetId = null;
+    if (body.asset_id != null) {
+      const { rows: assetRows } = await client.query(
+        'SELECT asset_id FROM assets WHERE asset_id = $1 AND owner_customer_id = $2',
+        [body.asset_id, user.user_id],
+      );
+      if (!assetRows[0]) fields.asset_id = 'Choose one of your saved vehicles or appliances.';
+      else assetId = assetRows[0].asset_id;
     }
 
     if (Object.keys(fields).length) {
@@ -67,12 +119,13 @@ export async function createRequest(user, body) {
 
     const { rows } = await client.query(
       `INSERT INTO service_requests
-         (customer_id, service_id, slot_id, request_type, priority_level,
+         (customer_id, asset_id, service_id, slot_id, request_type, priority_level,
           location_governorate, location_district, location_city, location_street, budget)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         user.user_id,
+        assetId,
         body.service_id,
         slotId,
         slotId ? 'direct' : 'posted',

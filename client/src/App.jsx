@@ -17,7 +17,9 @@ const PAGES = {
   customer: {
     '': lazy(() => import('./pages/customer/Overview.jsx')),
     technicians: lazy(() => import('./pages/customer/SearchTechnicians.jsx')),
+    companies: lazy(() => import('./pages/customer/Companies.jsx')),
     requests: lazy(() => import('./pages/customer/MyRequests.jsx')),
+    assets: lazy(() => import('./pages/customer/AssetsFamily.jsx')),
     parts: lazy(() => import('./pages/shared/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
@@ -74,6 +76,7 @@ const pointsViews = {
 const SUBPAGES = {
   customer: {
     'technicians/:id': lazy(() => import('./pages/customer/TechnicianProfile.jsx')),
+    'companies/:id': lazy(() => import('./pages/customer/CompanyProfile.jsx')),
     'requests/new': lazy(() => import('./pages/customer/NewRequest.jsx')),
     'requests/:id': lazy(() => import('./pages/customer/RequestDetail.jsx')),
     'requests/:id/pay': lazy(() => import('./pages/customer/Checkout.jsx')),

@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, nextId, save } from '../db.js'
-import { blank, clean, currentUserId, fail } from './http.js'
+import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
 import { bonusOf, payBonus, returnRedemption } from '../rewards.js'
 
 // Fake Company endpoints (PLAN.md §4 "Company"). Shapes: docs/api/CONTRACT.md "Company".
@@ -75,6 +75,37 @@ function inventoryErrors(body, { partial = false } = {}) {
 }
 
 export const companyHandlers = [
+  http.get('*/companies', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const url = new URL(request.url)
+    const q = url.searchParams.get('q')?.trim()
+    const gov = url.searchParams.get('governorate')?.trim()
+    const nowIso = new Date().toISOString()
+    const companies = t.companies
+      .map((c) => {
+        const u = t.users.find((x) => x.user_id === c.user_id)
+        if (!u?.is_active) return null
+        const techs = t.technicians.filter((x) => x.company_id === c.user_id && x.is_active && t.users.find((y) => y.user_id === x.user_id)?.is_active)
+        const freeSlotsCount = techs.reduce((sum, tech) => sum + t.technician_slots.filter((s) => s.technician_id === tech.user_id && !s.is_blocked && s.start_time > nowIso && !t.service_requests.some((r) => r.slot_id === s.slot_id)).length, 0)
+        const partsCount = t.company_parts.filter((cp) => cp.company_id === c.user_id && cp.is_listed && cp.stock_qty > 0).length
+        const revs = t.reviews.filter((r) => r.company_id === c.user_id)
+        const ratingAvg = revs.length ? Math.round((revs.reduce((s, r) => s + r.rating, 0) / revs.length) * 100) / 100 : null
+        return {
+          user_id: c.user_id, company_name: c.company_name, company_type: c.company_type, business_category: c.business_category,
+          website: c.website, address_governorate: u.address_governorate, bio: u.bio, is_verified: u.is_verified, created_at: u.created_at,
+          technician_count: techs.length, free_slots_count: freeSlotsCount, parts_count: partsCount, rating_avg: ratingAvg, review_count: revs.length,
+        }
+      })
+      .filter(Boolean)
+      .filter((c) => !q || trgmMatch(c.company_name, q) || trgmMatch(c.business_category, q))
+      .filter((c) => !gov || c.address_governorate === gov)
+      .sort((a, b) => (b.rating_avg ?? -1) - (a.rating_avg ?? -1) || b.technician_count - a.technician_count || a.company_name.localeCompare(b.company_name))
+    return HttpResponse.json({ companies })
+  }),
+
   http.get('*/companies/employers', async ({ request }) => {
     await delay()
     const id = currentUserId(request)
@@ -323,5 +354,53 @@ export const companyHandlers = [
     }
     const top_parts = [...byPart.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5)
     return HttpResponse.json({ months: byMonth, top_parts })
+  }),
+
+  http.get('*/companies/:id', async ({ request, params }) => {
+    await delay()
+    const uid = currentUserId(request)
+    if (!uid) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const cid = Number(params.id)
+    const comp = t.companies.find((c) => c.user_id === cid)
+    const u = comp && t.users.find((x) => x.user_id === cid && x.is_active)
+    if (!comp || !u) return fail(404, 'No company with that id.')
+    const nowIso = new Date().toISOString()
+    const reviews = t.reviews
+      .filter((r) => r.company_id === cid)
+      .sort((a, b) => b.review_date.localeCompare(a.review_date))
+      .map((r) => ({ review_id: r.review_id, rating: r.rating, comment: r.comment, review_date: r.review_date, reviewer: person(t, r.reviewer_id) }))
+    const ratingAvg = reviews.length ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) * 100) / 100 : null
+    const technicians = t.technicians
+      .filter((x) => x.company_id === cid && x.is_active && t.users.find((y) => y.user_id === x.user_id)?.is_active)
+      .map((x) => {
+        const tu = t.users.find((y) => y.user_id === x.user_id)
+        const nextSlot = t.technician_slots
+          .filter((s) => s.technician_id === x.user_id && !s.is_blocked && s.start_time > nowIso && !t.service_requests.some((r) => r.slot_id === s.slot_id))
+          .sort((a, b) => a.start_time.localeCompare(b.start_time))[0]?.start_time ?? null
+        return {
+          user_id: tu.user_id, first_name: tu.first_name, last_name: tu.last_name, address_governorate: tu.address_governorate,
+          is_verified: tu.is_verified, years_of_experience: x.years_of_experience, rating_cache: x.rating_cache,
+          skills: t.technician_skills.filter((s) => s.technician_id === x.user_id).map((s) => s.skill),
+          next_free_slot: nextSlot,
+        }
+      })
+    const parts = t.company_parts
+      .filter((cp) => cp.company_id === cid && cp.is_listed)
+      .map((cp) => {
+        const p = t.parts.find((x) => x.part_id === cp.part_id)
+        return { part_id: p.part_id, name: p.name, brand: p.brand, model_number: p.model_number, unit_price: cp.unit_price, stock_qty: cp.stock_qty }
+      })
+    return HttpResponse.json({
+      company: {
+        user_id: comp.user_id, company_name: comp.company_name, company_type: comp.company_type, business_category: comp.business_category,
+        website: comp.website, first_name: u.first_name, last_name: u.last_name, address_governorate: u.address_governorate,
+        address_city: u.address_city, bio: u.bio, is_verified: u.is_verified, created_at: u.created_at,
+        rating_avg: ratingAvg, review_count: reviews.length,
+      },
+      technicians,
+      parts,
+      reviews,
+    })
   }),
 ]
