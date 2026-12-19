@@ -529,41 +529,60 @@ function ChallengeEditor({ challenge, metrics, onSaved, onDeleted, onClose }) {
 // --- tiers (report §3.12 row 32, D-113) -------------------------------------
 
 function Tiers({ item, open, setNotice }) {
-  const { data, error, loading, reload } = useApi('/staff/tiers')
-  if (loading) return <Loading label="Loading tiers" />
-  if (error) return <LoadError error={error} onRetry={reload} />
+  const res = useApi('/staff/tiers')
+  if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
+  if (!res.data) return <Loading label="Loading tiers…" />
 
-  const tiers = data.tiers
-  const selected = item === 'new' ? 'new' : tiers.find((t) => t.tier_name === item) ?? null
+  const tiers = res.data.tiers
+  const current = item === 'new' ? null : tiers.find((t) => t.tier_name === item)
 
   const columns = [
-    { key: 'tier_name', label: 'Tier', render: (t) => <span className="font-medium">{t.tier_name}</span> },
-    { key: 'min_lifetime_points', label: 'Minimum lifetime points', align: 'right', render: (t) => number(t.min_lifetime_points) },
+    {
+      key: 'tier_name',
+      header: 'Tier',
+      sort: (t) => t.tier_name,
+      cell: (t) => (
+        <button
+          type="button"
+          onClick={() => { setNotice(''); open(t.tier_name) }}
+          aria-current={current?.tier_name === t.tier_name || undefined}
+          className="cursor-pointer text-left font-medium underline-offset-2 hover:underline aria-[current]:underline"
+        >
+          {t.tier_name}
+        </button>
+      ),
+    },
+    {
+      key: 'min_lifetime_points',
+      header: 'Minimum lifetime points',
+      align: 'right',
+      sort: (t) => t.min_lifetime_points,
+      cell: (t) => <span className="font-semibold tabular-nums">{number(t.min_lifetime_points)}</span>,
+    },
   ]
 
   return (
     <Split
       list={(
         <>
+          <AddTile onClick={() => { setNotice(''); open('new') }} title="New tier" note="Define a new standing rung and its minimum lifetime points." className="self-start" />
           <Table
             caption="Standing tiers"
             columns={columns}
             rows={tiers}
             rowKey={(t) => t.tier_name}
-            activeKey={selected && selected !== 'new' ? selected.tier_name : null}
-            onRowClick={(t) => { setNotice(''); open(t.tier_name) }}
+            initialSort={{ key: 'min_lifetime_points', dir: 'asc' }}
             empty="No tiers yet."
           />
-          <AddTile label="Add a tier" note="Define a new standing rung and its minimum lifetime points" onClick={() => { setNotice(''); open('new') }} />
         </>
       )}
-      editor={selected ? (
+      editor={item === 'new' || current ? (
         <TierEditor
-          key={selected === 'new' ? 'new' : selected.tier_name}
-          tier={selected === 'new' ? null : selected}
+          key={item}
+          tier={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added tier ${next.tier_name}.` : `Saved tier ${next.tier_name}.`); reload(); open(next.tier_name) }}
-          onDeleted={(gone) => { setNotice(`Removed tier ${gone.tier_name}.`); reload(); open(null) }}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added tier ${next.tier_name}.` : `Saved tier ${next.tier_name}.`); res.reload(); open(next.tier_name) }}
+          onDeleted={(gone) => { setNotice(`Removed tier ${gone.tier_name}.`); res.reload(); open(null) }}
         />
       ) : <Placeholder text="Pick a tier to edit its name or threshold, or add a new tier." />}
     />
@@ -618,44 +637,57 @@ const RULE_ROLES = [
 ]
 
 function PointRules({ item, open, setNotice }) {
-  const { data, error, loading, reload } = useApi('/staff/point-rules')
-  if (loading) return <Loading label="Loading point rules" />
-  if (error) return <LoadError error={error} onRetry={reload} />
+  const res = useApi('/staff/point-rules')
+  if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
+  if (!res.data) return <Loading label="Loading point rules…" />
 
-  const rules = data.rules
-  const selected = item === 'new' ? 'new' : rules.find((r) => String(r.rule_id) === item) ?? null
+  const rules = res.data.rules
+  const current = item === 'new' ? null : rules.find((r) => String(r.rule_id) === item)
 
   const columns = [
-    { key: 'action', label: 'Action', render: (r) => <span className="font-medium">{r.action}</span> },
-    { key: 'base_points', label: 'Points', align: 'right', render: (r) => number(r.base_points) },
-    { key: 'daily_cap', label: 'Daily cap', align: 'right', render: (r) => (r.daily_cap == null ? '—' : number(r.daily_cap)) },
-    { key: 'applies_to_role', label: 'Role', render: (r) => (r.applies_to_role ? ACCOUNT_LABEL[r.applies_to_role] ?? r.applies_to_role : 'All') },
-    { key: 'is_penalty', label: 'Kind', render: (r) => (r.is_penalty ? 'Penalty' : 'Award') },
+    {
+      key: 'action',
+      header: 'Action',
+      sort: (r) => r.action,
+      cell: (r) => (
+        <button
+          type="button"
+          onClick={() => { setNotice(''); open(r.rule_id) }}
+          aria-current={current?.rule_id === r.rule_id || undefined}
+          className="cursor-pointer text-left font-medium underline-offset-2 hover:underline aria-[current]:underline"
+        >
+          {r.action}
+        </button>
+      ),
+    },
+    { key: 'base_points', header: 'Points', align: 'right', sort: (r) => r.base_points, cell: (r) => <span className="font-semibold tabular-nums">{number(r.base_points)}</span> },
+    { key: 'daily_cap', header: 'Daily cap', align: 'right', cell: (r) => (r.daily_cap == null ? '—' : number(r.daily_cap)) },
+    { key: 'applies_to_role', header: 'Role', cell: (r) => (r.applies_to_role ? ACCOUNT_LABEL[r.applies_to_role] ?? r.applies_to_role : 'All') },
+    { key: 'is_penalty', header: 'Kind', cell: (r) => (r.is_penalty ? 'Penalty' : 'Award') },
   ]
 
   return (
     <Split
       list={(
         <>
+          <AddTile onClick={() => { setNotice(''); open('new') }} title="New point rule" note="Configure a per-action point award or penalty." className="self-start" />
           <Table
             caption="Point rules"
             columns={columns}
             rows={rules}
             rowKey={(r) => r.rule_id}
-            activeKey={selected && selected !== 'new' ? selected.rule_id : null}
-            onRowClick={(r) => { setNotice(''); open(r.rule_id) }}
-            empty="No per-action point rules yet. Add one below."
+            initialSort={{ key: 'action', dir: 'asc' }}
+            empty="No per-action point rules yet. Add one above."
           />
-          <AddTile label="Add a point rule" note="Configure a per-action point award or penalty" onClick={() => { setNotice(''); open('new') }} />
         </>
       )}
-      editor={selected ? (
+      editor={item === 'new' || current ? (
         <PointRuleEditor
-          key={selected === 'new' ? 'new' : selected.rule_id}
-          rule={selected === 'new' ? null : selected}
+          key={item}
+          rule={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added rule ${next.action}.` : `Saved rule ${next.action}.`); reload(); open(next.rule_id) }}
-          onDeleted={(gone) => { setNotice(`Removed rule ${gone.action}.`); reload(); open(null) }}
+          onSaved={(next, isNew) => { setNotice(isNew ? `Added rule ${next.action}.` : `Saved rule ${next.action}.`); res.reload(); open(next.rule_id) }}
+          onDeleted={(gone) => { setNotice(`Removed rule ${gone.action}.`); res.reload(); open(null) }}
         />
       ) : <Placeholder text="Pick a point rule to edit or remove it, or add a new one." />}
     />
