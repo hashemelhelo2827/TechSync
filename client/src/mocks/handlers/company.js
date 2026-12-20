@@ -295,6 +295,11 @@ export const companyHandlers = [
           technician: tu && { user_id: tu.user_id, user_type: tu.user_type, first_name: tu.first_name, last_name: tu.last_name, address_governorate: tu.address_governorate },
           slot: slot && { slot_id: slot.slot_id, start_time: slot.start_time, end_time: slot.end_time },
           accepted_price: accepted?.proposed_price ?? null,
+          payment_status: t.payments.filter((p) => p.service_request_id === r.service_request_id).sort((a, b) => b.payment_id - a.payment_id)[0]?.status ?? null,
+          events: t.request_events
+            .filter((e) => e.request_id === r.service_request_id)
+            .sort((a, b) => a.happened_at.localeCompare(b.happened_at) || a.event_id - b.event_id)
+            .map((e) => ({ status: e.status, happened_at: e.happened_at })),
         }
       })
       .filter(Boolean)

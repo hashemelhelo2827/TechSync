@@ -571,7 +571,12 @@ export async function listRequests(user) {
             CASE WHEN ts.slot_id IS NULL THEN NULL
                  ELSE jsonb_build_object('slot_id', ts.slot_id, 'start_time', ts.start_time, 'end_time', ts.end_time)
             END AS slot,
-            (SELECT b.proposed_price FROM bids b WHERE b.request_id = r.service_request_id AND b.status = 'accepted' LIMIT 1) AS accepted_price
+            (SELECT b.proposed_price FROM bids b WHERE b.request_id = r.service_request_id AND b.status = 'accepted' LIMIT 1) AS accepted_price,
+            (SELECT p.status FROM payments p WHERE p.service_request_id = r.service_request_id ORDER BY p.payment_id DESC LIMIT 1) AS payment_status,
+            coalesce((
+              SELECT jsonb_agg(jsonb_build_object('status', e.status, 'happened_at', e.happened_at) ORDER BY e.happened_at, e.event_id)
+              FROM request_events e WHERE e.request_id = r.service_request_id
+            ), '[]'::jsonb) AS events
      FROM service_requests r
      JOIN services s ON s.service_id = r.service_id
      JOIN users cu ON cu.user_id = r.customer_id
