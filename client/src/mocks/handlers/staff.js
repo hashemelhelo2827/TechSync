@@ -360,6 +360,56 @@ export const staffHandlers = [
     return HttpResponse.json({ dispute: disputeView(t, d) })
   }),
 
+  http.get('*/tickets/mine', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const tickets = t.support_tickets
+      .filter((x) => x.author_user_id === id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.ticket_id - a.ticket_id)
+      .map((x) => ticketView(t, x))
+    return HttpResponse.json({ tickets })
+  }),
+
+  http.post('*/tickets', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const u = t.users.find((x) => x.user_id === id)
+    const b = await request.json()
+    const kind = blank(b.ticket_kind) ? 'support' : String(b.ticket_kind).trim()
+    const fields = {}
+    if (!['support', 'complaint'].includes(kind)) fields.ticket_kind = 'Choose question (support) or complaint.'
+    if (blank(b.subject)) fields.subject = 'Enter a short subject.'
+    if (blank(b.body)) fields.body = 'Describe the issue or question.'
+    if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
+    const isEscalated = u?.user_type === 'staff'
+    const ticket = {
+      ticket_id: nextId(t.support_tickets, 'ticket_id'),
+      author_user_id: id,
+      assigned_staff_id: null,
+      ticket_kind: kind,
+      subject: clean(b.subject),
+      body: clean(b.body),
+      status: 'open',
+      is_escalated: isEscalated,
+      created_at: new Date().toISOString(),
+      closed_at: null,
+    }
+    t.support_tickets.push(ticket)
+    for (const s of t.staff) {
+      if (s.user_id === id) continue
+      if (isEscalated && s.role !== 'admin') continue
+      if (t.users.some((x) => x.user_id === s.user_id && x.is_active)) {
+        notify(t, s.user_id, 'ticket_submitted', { ticket_id: ticket.ticket_id, subject: ticket.subject })
+      }
+    }
+    save()
+    return HttpResponse.json({ ticket: ticketView(t, ticket) }, { status: 201 })
+  }),
+
   // Support functionality 3: every service request, newest first, to monitor the job loop (DECISIONS D-064).
   http.get('*/support/requests', async ({ request }) => {
     await delay()

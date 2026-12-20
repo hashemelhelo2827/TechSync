@@ -19,6 +19,7 @@ import { requestsRouter } from './requests.routes.js';
 import { reviewsRouter } from './reviews.routes.js';
 import { staffRouter, supportRouter } from './staff.routes.js';
 import { techniciansRouter } from './technicians.routes.js';
+import { ticketsRouter } from './tickets.routes.js';
 
 export const apiRouter = Router();
 
@@ -37,6 +38,7 @@ apiRouter.use('/jobs', jobsRouter);
 apiRouter.use('/companies', companiesRouter);
 apiRouter.use('/reports', reportsRouter);
 apiRouter.use('/chats', chatsRouter);
+apiRouter.use('/tickets', ticketsRouter);
 apiRouter.use('/staff', staffRouter);
 apiRouter.use('/support', supportRouter);
 // Points paths span `/me/*`, `/leaderboard`, `/challenges` and `/rewards`.

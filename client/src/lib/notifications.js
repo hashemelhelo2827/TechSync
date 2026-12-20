@@ -43,6 +43,11 @@ export function describe(n, area) {
       return { text: `The payment for job #${request} was released to you.`, to: job }
     case 'order_placed':
       return { text: `New order #${p.order_id} to fulfil.`, to: `${home}/orders` }
+    case 'ticket_submitted':
+      return {
+        text: `New support ticket #${p.ticket_id}: ${p.subject ?? 'Needs review'}.`,
+        to: `/staff/tickets?ticket=${p.ticket_id}`,
+      }
     case 'technician_left_company':
       return {
         text: `${p.technician_name ?? 'A technician'} left your company and is now a freelancer.`,

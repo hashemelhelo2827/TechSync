@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { awardBadges } from '../badges.js'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail } from './http.js'
 
@@ -94,6 +95,7 @@ export const customerAssetHandlers = [
     } else {
       t.household_assets.push({ asset_id, appliance_type: clean(b.appliance_type), serial_number: clean(b.serial_number) })
     }
+    awardBadges(t, id)
     save()
     return HttpResponse.json({ asset: shapeAsset(t, asset) }, { status: 201 })
   }),

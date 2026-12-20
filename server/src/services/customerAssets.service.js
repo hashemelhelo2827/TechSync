@@ -123,6 +123,7 @@ export async function createMyAsset(user, body) {
       );
     }
 
+    await client.query('SELECT sp_award_points($1, $2, NULL, NULL)', [user.user_id, 'asset_registered']);
     const { rows } = await client.query(`${ASSET_SELECT} WHERE a.asset_id = $1`, [assetId]);
     return { asset: shapeAsset(rows[0]) };
   });
@@ -184,6 +185,7 @@ export async function updateMyAsset(user, id, body) {
       );
     }
 
+    await client.query('SELECT sp_award_points($1, $2, NULL, NULL)', [user.user_id, 'asset_registered']);
     const { rows } = await client.query(`${ASSET_SELECT} WHERE a.asset_id = $1`, [assetId]);
     return { asset: shapeAsset(rows[0]) };
   });
