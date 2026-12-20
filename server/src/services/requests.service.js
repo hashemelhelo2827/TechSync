@@ -37,7 +37,7 @@ async function loadRequestRow(db, id, { forUpdate = false } = {}) {
 /** A slot that can be booked right now: not blocked, ahead of us, unheld. */
 async function findFreeSlot(db, slotId) {
   const { rows } = await db.query(
-    `SELECT ts.slot_id, t.company_id
+    `SELECT ts.slot_id, ts.technician_id, t.company_id
      FROM technician_slots ts
      JOIN technicians t ON t.user_id = ts.technician_id
      WHERE ts.slot_id = $1 AND NOT ts.is_blocked AND ts.start_time > now()
@@ -79,6 +79,8 @@ export async function createRequest(user, body) {
     if (!service.rows[0]) fields.service_id = 'Choose the service you need.';
 
     let slotId = null;
+    let bookedTechnicianId = null;
+    let bookedCompanyId = null;
     if (body.slot_id != null && body.company_id != null) {
       fields.slot_id = 'Book either a freelance technician slot or a company, not both.';
     } else if (body.slot_id != null) {
@@ -86,7 +88,10 @@ export async function createRequest(user, body) {
       if (!slot) fields.slot_id = 'That time was just taken. Pick another one.';
       else if (slot.company_id != null) {
         fields.slot_id = 'This technician works for a company. Book through their company instead.';
-      } else slotId = slot.slot_id;
+      } else {
+        slotId = slot.slot_id;
+        bookedTechnicianId = slot.technician_id;
+      }
     } else if (body.company_id != null) {
       const { rows: comp } = await client.query(
         `SELECT c.user_id FROM companies c JOIN users u ON u.user_id = c.user_id
@@ -101,6 +106,8 @@ export async function createRequest(user, body) {
           throw conflict('No technician at this company has an open slot right now.');
         }
         slotId = autoSlot.slot_id;
+        bookedTechnicianId = autoSlot.technician_id;
+        bookedCompanyId = body.company_id;
       }
     }
 
@@ -143,6 +150,20 @@ export async function createRequest(user, body) {
       "INSERT INTO request_events (request_id, status, actor_user_id) VALUES ($1, 'open', $2)",
       [rows[0].service_request_id, user.user_id],
     );
+
+    if (bookedTechnicianId != null) {
+      const payload = JSON.stringify({ service_request_id: rows[0].service_request_id });
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'booking_received', $2::jsonb)`,
+        [bookedTechnicianId, payload],
+      );
+      if (bookedCompanyId != null) {
+        await client.query(
+          `INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'booking_received', $2::jsonb)`,
+          [bookedCompanyId, payload],
+        );
+      }
+    }
 
     return { request: await requestDetail(rows[0], user, client) };
   });

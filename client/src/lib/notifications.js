@@ -12,6 +12,13 @@ export function describe(n, area) {
       return { text: `A technician bid on your request #${request}.`, to: job }
     case 'bid_accepted':
       return { text: `Your bid on request #${request} was accepted.`, to: job }
+    case 'booking_received':
+      return {
+        text: area === 'company'
+          ? `New service booking #${request} was assigned to your team.`
+          : `New booking #${request} is waiting for your confirmation.`,
+        to: area === 'company' ? '/company/requests' : job,
+      }
     case 'booking_accepted':
       return { text: `Your booking #${request} was accepted.`, to: job }
     case 'booking_declined':
