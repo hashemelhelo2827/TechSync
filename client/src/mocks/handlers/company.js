@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { notify } from '../notifications.js'
 import { db, findBy, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
 import { bonusOf, payBonus, returnRedemption } from '../rewards.js'
@@ -270,6 +271,42 @@ export const companyHandlers = [
     return HttpResponse.json({ order: orderView(t, order) })
   }),
 
+  // Service requests assigned to the company's technicians (D-127).
+  http.get('*/companies/me/requests', async ({ request }) => {
+    await delay()
+    const { error, t, company } = me(request, { needs: 'employs' })
+    if (error) return error
+    const techIds = new Set(t.technicians.filter((x) => x.company_id === company.user_id).map((x) => x.user_id))
+    const requests = t.service_requests
+      .map((r) => {
+        const accepted = t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
+        const slot = r.slot_id ? t.technician_slots.find((s) => s.slot_id === r.slot_id) : null
+        const tid = accepted?.technician_id ?? slot?.technician_id ?? null
+        if (!tid || !techIds.has(tid)) return null
+        const s = t.services.find((x) => x.service_id === r.service_id)
+        const cu = t.users.find((x) => x.user_id === r.customer_id)
+        const tu = t.users.find((x) => x.user_id === tid)
+        return {
+          service_request_id: r.service_request_id, status: r.status, request_type: r.request_type,
+          priority_level: r.priority_level, location_governorate: r.location_governorate,
+          location_street: r.location_street, budget: r.budget, created_at: r.created_at,
+          service_name: s?.name ?? 'Service',
+          customer: cu && { user_id: cu.user_id, user_type: cu.user_type, first_name: cu.first_name, last_name: cu.last_name, phone_number: cu.phone_number },
+          technician: tu && { user_id: tu.user_id, user_type: tu.user_type, first_name: tu.first_name, last_name: tu.last_name, address_governorate: tu.address_governorate },
+          slot: slot && { slot_id: slot.slot_id, start_time: slot.start_time, end_time: slot.end_time },
+          accepted_price: accepted?.proposed_price ?? null,
+          payment_status: t.payments.filter((p) => p.service_request_id === r.service_request_id).sort((a, b) => b.payment_id - a.payment_id)[0]?.status ?? null,
+          events: t.request_events
+            .filter((e) => e.request_id === r.service_request_id)
+            .sort((a, b) => a.happened_at.localeCompare(b.happened_at) || a.event_id - b.event_id)
+            .map((e) => ({ status: e.status, happened_at: e.happened_at })),
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.service_request_id - a.service_request_id)
+    return HttpResponse.json({ requests })
+  }),
+
   // Linked technicians and the requests waiting for an answer (Company functionality C2, D-031).
   http.get('*/companies/me/technicians', async ({ request }) => {
     await delay()
@@ -297,11 +334,51 @@ export const companyHandlers = [
     await delay()
     const { error, t, company } = me(request, { needs: 'employs' })
     if (error) return error
-    const tech = t.technicians.find((x) => x.user_id === Number(params.id) && x.company_id === company.user_id)
+    const techId = Number(params.id)
+    const tech = t.technicians.find((x) => x.user_id === techId && x.company_id === company.user_id)
     if (!tech) return fail(404, 'That technician does not work for your company.')
+    const nowIso = new Date().toISOString()
+    let reassigned = 0
+    let unassigned = 0
+    const activeJobs = t.service_requests.filter((r) => {
+      if (!['open', 'assigned', 'in_progress'].includes(r.status)) return false
+      const slot = r.slot_id ? t.technician_slots.find((s) => s.slot_id === r.slot_id) : null
+      const acc = t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
+      return slot?.technician_id === techId || acc?.technician_id === techId
+    })
+    for (const job of activeJobs) {
+      const gov = (job.location_governorate ?? '').toLowerCase()
+      const candidates = t.technicians
+        .filter((x) => x.company_id === company.user_id && x.user_id !== techId && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
+        .flatMap((x) => {
+          const u = t.users.find((y) => y.user_id === x.user_id)
+          const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+          return t.technician_slots
+            .filter((s) => s.technician_id === x.user_id && !s.is_blocked && s.start_time > nowIso && !t.service_requests.some((r2) => r2.slot_id === s.slot_id))
+            .map((s) => ({ slot: s, sameGov }))
+        })
+        .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
+      if (candidates[0]) {
+        const target = candidates[0].slot
+        job.slot_id = target.slot_id
+        job.request_type = 'direct'
+        const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
+        if (acc) acc.technician_id = target.technician_id
+        notify(t, target.technician_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
+        notify(t, company.user_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
+        reassigned += 1
+      } else {
+        job.slot_id = null
+        job.request_type = 'posted'
+        job.status = 'open'
+        const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
+        if (acc) acc.status = 'rejected'
+        unassigned += 1
+      }
+    }
     tech.company_id = null
     save()
-    return new HttpResponse(null, { status: 204 })
+    return HttpResponse.json({ reassigned, unassigned })
   }),
 
   // Reviews about the company, its technicians and the parts it sells (Company functionality C4).

@@ -46,6 +46,7 @@ export const NAV = {
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Company functionality 6', show: sellsParts },
     { path: 'sales', label: 'Sales', Icon: ChartColumn, covers: 'Company functionality 7', show: sellsParts },
     { path: 'technicians', label: 'Technicians', Icon: Users, covers: 'Company functionality C2 (DECISIONS D-031)', show: employsTechnicians },
+    { path: 'requests', label: 'Service requests', Icon: ClipboardList, covers: 'Incoming and assigned service requests for company technicians (D-127)', show: employsTechnicians },
     { path: 'reviews', label: 'Reviews', Icon: Star, covers: 'Company functionality C4' },
     messages,
     points('Badges and Royal Points (report §2.1, PLAN.md §5)'),

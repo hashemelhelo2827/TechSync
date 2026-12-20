@@ -10,6 +10,7 @@
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/tx.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
+import { reassignCompanyTechnicianJobs } from './company.service.js';
 import { FREE_SLOT, TECHNICIAN_OF, loadPersons } from './views.js';
 
 export function parseTechnicianFilters(query) {
@@ -387,6 +388,7 @@ export async function leaveCompany(user) {
       [user.user_id],
     );
     if (prevCompanyId != null) {
+      await reassignCompanyTechnicianJobs(client, prevCompanyId, user.user_id);
       const { rows: uRows } = await client.query(
         'SELECT first_name, last_name FROM users WHERE user_id = $1',
         [user.user_id],

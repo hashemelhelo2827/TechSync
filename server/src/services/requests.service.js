@@ -466,6 +466,49 @@ export async function declineBooking(user, id) {
       throw unprocessable('This booking has already been answered.');
     }
 
+    // If the declining technician works for a company, automatically reassign the
+    // booking to the nearest available colleague in the same company (D-127).
+    const { rows: techRows } = await client.query(
+      'SELECT company_id FROM technicians WHERE user_id = $1',
+      [user.user_id],
+    );
+    const companyId = techRows[0]?.company_id ?? null;
+    if (companyId != null) {
+      const { rows: nextSlots } = await client.query(
+        `SELECT ts.slot_id, ts.technician_id
+         FROM technician_slots ts
+         JOIN technicians t ON t.user_id = ts.technician_id
+         JOIN users u ON u.user_id = t.user_id
+         WHERE t.company_id = $1 AND t.user_id <> $2
+           AND t.is_active AND u.is_active
+           AND NOT ts.is_blocked AND ts.start_time > now()
+           AND NOT EXISTS (SELECT 1 FROM service_requests r2 WHERE r2.slot_id = ts.slot_id)
+         ORDER BY
+           CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
+           ts.start_time ASC
+         LIMIT 1
+         FOR UPDATE OF ts`,
+        [companyId, user.user_id, row.location_governorate ?? null],
+      );
+      if (nextSlots[0]) {
+        const target = nextSlots[0];
+        await client.query(
+          'UPDATE service_requests SET slot_id = $2 WHERE service_request_id = $1',
+          [requestId, target.slot_id],
+        );
+        await client.query(
+          `INSERT INTO notifications (user_id, kind, payload)
+           VALUES ($1, 'booking_reassigned', $3::jsonb), ($2, 'booking_reassigned', $3::jsonb)`,
+          [
+            target.technician_id,
+            companyId,
+            JSON.stringify({ service_request_id: requestId, technician_id: target.technician_id }),
+          ],
+        );
+        return;
+      }
+    }
+
     await client.query('SELECT sp_respond_booking($1, $2, false, NULL, NULL)', [
       requestId,
       user.user_id,

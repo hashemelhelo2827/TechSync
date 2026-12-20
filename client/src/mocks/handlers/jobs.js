@@ -436,6 +436,27 @@ export const jobHandlers = [
     const { error: notMine, r } = myJob(t, params, id)
     if (notMine) return notMine
     if (r.request_type !== 'direct' || r.status !== 'open') return fail(422, 'This booking has already been answered.')
+    // If the technician works for a company, auto-reassign to the nearest available colleague (D-127).
+    const tech = t.technicians.find((x) => x.user_id === id)
+    if (tech?.company_id != null) {
+      const gov = (r.location_governorate ?? '').toLowerCase()
+      const candidates = t.technicians
+        .filter((x) => x.company_id === tech.company_id && x.user_id !== id && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
+        .flatMap((x) => {
+          const u = t.users.find((y) => y.user_id === x.user_id)
+          const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+          return freeSlots(t, x.user_id).map((s) => ({ slot: s, sameGov }))
+        })
+        .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
+      if (candidates[0]) {
+        const target = candidates[0].slot
+        r.slot_id = target.slot_id
+        notify(t, target.technician_id, 'booking_reassigned', { service_request_id: r.service_request_id, technician_id: target.technician_id })
+        notify(t, tech.company_id, 'booking_reassigned', { service_request_id: r.service_request_id, technician_id: target.technician_id })
+        save()
+        return new HttpResponse(null, { status: 204 })
+      }
+    }
     r.slot_id = null
     r.status = 'cancelled'
     addEvent(t, r, 'cancelled', id)

@@ -16,6 +16,13 @@ export function describe(n, area) {
       return { text: `Your booking #${request} was accepted.`, to: job }
     case 'booking_declined':
       return { text: `Your booking #${request} was turned down. You can book another technician.`, to: job }
+    case 'booking_reassigned':
+      return {
+        text: area === 'company'
+          ? `Service request #${request} was automatically reassigned to another technician in your team.`
+          : `Service request #${request} was automatically assigned to you by your company.`,
+        to: area === 'company' ? '/company/requests' : job,
+      }
     case 'job_completed':
       return { text: `Request #${request} is complete. You can review the technician.`, to: job }
     case 'payment_submitted':

@@ -223,6 +223,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `Role` | Simple, `Admin` \| `Support` | E | One entity for both instead of two subtypes (revision note 4). |
 | | `privilege` | Simple | D | Permission level that decides what the staff member may do. |
 | | `DepartmentShift` | Simple | D | Department or shift the staff member works in. |
+| | `receiving_bank_label`, `receiving_bank_account`, `receiving_wallet_label`, `receiving_wallet_number` | Simple (nullable) | N | Platform receiving bank/wallet transfer details stored on the oldest active admin row (editable only by the oldest active admin, D-122). |
 | | `Number Of Staff` | Derived | D→F | Removed: it describes a group, not one person, and is answered by a count query. |
 | `Customer` | `user_id` | Key, FK → `user` | D | Shared primary key. |
 | | `PreferredLanguage` | Simple | D | Language the interface should use. |
@@ -558,7 +559,7 @@ The report keeps the original names; the code uses these table names.
 | `badges.metric` | first_completion, jobs_completed, reviews_written, assets_serviced, jobs_paid, lifetime_points, verified, on_time_percent, service_categories, five_star_streak, dispatch_24h_percent, active_listings, orders_fulfilled, partner_rating |
 | `challenges.metric` | jobs_completed (technicians), reviews_written (everyone), orders_delivered (buyers), orders_fulfilled (companies); the metric decides who a challenge is open to |
 | `messages.sender_role` | i, r |
-| `notifications.kind` | bid_received, bid_accepted, booking_accepted, booking_declined, job_completed, payment_submitted, payment_approved, payment_rejected, payment_released, order_placed, technician_left_company, technician_join_requested, badge_earned, challenge_completed, tier_changed (who receives each, and its `payload`: D-106, D-116, D-119) |
+| `notifications.kind` | bid_received, bid_accepted, booking_accepted, booking_declined, booking_reassigned, job_completed, payment_submitted, payment_approved, payment_rejected, payment_released, order_placed, technician_left_company, technician_join_requested, badge_earned, challenge_completed, tier_changed (who receives each, and its `payload`: D-106, D-116, D-119, D-127) |
 
 ---
 
