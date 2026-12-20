@@ -468,8 +468,62 @@ export async function answerTechnician(user, body) {
   return { technician: view, decision: body.decision };
 }
 
-// Reassign a leaving/dismissed technician's active company jobs to the nearest
-// available technician in the same company, preferring the request's governorate (D-127).
+// Pick the nearest free future slot of another active technician in the same company
+// (preferring the request's governorate). If no colleague has a pre-created free slot,
+// pick the least-busy active colleague and allocate a guaranteed non-overlapping slot
+// so company jobs are never dropped as long as another technician is in the team (D-127).
+export async function pickOrCreateCompanySlot(client, companyId, excludeTechId, governorate) {
+  const { rows: nextSlots } = await client.query(
+    `SELECT ts.slot_id, ts.technician_id
+     FROM technician_slots ts
+     JOIN technicians t ON t.user_id = ts.technician_id
+     JOIN users u ON u.user_id = t.user_id
+     WHERE t.company_id = $1 AND t.user_id <> $2
+       AND t.is_active AND u.is_active
+       AND NOT ts.is_blocked AND ts.start_time > now()
+       AND NOT EXISTS (SELECT 1 FROM service_requests r2 WHERE r2.slot_id = ts.slot_id)
+     ORDER BY
+       CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
+       ts.start_time ASC
+     LIMIT 1
+     FOR UPDATE OF ts`,
+    [companyId, excludeTechId, governorate ?? null],
+  );
+  if (nextSlots[0]) return nextSlots[0];
+
+  const { rows: colleagues } = await client.query(
+    `SELECT t.user_id AS technician_id
+     FROM technicians t
+     JOIN users u ON u.user_id = t.user_id
+     WHERE t.company_id = $1 AND t.user_id <> $2 AND t.is_active AND u.is_active
+     ORDER BY
+       CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
+       (SELECT count(*) FROM service_requests r2
+        WHERE r2.status IN ('open', 'assigned', 'in_progress')
+          AND r2.slot_id IN (SELECT slot_id FROM technician_slots WHERE technician_id = t.user_id)) ASC,
+       t.user_id ASC
+     LIMIT 1`,
+    [companyId, excludeTechId, governorate ?? null],
+  );
+  if (!colleagues[0]) return null;
+
+  const techId = colleagues[0].technician_id;
+  const { rows: bounds } = await client.query(
+    `SELECT GREATEST(coalesce(max(end_time), now()), date_trunc('hour', now()) + interval '2 hours') AS base_time
+     FROM technician_slots WHERE technician_id = $1`,
+    [techId],
+  );
+  const { rows: created } = await client.query(
+    `INSERT INTO technician_slots (technician_id, start_time, end_time, is_blocked)
+     VALUES ($1, $2::timestamptz + interval '1 hour', $2::timestamptz + interval '3 hours', false)
+     RETURNING slot_id, technician_id`,
+    [techId, bounds[0].base_time],
+  );
+  return created[0];
+}
+
+// Reassign a leaving/dismissed technician's active company jobs to another
+// active technician in the same company, preferring the request's governorate (D-127).
 export async function reassignCompanyTechnicianJobs(client, companyId, leavingTechId) {
   const { rows: jobs } = await client.query(
     `SELECT r.service_request_id, r.status, r.location_governorate, r.slot_id
@@ -488,24 +542,8 @@ export async function reassignCompanyTechnicianJobs(client, companyId, leavingTe
   let reassigned = 0;
   let unassigned = 0;
   for (const job of jobs) {
-    const { rows: nextSlots } = await client.query(
-      `SELECT ts.slot_id, ts.technician_id
-       FROM technician_slots ts
-       JOIN technicians t ON t.user_id = ts.technician_id
-       JOIN users u ON u.user_id = t.user_id
-       WHERE t.company_id = $1 AND t.user_id <> $2
-         AND t.is_active AND u.is_active
-         AND NOT ts.is_blocked AND ts.start_time > now()
-         AND NOT EXISTS (SELECT 1 FROM service_requests r2 WHERE r2.slot_id = ts.slot_id)
-       ORDER BY
-         CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
-         ts.start_time ASC
-       LIMIT 1
-       FOR UPDATE OF ts`,
-      [companyId, leavingTechId, job.location_governorate ?? null],
-    );
-    if (nextSlots[0]) {
-      const target = nextSlots[0];
+    const target = await pickOrCreateCompanySlot(client, companyId, leavingTechId, job.location_governorate);
+    if (target) {
       await client.query(
         `UPDATE service_requests SET slot_id = $2, request_type = 'direct' WHERE service_request_id = $1`,
         [job.service_request_id, target.slot_id],

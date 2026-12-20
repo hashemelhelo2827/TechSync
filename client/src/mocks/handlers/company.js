@@ -348,8 +348,9 @@ export const companyHandlers = [
     })
     for (const job of activeJobs) {
       const gov = (job.location_governorate ?? '').toLowerCase()
-      const candidates = t.technicians
+      const colleagues = t.technicians
         .filter((x) => x.company_id === company.user_id && x.user_id !== techId && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
+      const candidates = colleagues
         .flatMap((x) => {
           const u = t.users.find((y) => y.user_id === x.user_id)
           const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
@@ -358,8 +359,29 @@ export const companyHandlers = [
             .map((s) => ({ slot: s, sameGov }))
         })
         .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
-      if (candidates[0]) {
-        const target = candidates[0].slot
+      let target = candidates[0]?.slot ?? null
+      if (!target && colleagues.length > 0) {
+        const bestColleague = [...colleagues].sort((a, b) => {
+          const ua = t.users.find((u) => u.user_id === a.user_id)
+          const ub = t.users.find((u) => u.user_id === b.user_id)
+          const ga = gov && (ua?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+          const gb = gov && (ub?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+          return ga - gb || a.user_id - b.user_id
+        })[0]
+        const lastEnd = t.technician_slots
+          .filter((s) => s.technician_id === bestColleague.user_id)
+          .map((s) => new Date(s.end_time).getTime())
+          .reduce((m, v) => Math.max(m, v), Date.now() + 2 * 3600_000)
+        target = {
+          slot_id: nextId(t.technician_slots, 'slot_id'),
+          technician_id: bestColleague.user_id,
+          start_time: new Date(lastEnd + 3600_000).toISOString(),
+          end_time: new Date(lastEnd + 3 * 3600_000).toISOString(),
+          is_blocked: false,
+        }
+        t.technician_slots.push(target)
+      }
+      if (target) {
         job.slot_id = target.slot_id
         job.request_type = 'direct'
         t.bids = t.bids.filter((b) => !(b.request_id === job.service_request_id && b.technician_id === target.technician_id && b.status !== 'accepted'))
