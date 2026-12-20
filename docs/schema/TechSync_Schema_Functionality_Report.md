@@ -223,6 +223,7 @@ The original design has 18 entity types: one supertype, five subtypes, two weak 
 | | `Role` | Simple, `Admin` \| `Support` | E | One entity for both instead of two subtypes (revision note 4). |
 | | `privilege` | Simple | D | Permission level that decides what the staff member may do. |
 | | `DepartmentShift` | Simple | D | Department or shift the staff member works in. |
+| | `receiving_bank_label`, `receiving_bank_account`, `receiving_wallet_label`, `receiving_wallet_number` | Simple (nullable) | N | Platform receiving bank/wallet transfer details stored on the oldest active admin row (editable only by the oldest active admin, D-122). |
 | | `Number Of Staff` | Derived | D→F | Removed: it describes a group, not one person, and is answered by a count query. |
 | `Customer` | `user_id` | Key, FK → `user` | D | Shared primary key. |
 | | `PreferredLanguage` | Simple | D | Language the interface should use. |

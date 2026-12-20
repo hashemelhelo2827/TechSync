@@ -19,7 +19,7 @@ const LOCATION = ['governorate', 'district', 'city', 'street']
 // diamond in a box). `group` is the §3 subsection, used to order the attribute pages.
 export const entities = [
   { name: 'user', group: '3.1 Accounts', attrs: [key('user_id'), 'user_type', key('email'), key('phone_number'), 'hashed_password', composite('user name', ['first name', 'last name']), composite('address', ['governorate', 'district', 'city', 'street']), 'is verified', 'Bio', derived('AverageRating'), 'created_at', 'updated_at', 'is_active'] },
-  { name: 'Staff', group: '3.1 Accounts', attrs: ['Role', 'privilege', 'DepartmentShift'] },
+  { name: 'Staff', group: '3.1 Accounts', attrs: ['Role', 'privilege', 'DepartmentShift', 'receiving_bank_label', 'receiving_bank_account', 'receiving_wallet_label', 'receiving_wallet_number'] },
   { name: 'Customer', group: '3.1 Accounts', attrs: ['PreferredLanguage', derived('LoyaltyPoints')] },
   { name: 'TECHNICIAN', group: '3.1 Accounts', attrs: [multi('skill'), multi('qualification'), 'YearsOfExperience', 'IS Active', derived('FinishedJobsCount'), derived('AverageRating cache')] },
   { name: 'company', group: '3.1 Accounts', attrs: [key('company_name'), key('registration_number'), key('tax_number'), key('website'), 'category', 'company_type', composite('OwnerName', ['first name', 'last name'])] },
