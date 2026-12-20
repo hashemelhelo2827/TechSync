@@ -9,6 +9,7 @@
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/tx.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
+import { pickOrCreateCompanySlot } from './company.service.js';
 import {
   TECHNICIAN_OF,
   loadPersons,
@@ -474,24 +475,8 @@ export async function declineBooking(user, id) {
     );
     const companyId = techRows[0]?.company_id ?? null;
     if (companyId != null) {
-      const { rows: nextSlots } = await client.query(
-        `SELECT ts.slot_id, ts.technician_id
-         FROM technician_slots ts
-         JOIN technicians t ON t.user_id = ts.technician_id
-         JOIN users u ON u.user_id = t.user_id
-         WHERE t.company_id = $1 AND t.user_id <> $2
-           AND t.is_active AND u.is_active
-           AND NOT ts.is_blocked AND ts.start_time > now()
-           AND NOT EXISTS (SELECT 1 FROM service_requests r2 WHERE r2.slot_id = ts.slot_id)
-         ORDER BY
-           CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
-           ts.start_time ASC
-         LIMIT 1
-         FOR UPDATE OF ts`,
-        [companyId, user.user_id, row.location_governorate ?? null],
-      );
-      if (nextSlots[0]) {
-        const target = nextSlots[0];
+      const target = await pickOrCreateCompanySlot(client, companyId, user.user_id, row.location_governorate);
+      if (target) {
         await client.query(
           'UPDATE service_requests SET slot_id = $2 WHERE service_request_id = $1',
           [requestId, target.slot_id],
