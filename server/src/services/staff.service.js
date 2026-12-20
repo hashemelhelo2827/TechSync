@@ -410,6 +410,44 @@ export async function listTickets() {
   return { tickets: await ticketViews(pool, rows) };
 }
 
+export async function listMyTickets(user) {
+  const { rows } = await pool.query(
+    'SELECT * FROM support_tickets WHERE author_user_id = $1 ORDER BY created_at DESC, ticket_id DESC',
+    [user.user_id],
+  );
+  return { tickets: await ticketViews(pool, rows) };
+}
+
+// Customers, technicians, companies, and staff can submit a ticket for admins/support to review (D-128).
+export async function createTicket(user, body) {
+  const kind = body.ticket_kind == null || body.ticket_kind === '' ? 'support' : String(body.ticket_kind).trim();
+  const fields = {};
+  if (!['support', 'complaint'].includes(kind)) fields.ticket_kind = 'Choose question (support) or complaint.';
+  if (blank(body.subject)) fields.subject = 'Enter a short subject.';
+  else if (String(body.subject).trim().length > 160) fields.subject = 'Keep the subject under 160 characters.';
+  if (blank(body.body)) fields.body = 'Describe the issue or question.';
+  else if (String(body.body).trim().length > 2000) fields.body = 'Keep the description under 2,000 characters.';
+  if (Object.keys(fields).length) throw unprocessable('Check the highlighted fields.', fields);
+
+  return withTransaction(async (db) => {
+    const isEscalated = user.user_type === 'staff';
+    const { rows } = await db.query(
+      `INSERT INTO support_tickets (author_user_id, ticket_kind, subject, body, status, is_escalated)
+       VALUES ($1, $2, $3, $4, 'open', $5) RETURNING *`,
+      [user.user_id, kind, clean(body.subject), clean(body.body), isEscalated],
+    );
+    const ticket = rows[0];
+    await db.query(
+      `INSERT INTO notifications (user_id, kind, payload)
+       SELECT s.user_id, 'ticket_submitted', jsonb_build_object('ticket_id', $1::bigint, 'subject', $2::text)
+       FROM staff s JOIN users u ON u.user_id = s.user_id
+       WHERE u.is_active AND s.user_id <> $3 AND ($4::boolean = false OR s.role = 'admin')`,
+      [ticket.ticket_id, ticket.subject, user.user_id, isEscalated],
+    );
+    return { ticket: (await ticketViews(db, [ticket]))[0] };
+  });
+}
+
 export async function moveTicket(me, id, body) {
   return withTransaction(async (db) => {
     const { rows } = await db.query('SELECT * FROM support_tickets WHERE ticket_id = $1 FOR UPDATE', [Number(id) || 0]);

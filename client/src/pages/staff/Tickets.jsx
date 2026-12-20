@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { Plus } from 'lucide-react'
+import Field, { SelectField } from '../../components/ui/Field.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -26,9 +28,30 @@ export default function Tickets() {
   const [params, setParams] = useSearchParams()
   const openId = Number(params.get('ticket')) || null
   const [show, setShow] = useState('open')
+  const [composing, setComposing] = useState(false)
+  const [draft, setDraft] = useState({ ticket_kind: 'support', subject: '', body: '' })
+  const [draftErr, setDraftErr] = useState({})
+  const [sending, setSending] = useState(false)
   const res = useApi('/support/tickets')
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data) return <Loading label="Loading tickets…" />
+
+  const submitStaffTicket = async (e) => {
+    e.preventDefault()
+    setSending(true)
+    setDraftErr({})
+    try {
+      const { ticket: created } = await api('/tickets', { method: 'POST', body: draft })
+      res.setData((d) => ({ tickets: [created, ...d.tickets] }))
+      setDraft({ ticket_kind: 'support', subject: '', body: '' })
+      setComposing(false)
+      select(created.ticket_id)
+    } catch (err) {
+      setDraftErr(err.fields ?? { root: err.message })
+    } finally {
+      setSending(false)
+    }
+  }
 
   const all = res.data.tickets
   const FILTERS = [
@@ -48,7 +71,33 @@ export default function Tickets() {
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[26rem_minmax(0,1fr)] lg:items-start">
       <section aria-labelledby="queue-title" className={`${frame.clipboard} flex flex-col lg:min-h-[36rem]`}>
         <FrameArt kind="clipboard" tint={{ light: 'glacier', dark: 'royal' }} />
-        <TileHeader id="queue-title" title="Ticket queue" count={shown.length} />
+        <TileHeader id="queue-title" title="Ticket queue" count={shown.length}>
+          <button type="button" onClick={() => setComposing((v) => !v)} className={button.chip}>
+            <Plus className="size-3.5" aria-hidden="true" />{composing ? 'Close' : 'New ticket'}
+          </button>
+        </TileHeader>
+        {composing && (
+          <form onSubmit={submitStaffTicket} noValidate className="mx-3 mb-3 rounded-[14px] border border-line bg-panel-solid p-3.5 text-sm">
+            <p className="mb-2 text-xs font-semibold text-muted">Submit a ticket for admins to review</p>
+            <SelectField
+              label="Type"
+              options={[{ value: 'support', label: 'Question' }, { value: 'complaint', label: 'Complaint' }]}
+              value={draft.ticket_kind}
+              onChange={(e) => setDraft((f) => ({ ...f, ticket_kind: e.target.value }))}
+              error={draftErr.ticket_kind}
+            />
+            <Field label="Subject" value={draft.subject} onChange={(e) => setDraft((f) => ({ ...f, subject: e.target.value }))} error={draftErr.subject} />
+            <label className="mb-3 block">
+              <span className="mb-1 block text-[13px]">Details</span>
+              <textarea rows={3} value={draft.body} onChange={(e) => setDraft((f) => ({ ...f, body: e.target.value }))} className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm" />
+              {draftErr.body && <span className="mt-1 block text-xs text-danger">{draftErr.body}</span>}
+            </label>
+            {draftErr.root && <p role="alert" className="mb-2 text-xs text-danger">{draftErr.root}</p>}
+            <button type="submit" disabled={sending} className={`${button.accent} w-full rounded-full`}>
+              {sending ? 'Submitting…' : 'Submit for admin review'}
+            </button>
+          </form>
+        )}
         <div className="px-3 pb-3">
           <Segmented label="Show" value={show} onChange={setShow} options={FILTERS.map(([value, label, f]) => ({ value, label, count: all.filter(f).length }))} />
         </div>

@@ -143,7 +143,7 @@ async function metricValues(db, user) {
     jobs_completed: jobsCompleted,
     reviews_written: await one('SELECT count(*) AS n FROM reviews WHERE reviewer_id = $1'),
     assets_serviced: await one(
-      "SELECT count(DISTINCT asset_id) AS n FROM service_requests WHERE customer_id = $1 AND status = 'completed' AND asset_id IS NOT NULL",
+      'SELECT count(*) AS n FROM assets WHERE owner_customer_id = $1',
     ),
     jobs_paid: await one(
       "SELECT count(*) AS n FROM payments WHERE payer_user_id = $1 AND service_request_id IS NOT NULL AND status = 'released'",

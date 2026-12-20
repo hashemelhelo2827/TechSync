@@ -11,6 +11,7 @@ import { employsTechnicians, sellsParts } from '../../lib/roles.js'
 
 const overview = (covers) => ({ path: '', label: 'Overview', Icon: LayoutDashboard, covers })
 const messages = { path: 'messages', label: 'Messages', Icon: MessageSquare, covers: 'Chat (report §2.1)' }
+const myTickets = { path: 'tickets', label: 'Support tickets', Icon: LifeBuoy, covers: 'Submit and track support tickets for admins to review (D-128)' }
 const points = (covers) => ({ path: 'points', label: 'Points and badges', Icon: Award, covers })
 const settings = (covers) => ({ path: 'settings', label: 'Settings', Icon: Settings, covers })
 
@@ -25,6 +26,7 @@ export const NAV = {
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Customer functionality 9' },
     { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Customer functionalities 7 and 9' },
     messages,
+    myTickets,
     points('Badges and Royal Points (report §2.1, PLAN.md §5)'),
     settings('Customer functionalities 1 and 10'),
   ],
@@ -36,6 +38,7 @@ export const NAV = {
     { path: 'parts', label: 'Parts catalog', Icon: Boxes, covers: 'Technician functionalities 7 and 8' },
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Technician functionality 8' },
     messages,
+    myTickets,
     points('Technician functionalities 10 and 12'),
     { path: 'profile', label: 'Profile', Icon: UserRound, covers: 'Technician functionalities 1, 2 and 10' },
     settings('Technician functionality 11'),
@@ -49,6 +52,7 @@ export const NAV = {
     { path: 'requests', label: 'Service requests', Icon: ClipboardList, covers: 'Incoming and assigned service requests for company technicians (D-127)', show: employsTechnicians },
     { path: 'reviews', label: 'Reviews', Icon: Star, covers: 'Company functionality C4' },
     messages,
+    myTickets,
     points('Badges and Royal Points (report §2.1, PLAN.md §5)'),
     { path: 'profile', label: 'Company profile', Icon: Building2, covers: 'Company functionalities 2 and C1' },
     settings('Company functionalities 8 and C5'),

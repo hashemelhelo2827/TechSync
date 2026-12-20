@@ -52,7 +52,7 @@ const METRICS = {
     ? t.service_requests.filter((r) => r.customer_id === id && r.status === 'completed').length
     : t.service_requests.filter((r) => r.status === 'completed' && technicianOf(t, r) === id).length),
   reviews_written: (t, id) => t.reviews.filter((v) => v.reviewer_id === id).length,
-  assets_serviced: (t, id) => new Set(t.service_requests.filter((r) => r.customer_id === id && r.status === 'completed' && r.asset_id).map((r) => r.asset_id)).size,
+  assets_serviced: (t, id) => (t.assets ?? []).filter((a) => a.owner_customer_id === id).length,
   jobs_paid: (t, id) => t.payments.filter((p) => p.payer_user_id === id && p.service_request_id && p.status === 'released').length,
   lifetime_points: (t, id) => lifetimeOf(t, id),
   verified: (t, id, user) => (user.is_verified ? 1 : 0),

@@ -13,6 +13,7 @@ import NotFound from './pages/shared/NotFound.jsx'
 // Built pages, by area and nav.js path. Each loads on first visit, so one area's code never slows another.
 // Any path not listed here shows <NotBuilt />.
 const messages = lazy(() => import('./pages/shared/Messages.jsx'))
+const myTickets = lazy(() => import('./pages/shared/MyTickets.jsx'))
 const PAGES = {
   customer: {
     '': lazy(() => import('./pages/customer/Overview.jsx')),
@@ -24,6 +25,7 @@ const PAGES = {
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
     messages,
+    tickets: myTickets,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
   },
@@ -35,6 +37,7 @@ const PAGES = {
     parts: lazy(() => import('./pages/shared/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
     messages,
+    tickets: myTickets,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/technician/Profile.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
@@ -48,6 +51,7 @@ const PAGES = {
     requests: lazy(() => import('./pages/company/Requests.jsx')),
     reviews: lazy(() => import('./pages/company/Reviews.jsx')),
     messages,
+    tickets: myTickets,
     points: lazy(() => import('./pages/shared/Points.jsx')),
     profile: lazy(() => import('./pages/company/Profile.jsx')),
     settings: lazy(() => import('./pages/shared/Settings.jsx')),
