@@ -511,8 +511,17 @@ export async function reassignCompanyTechnicianJobs(client, companyId, leavingTe
         [job.service_request_id, target.slot_id],
       );
       await client.query(
+        `DELETE FROM bids WHERE request_id = $1 AND technician_id = $2 AND status <> 'accepted'`,
+        [job.service_request_id, target.technician_id],
+      );
+      await client.query(
         `UPDATE bids SET technician_id = $2 WHERE request_id = $1 AND technician_id = $3 AND status = 'accepted'`,
         [job.service_request_id, target.technician_id, leavingTechId],
+      );
+      await client.query(
+        `UPDATE payments SET payee_technician_id = $2
+         WHERE service_request_id = $1 AND status IN ('pending', 'held')`,
+        [job.service_request_id, target.technician_id],
       );
       await client.query(
         `INSERT INTO notifications (user_id, kind, payload)

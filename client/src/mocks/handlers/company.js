@@ -362,8 +362,14 @@ export const companyHandlers = [
         const target = candidates[0].slot
         job.slot_id = target.slot_id
         job.request_type = 'direct'
+        t.bids = t.bids.filter((b) => !(b.request_id === job.service_request_id && b.technician_id === target.technician_id && b.status !== 'accepted'))
         const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
         if (acc) acc.technician_id = target.technician_id
+        for (const p of t.payments) {
+          if (p.service_request_id === job.service_request_id && ['pending', 'held'].includes(p.status)) {
+            p.payee_technician_id = target.technician_id
+          }
+        }
         notify(t, target.technician_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
         notify(t, company.user_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
         reassigned += 1

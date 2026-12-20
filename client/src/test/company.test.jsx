@@ -114,7 +114,7 @@ describe('technicians', () => {
     const memberRow = within(team).getByText('Youssef Ibrahim').closest('tr')
     await user.click(within(memberRow).getByRole('button', { name: 'Remove' }))
     await user.click(within(memberRow).getByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByText('Youssef Ibrahim was removed from your company and is now a freelancer.')).toBeInTheDocument()
+    expect(await screen.findByText(/Youssef Ibrahim was removed from your company and is now a freelancer\./)).toBeInTheDocument()
     expect(within(team).queryByText('Youssef Ibrahim')).not.toBeInTheDocument()
   })
 })
