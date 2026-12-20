@@ -263,6 +263,12 @@ export const jobHandlers = [
     }
     t.service_requests.push(r)
     addEvent(t, r, 'open', id)
+    if (slot) {
+      notify(t, slot.technician_id, 'booking_received', { service_request_id: r.service_request_id })
+      if (!blank(body.company_id)) {
+        notify(t, Number(body.company_id), 'booking_received', { service_request_id: r.service_request_id })
+      }
+    }
     save()
     return HttpResponse.json({ request: requestDetail(t, r, id) }, { status: 201 })
   }),
