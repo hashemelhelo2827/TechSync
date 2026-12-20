@@ -468,15 +468,124 @@ export async function answerTechnician(user, body) {
   return { technician: view, decision: body.decision };
 }
 
-// Dismiss/unlink a technician from the company so they become a freelancer again (D-117).
+// Reassign a leaving/dismissed technician's active company jobs to the nearest
+// available technician in the same company, preferring the request's governorate (D-127).
+export async function reassignCompanyTechnicianJobs(client, companyId, leavingTechId) {
+  const { rows: jobs } = await client.query(
+    `SELECT r.service_request_id, r.status, r.location_governorate, r.slot_id
+     FROM service_requests r
+     WHERE r.status IN ('open', 'assigned', 'in_progress')
+       AND (
+         r.slot_id IN (SELECT slot_id FROM technician_slots WHERE technician_id = $1)
+         OR EXISTS (
+           SELECT 1 FROM bids b
+           WHERE b.request_id = r.service_request_id AND b.technician_id = $1 AND b.status = 'accepted'
+         )
+       )
+     FOR UPDATE OF r`,
+    [leavingTechId],
+  );
+  let reassigned = 0;
+  let unassigned = 0;
+  for (const job of jobs) {
+    const { rows: nextSlots } = await client.query(
+      `SELECT ts.slot_id, ts.technician_id
+       FROM technician_slots ts
+       JOIN technicians t ON t.user_id = ts.technician_id
+       JOIN users u ON u.user_id = t.user_id
+       WHERE t.company_id = $1 AND t.user_id <> $2
+         AND t.is_active AND u.is_active
+         AND NOT ts.is_blocked AND ts.start_time > now()
+         AND NOT EXISTS (SELECT 1 FROM service_requests r2 WHERE r2.slot_id = ts.slot_id)
+       ORDER BY
+         CASE WHEN $3::text IS NOT NULL AND lower(coalesce(u.address_governorate, '')) = lower($3) THEN 0 ELSE 1 END,
+         ts.start_time ASC
+       LIMIT 1
+       FOR UPDATE OF ts`,
+      [companyId, leavingTechId, job.location_governorate ?? null],
+    );
+    if (nextSlots[0]) {
+      const target = nextSlots[0];
+      await client.query(
+        `UPDATE service_requests SET slot_id = $2, request_type = 'direct' WHERE service_request_id = $1`,
+        [job.service_request_id, target.slot_id],
+      );
+      await client.query(
+        `UPDATE bids SET technician_id = $2 WHERE request_id = $1 AND technician_id = $3 AND status = 'accepted'`,
+        [job.service_request_id, target.technician_id, leavingTechId],
+      );
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload)
+         VALUES ($1, 'booking_reassigned', $3::jsonb), ($2, 'booking_reassigned', $3::jsonb)`,
+        [
+          target.technician_id,
+          companyId,
+          JSON.stringify({ service_request_id: job.service_request_id, technician_id: target.technician_id }),
+        ],
+      );
+      reassigned += 1;
+    } else {
+      await client.query(
+        `UPDATE service_requests SET slot_id = NULL, request_type = 'posted', status = 'open'
+         WHERE service_request_id = $1`,
+        [job.service_request_id],
+      );
+      await client.query(
+        `UPDATE bids SET status = 'rejected' WHERE request_id = $1 AND technician_id = $2 AND status = 'accepted'`,
+        [job.service_request_id, leavingTechId],
+      );
+      unassigned += 1;
+    }
+  }
+  return { reassigned, unassigned };
+}
+
+// Dismiss/unlink a technician from the company so they become a freelancer again (D-117, D-127).
 export async function removeTechnician(user, id) {
   const company = await companyOf(user, 'employs');
   const technicianId = Number(id);
+  if (!Number.isInteger(technicianId) || technicianId <= 0) {
+    throw notFound('That technician does not work for your company.');
+  }
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT user_id FROM technicians WHERE user_id = $1 AND company_id = $2 FOR UPDATE',
+      [technicianId, company.user_id],
+    );
+    if (!rows[0]) throw notFound('That technician does not work for your company.');
+    const summary = await reassignCompanyTechnicianJobs(client, company.user_id, technicianId);
+    await client.query('UPDATE technicians SET company_id = NULL WHERE user_id = $1', [technicianId]);
+    return summary;
+  });
+}
+
+// Service requests assigned to any technician working for this company (D-127).
+export async function listRequests(user) {
+  const company = await companyOf(user, 'employs');
   const { rows } = await pool.query(
-    'UPDATE technicians SET company_id = NULL WHERE user_id = $1 AND company_id = $2 RETURNING user_id',
-    [Number.isInteger(technicianId) ? technicianId : 0, company.user_id],
+    `SELECT r.service_request_id, r.status, r.request_type, r.priority_level,
+            r.location_governorate, r.location_street, r.budget, r.created_at,
+            s.name AS service_name,
+            jsonb_build_object('user_id', cu.user_id, 'user_type', cu.user_type, 'first_name', cu.first_name, 'last_name', cu.last_name, 'phone_number', cu.phone_number) AS customer,
+            jsonb_build_object('user_id', tu.user_id, 'user_type', tu.user_type, 'first_name', tu.first_name, 'last_name', tu.last_name, 'address_governorate', tu.address_governorate) AS technician,
+            CASE WHEN ts.slot_id IS NULL THEN NULL
+                 ELSE jsonb_build_object('slot_id', ts.slot_id, 'start_time', ts.start_time, 'end_time', ts.end_time)
+            END AS slot,
+            (SELECT b.proposed_price FROM bids b WHERE b.request_id = r.service_request_id AND b.status = 'accepted' LIMIT 1) AS accepted_price
+     FROM service_requests r
+     JOIN services s ON s.service_id = r.service_id
+     JOIN users cu ON cu.user_id = r.customer_id
+     LEFT JOIN technician_slots ts ON ts.slot_id = r.slot_id
+     JOIN technicians t ON t.user_id = coalesce(
+       (SELECT b.technician_id FROM bids b WHERE b.request_id = r.service_request_id AND b.status = 'accepted' LIMIT 1),
+       ts.technician_id
+     )
+     JOIN users tu ON tu.user_id = t.user_id
+     WHERE t.company_id = $1
+     ORDER BY r.created_at DESC, r.service_request_id DESC`,
+    [company.user_id],
   );
-  if (!rows[0]) throw notFound('That technician does not work for your company.');
+  return { requests: rows };
 }
 
 // --- reviews (C4) and sales (7) -------------------------------------------

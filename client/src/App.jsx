@@ -45,6 +45,7 @@ const PAGES = {
     orders: lazy(() => import('./pages/company/Orders.jsx')),
     sales: lazy(() => import('./pages/company/Sales.jsx')),
     technicians: lazy(() => import('./pages/company/Technicians.jsx')),
+    requests: lazy(() => import('./pages/company/Requests.jsx')),
     reviews: lazy(() => import('./pages/company/Reviews.jsx')),
     messages,
     points: lazy(() => import('./pages/shared/Points.jsx')),

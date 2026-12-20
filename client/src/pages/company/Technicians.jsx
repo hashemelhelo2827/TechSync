@@ -50,10 +50,14 @@ export default function Technicians() {
   const remove = async (tech) => {
     setBusy(tech.user_id)
     try {
-      await api(`/companies/me/technicians/${tech.user_id}`, { method: 'DELETE' })
+      const res = await api(`/companies/me/technicians/${tech.user_id}`, { method: 'DELETE' })
       setData((d) => ({ ...d, members: d.members.filter((m) => m.user_id !== tech.user_id) }))
       setConfirmId(null)
-      setNotice({ text: `${fullName(tech)} was removed from your company and is now a freelancer.`, failed: false })
+      const reassigned = res?.reassigned ?? 0
+      const extra = reassigned > 0
+        ? ` ${reassigned} active ${reassigned === 1 ? 'job was' : 'jobs were'} automatically reassigned to another technician in your company.`
+        : ''
+      setNotice({ text: `${fullName(tech)} was removed from your company and is now a freelancer.${extra}`, failed: false })
     } catch (e) {
       setNotice({ text: e.message, failed: true })
     } finally {

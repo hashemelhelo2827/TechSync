@@ -47,6 +47,10 @@ companiesRouter.patch('/me/orders/:id', async (req, res) => {
   res.status(200).json(await company.moveOrder(req.user, req.params.id, req.body?.status));
 });
 
+companiesRouter.get('/me/requests', async (req, res) => {
+  res.status(200).json(await company.listRequests(req.user));
+});
+
 companiesRouter.get('/me/technicians', async (req, res) => {
   res.status(200).json(await company.listTechnicians(req.user));
 });
@@ -56,8 +60,8 @@ companiesRouter.post('/me/technicians', async (req, res) => {
 });
 
 companiesRouter.delete('/me/technicians/:id', async (req, res) => {
-  await company.removeTechnician(req.user, req.params.id);
-  res.status(204).end();
+  const result = await company.removeTechnician(req.user, req.params.id);
+  res.status(200).json(result);
 });
 
 companiesRouter.get('/me/reviews', async (req, res) => {
