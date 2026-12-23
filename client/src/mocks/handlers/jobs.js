@@ -1,4 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
+import { awardBadges } from '../badges.js'
+import { refreshChallenges } from '../challenges.js'
 import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
@@ -49,10 +51,17 @@ export function technicianIdOf(t, r) {
 
 // The live payment of a request (a refunded one no longer counts).
 const paymentOf = (t, r) => t.payments.find((p) => p.service_request_id === r.service_request_id && p.status !== 'refunded') ?? null
+const latestPaymentOf = (t, r) =>
+  t.payments
+    .filter((p) => p.service_request_id === r.service_request_id)
+    .sort((a, b) => b.payment_id - a.payment_id)[0] ?? null
 const invoiceOf = (t, r) => t.invoices.find((i) => i.request_id === r.service_request_id) ?? null
 
-export const isFree = (t, slot) =>
-  !slot.is_blocked && slot.start_time > now() && !t.service_requests.some((r) => r.slot_id === slot.slot_id)
+export const isFree = (t, slot) => {
+  const tech = t.technicians.find((x) => x.user_id === slot.technician_id)
+  const u = t.users.find((x) => x.user_id === slot.technician_id)
+  return Boolean(tech?.is_active && u?.is_active) && !slot.is_blocked && slot.start_time > now() && !t.service_requests.some((r) => r.slot_id === slot.slot_id)
+}
 
 const freeSlots = (t, technicianId) =>
   t.technician_slots
@@ -66,7 +75,7 @@ function technicianCard(t, tech) {
   const company = tech.company_id ? t.companies.find((c) => c.user_id === tech.company_id) : null
   return {
     user_id: u.user_id, first_name: u.first_name, last_name: u.last_name, address_governorate: u.address_governorate,
-    bio: u.bio, is_verified: u.is_verified, years_of_experience: tech.years_of_experience, rating_cache: tech.rating_cache,
+    bio: u.bio, is_verified: u.is_verified, is_active: tech.is_active, years_of_experience: tech.years_of_experience, rating_cache: tech.rating_cache,
     skills: t.technician_skills.filter((s) => s.technician_id === u.user_id).map((s) => s.skill),
     company: company ? { user_id: company.user_id, company_name: company.company_name } : null,
     finished_jobs: t.service_requests.filter((r) => r.status === 'completed' && technicianIdOf(t, r) === u.user_id).length,
@@ -83,13 +92,33 @@ const bidView = (t, b) => {
   }
 }
 
+function assetSummary(t, assetId) {
+  if (!assetId) return null
+  const a = (t.assets ?? []).find((x) => x.asset_id === assetId)
+  if (!a) return null
+  const v = (t.vehicles ?? []).find((x) => x.asset_id === assetId)
+  if (v) {
+    const brand = v.make ?? a.brand ?? null
+    const model = a.model ?? v.model ?? null
+    const label = ([brand, model, v.year].filter(Boolean).join(' ') || 'Vehicle') + (v.plate_number ? ` · ${v.plate_number}` : '')
+    return { asset_id: a.asset_id, asset_type: 'vehicle', label, brand, model, year: v.year ?? null, plate_number: v.plate_number ?? null, appliance_type: null }
+  }
+  const h = (t.household_assets ?? []).find((x) => x.asset_id === assetId)
+  const brand = a.brand ?? null
+  const model = a.model ?? null
+  const appliance_type = h?.appliance_type ?? null
+  const label = [appliance_type, brand, model].filter(Boolean).join(' · ') || 'Appliance'
+  return { asset_id: a.asset_id, asset_type: 'household', label, brand, model, year: null, plate_number: null, appliance_type }
+}
+
 // A request in a list. `forOutsider` hides the street from a technician who isn't on the job yet.
 export function requestSummary(t, r, { forOutsider = false } = {}) {
-  const payment = paymentOf(t, r)
+  const payment = paymentOf(t, r) ?? (r.status === 'cancelled' ? latestPaymentOf(t, r) : null)
   const slot = slotOf(t, r)
   const out = {
     ...r,
     service: serviceOf(t, r.service_id),
+    asset: assetSummary(t, r.asset_id),
     customer: person(t, r.customer_id),
     technician: person(t, technicianIdOf(t, r)),
     accepted_price: acceptedBid(t, r)?.proposed_price ?? null,
@@ -118,7 +147,7 @@ function requestDetail(t, r, viewerId, { staff = false } = {}) {
     bids: t.bids
       .filter((b) => b.request_id === r.service_request_id && (seesAll || b.technician_id === viewerId))
       .map((b) => bidView(t, b)),
-    payment: payment && { payment_id: payment.payment_id, amount: payment.amount, discount: discountOf(t, payment), method: payment.method, status: payment.status, created_at: payment.created_at },
+    payment: payment && { payment_id: payment.payment_id, amount: payment.amount, discount: discountOf(t, payment), method: payment.method, status: payment.status, reference_number: payment.reference_number ?? null, created_at: payment.created_at },
     invoice: invoiceOf(t, r),
     review: review ? { review_id: review.review_id, rating: review.rating, comment: review.comment, review_date: review.review_date } : null,
   }
@@ -188,7 +217,8 @@ export const jobHandlers = [
     const { error, t } = me(request)
     if (error) return error
     const tech = t.technicians.find((x) => x.user_id === Number(params.id))
-    if (!tech) return fail(404, 'No technician with that id.')
+    const u = tech && t.users.find((x) => x.user_id === tech.user_id)
+    if (!tech || !u?.is_active) return fail(404, 'No technician with that id.')
     const reviews = t.reviews
       .filter((v) => v.technician_id === tech.user_id)
       .sort((a, b) => b.review_date.localeCompare(a.review_date))
@@ -199,7 +229,7 @@ export const jobHandlers = [
         qualifications: t.technician_qualifications.filter((q) => q.technician_id === tech.user_id).map((q) => q.qualification),
       },
       reviews,
-      slots: freeSlots(t, tech.user_id),
+      slots: tech.is_active ? freeSlots(t, tech.user_id) : [],
     })
   }),
 
@@ -343,6 +373,8 @@ export const jobHandlers = [
     if (!r || r.request_type !== 'posted') return fail(404, 'No request with that number.')
     if (r.status !== 'open') return fail(422, 'This request has stopped taking bids.')
     if (t.bids.some((b) => b.request_id === r.service_request_id && b.technician_id === id)) return fail(409, 'You already bid on this request.')
+    const meTech = t.technicians.find((x) => x.user_id === id)
+    if (!meTech?.is_active) return fail(422, 'Turn on "Taking new work" in your profile before bidding.')
     const body = await request.json()
     const fields = {}
     if (!BID_TYPES.includes(body.bid_type)) fields.bid_type = 'Choose a fixed or an hourly price.'
@@ -549,20 +581,89 @@ export const jobHandlers = [
     const body = await request.json()
     const subjects = REVIEW_SUBJECTS.filter((k) => !blank(body[k]))
     if (subjects.length !== 1) return fail(422, 'A review is about exactly one thing.')
-    if (subjects[0] !== 'technician_id' || blank(body.service_request_id)) return fail(422, 'Only a review of the technician after a job can be written so far.')
-    const r = t.service_requests.find((x) => x.service_request_id === Number(body.service_request_id))
-    if (!r || r.customer_id !== id || technicianIdOf(t, r) !== Number(body.technician_id)) return fail(404, 'No job of yours with that technician.')
-    if (r.status !== 'completed') return fail(422, 'You can review the technician once the job is completed.')
-    if (t.reviews.some((v) => v.service_request_id === r.service_request_id && v.reviewer_id === id)) return fail(409, 'You already reviewed this job.')
+    const subject = subjects[0]
+    if (!['technician_id', 'company_id', 'part_id'].includes(subject)) {
+      return fail(422, 'Only a review of a technician, company, or part can be written.')
+    }
     const rating = Number(body.rating)
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail(422, 'Choose a rating from 1 to 5.', { rating: 'Choose a rating from 1 to 5.' })
+
+    if (subject === 'technician_id') {
+      if (blank(body.service_request_id)) return fail(422, 'A technician review needs the service request id.')
+      const r = t.service_requests.find((x) => x.service_request_id === Number(body.service_request_id))
+      if (!r || r.customer_id !== id || technicianIdOf(t, r) !== Number(body.technician_id)) return fail(404, 'No job of yours with that technician.')
+      if (r.status !== 'completed') return fail(422, 'You can review the technician once the job is completed.')
+      if (t.reviews.some((v) => v.service_request_id === r.service_request_id && v.reviewer_id === id)) return fail(409, 'You already reviewed this job.')
+      const review = {
+        review_id: nextId(t.reviews, 'review_id'), reviewer_id: id, rating, comment: clean(body.comment), review_date: now(),
+        customer_id: null, technician_id: Number(body.technician_id), company_id: null, part_id: null, service_id: null,
+        service_request_id: r.service_request_id, order_id: null,
+      }
+      t.reviews.push(review)
+      t.technicians.find((x) => x.user_id === review.technician_id).rating_cache = ratingOf(t, review.technician_id)
+      refreshChallenges(t, id)
+      awardBadges(t, id)
+      awardBadges(t, review.technician_id)
+      save()
+      return HttpResponse.json({ review }, { status: 201 })
+    }
+
+    if (subject === 'company_id') {
+      const cid = Number(body.company_id)
+      if (!blank(body.order_id)) {
+        const oid = Number(body.order_id)
+        const order = t.orders.find((o) => o.order_id === oid && o.placed_by_user_id === id && o.company_id === cid)
+        if (!order) return fail(404, 'No order of yours with that company.')
+        if (order.status !== 'delivered') return fail(422, 'You can review the company once your order is delivered.')
+        if (t.reviews.some((v) => v.order_id === oid && v.company_id === cid && v.reviewer_id === id)) return fail(409, 'You already reviewed this company for this order.')
+        const review = {
+          review_id: nextId(t.reviews, 'review_id'), reviewer_id: id, rating, comment: clean(body.comment), review_date: now(),
+          customer_id: null, technician_id: null, company_id: cid, part_id: null, service_id: null,
+          service_request_id: null, order_id: oid,
+        }
+        t.reviews.push(review)
+        refreshChallenges(t, id)
+        awardBadges(t, id)
+        save()
+        return HttpResponse.json({ review }, { status: 201 })
+      }
+      if (!blank(body.service_request_id)) {
+        const rid = Number(body.service_request_id)
+        const r = t.service_requests.find((x) => x.service_request_id === rid && x.customer_id === id)
+        const tech = r && t.technicians.find((x) => x.user_id === technicianIdOf(t, r))
+        if (!r || tech?.company_id !== cid) return fail(404, 'No job of yours with that company.')
+        if (r.status !== 'completed') return fail(422, 'You can review the company once the job is completed.')
+        if (t.reviews.some((v) => v.service_request_id === rid && v.company_id === cid && v.reviewer_id === id)) return fail(409, 'You already reviewed this company for this job.')
+        const review = {
+          review_id: nextId(t.reviews, 'review_id'), reviewer_id: id, rating, comment: clean(body.comment), review_date: now(),
+          customer_id: null, technician_id: null, company_id: cid, part_id: null, service_id: null,
+          service_request_id: rid, order_id: null,
+        }
+        t.reviews.push(review)
+        refreshChallenges(t, id)
+        awardBadges(t, id)
+        save()
+        return HttpResponse.json({ review }, { status: 201 })
+      }
+      return fail(422, 'Include the order or service request id for a company review.')
+    }
+
+    // part_id
+    if (blank(body.order_id)) return fail(422, 'A part review needs the order id.')
+    const oid = Number(body.order_id)
+    const pid = Number(body.part_id)
+    const order = t.orders.find((o) => o.order_id === oid && o.placed_by_user_id === id)
+    if (!order || !t.order_items.some((i) => i.order_id === oid && i.part_id === pid)) return fail(404, 'That part was not in your order.')
+    if (order.status !== 'delivered') return fail(422, 'You can review a part once your order is delivered.')
+    if (t.reviews.some((v) => v.order_id === oid && v.part_id === pid && v.reviewer_id === id)) return fail(409, 'You already reviewed this part for this order.')
     const review = {
       review_id: nextId(t.reviews, 'review_id'), reviewer_id: id, rating, comment: clean(body.comment), review_date: now(),
-      customer_id: null, technician_id: Number(body.technician_id), company_id: null, part_id: null, service_id: null,
-      service_request_id: r.service_request_id, order_id: null,
+      customer_id: null, technician_id: null, company_id: null, part_id: pid, service_id: null,
+      service_request_id: null, order_id: oid,
     }
     t.reviews.push(review)
-    t.technicians.find((x) => x.user_id === review.technician_id).rating_cache = ratingOf(t, review.technician_id)
+    refreshChallenges(t, id)
+    awardBadges(t, id)
     save()
     return HttpResponse.json({ review }, { status: 201 })
   }),

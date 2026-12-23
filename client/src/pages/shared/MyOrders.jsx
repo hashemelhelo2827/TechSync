@@ -1,10 +1,15 @@
 import { useState } from 'react'
-import { ChevronDown, Package } from 'lucide-react'
+import { ChevronDown, Package, Star } from 'lucide-react'
 import AddTile from '../../components/ui/AddTile.jsx'
+import { SelectField } from '../../components/ui/Field.jsx'
+import Modal from '../../components/ui/Modal.jsx'
+import Notice from '../../components/ui/Notice.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
+import { button } from '../../components/ui/button.js'
+import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
 import { dateShort, money, number, statusLabel } from '../../lib/format.js'
 import { fullAddress } from '../../lib/jobs.js'
@@ -20,26 +25,38 @@ const STEPS = ['placed', 'shipped', 'delivered']
 const FILTERS = [
   { value: 'open', label: 'On the way', test: (o) => o.status === 'placed' || o.status === 'shipped' },
   { value: 'delivered', label: 'Delivered', test: (o) => o.status === 'delivered' },
+  { value: 'cancelled', label: 'Cancelled', test: (o) => o.status === 'cancelled' },
   { value: 'all', label: 'All', test: () => true },
 ]
 
 export default function MyOrders() {
   const { user } = useAuth()
-  const { data, error, loading, reload } = useApi('/orders/mine')
+  const { data, error, loading, reload, setData } = useApi('/orders/mine')
   const [filter, setFilter] = useState('open')
+  const [reviewing, setReviewing] = useState(null)
+  const [notice, setNotice] = useState({ text: '', failed: false })
 
   if (error && !data) return <LoadError error={error} onRetry={reload} />
   if (loading && !data) return <Loading label="Loading your orders…" />
 
   const orders = data.orders
   const shown = orders.filter(FILTERS.find((f) => f.value === filter).test)
+  const spent = orders
+    .filter((o) => o.status !== 'cancelled')
+    .reduce((s, o) => s + Number(o.total_price) - Number(o.payment?.discount ?? 0), 0)
+
+  const handleUpdated = (updated, text) => {
+    setData((d) => ({ orders: d.orders.map((o) => (o.order_id === updated.order_id ? updated : o)) }))
+    setNotice({ text, failed: false })
+  }
 
   return (
     <div className="flex flex-col gap-5">
       <AddTile to={`/${user.user_type}/parts`} title="Order parts" note="Browse what companies have in stock" className="self-start" />
+      <Notice {...notice} />
       <section aria-labelledby="orders-title" className={frame.conveyor}>
         <FrameArt kind="conveyor" />
-        <TileHeader id="orders-title" title="Your orders" count={shown.length} note={orders.length ? `${number(orders.length)} in all, ${money(orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.total_price, 0))} spent` : undefined}>
+        <TileHeader id="orders-title" title="Your orders" count={shown.length} note={orders.length ? `${number(orders.length)} in all, ${money(spent)} spent` : undefined}>
           <div role="radiogroup" aria-label="Show" className="flex gap-1">
             {FILTERS.map((f) => (
               <button key={f.value} type="button" role="radio" aria-checked={filter === f.value} onClick={() => setFilter(f.value)}
@@ -55,18 +72,46 @@ export default function MyOrders() {
           </p>
         ) : (
           <ul className="flex flex-col gap-2 px-3 pb-3">
-            {shown.map((o) => <OrderRow key={o.order_id} order={o} />)}
+            {shown.map((o) => <OrderRow key={o.order_id} order={o} onReview={setReviewing} onUpdated={handleUpdated} onError={(text) => setNotice({ text, failed: true })} />)}
           </ul>
         )}
       </section>
+      <Modal
+        open={Boolean(reviewing)}
+        title={reviewing ? `Review order #${reviewing.order_id}` : ''}
+        description={reviewing ? `Share feedback on ${reviewing.company.company_name} or a part you received.` : undefined}
+        onClose={() => setReviewing(null)}
+      >
+        {reviewing && (
+          <OrderReviewForm
+            order={reviewing}
+            onDone={(msg) => { setReviewing(null); setNotice({ text: msg, failed: false }) }}
+          />
+        )}
+      </Modal>
     </div>
   )
 }
 
-function OrderRow({ order: o }) {
+function OrderRow({ order: o, onReview, onUpdated, onError }) {
   const [open, setOpen] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [busy, setBusy] = useState(false)
   const items = o.items.reduce((s, i) => s + i.qty, 0)
   const step = STEPS.indexOf(o.status)
+
+  const cancelOrder = async () => {
+    setBusy(true)
+    try {
+      const { order: updated } = await api(`/orders/${o.order_id}/cancel`, { method: 'PATCH' })
+      setConfirmCancel(false)
+      onUpdated(updated, `Order #${o.order_id} cancelled.${updated.payment?.status === 'refunded' ? ' Your payment is refunded.' : ''}`)
+    } catch (err) {
+      onError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <li className="rounded-[16px] bg-panel-solid">
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}
@@ -100,8 +145,35 @@ function OrderRow({ order: o }) {
                   <span className="text-muted">by {o.payment.method}</span>
                   {o.payment.discount > 0 && <span className="text-muted">, {money(o.payment.discount)} off with a reward</span>}
                 </dd>
+                {o.payment.reference_number && <p className="mt-1 font-mono text-xs text-muted">Ref: {o.payment.reference_number}</p>}
                 {o.payment.status === 'held' && <p className="mt-1 text-xs text-muted">The company is paid when the parts arrive.</p>}
                 {o.payment.status === 'pending' && <p className="mt-1 text-xs text-muted">Waiting for TechSync staff to verify your transfer reference.</p>}
+                {o.payment.status === 'refunded' && <p className="mt-1 text-xs text-muted">This payment was refunded{o.payment.discount > 0 ? ' and your reward returned' : ''}.</p>}
+              </div>
+            )}
+            {o.status === 'delivered' && (
+              <div className="pt-2">
+                <button type="button" onClick={() => onReview(o)} className={button.smallAccent}>
+                  <Star className="size-3.5" aria-hidden="true" />Review order
+                </button>
+              </div>
+            )}
+            {o.status === 'placed' && (
+              <div className="pt-2">
+                {confirmCancel ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={busy} onClick={cancelOrder} className={`${button.danger} h-8 rounded-full px-3 text-xs`}>
+                      {busy ? 'Cancelling…' : 'Confirm cancel'}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setConfirmCancel(false)} className={`${button.chip} h-8 px-3 text-xs`}>
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setConfirmCancel(true)} className={`${button.small} text-danger`}>
+                    Cancel order
+                  </button>
+                )}
               </div>
             )}
           </dl>
@@ -112,6 +184,67 @@ function OrderRow({ order: o }) {
 }
 
 // Placed, shipped, delivered as three joined dots; the word says where the order is.
+function OrderReviewForm({ order: o, onDone }) {
+  const targets = [
+    { value: `company:${o.company.user_id}`, label: `Company: ${o.company.company_name}` },
+    ...o.items.map((i) => ({ value: `part:${i.part_id}`, label: `Part: ${i.name}` })),
+  ]
+  const [target, setTarget] = useState(targets[0].value)
+  const [rating, setRating] = useState('5')
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    const [kind, rawId] = target.split(':')
+    try {
+      await api('/reviews', {
+        method: 'POST',
+        body: {
+          order_id: o.order_id,
+          rating: Number(rating),
+          comment: comment.trim() || undefined,
+          ...(kind === 'company' ? { company_id: Number(rawId) } : { part_id: Number(rawId) }),
+        },
+      })
+      onDone('Thanks! Your review has been posted.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <SelectField label="What are you reviewing?" options={targets} value={target} onChange={(e) => setTarget(e.target.value)} />
+      <SelectField
+        label="Rating"
+        options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'star' : 'stars'}` }))}
+        value={rating}
+        onChange={(e) => setRating(e.target.value)}
+      />
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium">Comment (optional)</span>
+        <textarea
+          rows={3}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="How was the quality and delivery?"
+          className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+        />
+      </label>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="submit" disabled={busy} className={`${button.accent} rounded-full`}>{busy ? 'Sending…' : 'Post review'}</button>
+      </div>
+    </form>
+  )
+}
+
 function Steps({ step }) {
   return (
     <span className="flex items-center gap-2">

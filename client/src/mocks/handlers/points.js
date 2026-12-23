@@ -42,7 +42,7 @@ function earner(request) {
 }
 
 const DAY = 86_400_000
-const tierOf = (t, lifetime) => ladder(t).filter((x) => lifetime >= x.min_lifetime_points).at(-1).tier_name
+const tierOf = (t, lifetime) => ladder(t).filter((x) => lifetime >= x.min_lifetime_points).at(-1)?.tier_name ?? null
 const lifetimeOf = (t, id) => t.points_ledger.filter((l) => l.user_id === id && l.delta > 0).reduce((s, l) => s + l.delta, 0)
 
 // A challenge as the page shows it: whether it is upcoming, running or ended (from its dates; not stored), and this
@@ -80,7 +80,7 @@ export const pointHandlers = [
       paid_now: paidNow.map((c) => ({ challenge_id: c.challenge_id, title: c.title, reward_points: c.reward_points })),
       balance: mine.reduce((s, l) => s + l.delta, 0),
       lifetime,
-      tier: tiers[i],
+      tier: tiers[i] ?? null,
       next_tier: tiers[i + 1] ?? null,
       tiers,
       ledger: [...mine].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.ledger_id - a.ledger_id)
@@ -115,7 +115,7 @@ export const pointHandlers = [
     const pool = t.users.filter((u) => u.user_type === role && u.is_active)
     const scored = pool
       .filter((u) => !governorate || u.address_governorate === governorate)
-      .map((u) => ({ u, points: t.points_ledger.filter((l) => l.user_id === u.user_id && (!from || l.created_at >= from)).reduce((s, l) => s + l.delta, 0) }))
+      .map((u) => ({ u, points: t.points_ledger.filter((l) => l.user_id === u.user_id && l.delta > 0 && (!from || l.created_at >= from)).reduce((s, l) => s + l.delta, 0) }))
       .filter((x) => x.points > 0)
       .sort((a, b) => b.points - a.points || a.u.user_id - b.u.user_id)
     // competition ranking: equal points share a rank, and the next rank skips (1, 2, 2, 4)

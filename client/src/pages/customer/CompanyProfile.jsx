@@ -13,7 +13,7 @@ import { button } from '../../components/ui/button.js'
 import { frame } from '../../components/ui/frame.js'
 import { api } from '../../lib/api.js'
 import { useAuth } from '../../lib/auth/context.js'
-import { dateShort, fullName, initialsOf, number } from '../../lib/format.js'
+import { dateShort, fullName, initialsOf, money, number } from '../../lib/format.js'
 import { when } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 import { GOVERNORATES } from '../../lib/validation/company.js'
@@ -41,8 +41,9 @@ export default function CompanyProfile() {
   }
   if (loading && !data) return <Loading label="Loading company profile…" />
 
-  const { company: c, technicians, reviews } = data
+  const { company: c, technicians, reviews, parts = [] } = data
   const employs = ['technician_only', 'both'].includes(c.company_type)
+  const sells = ['supplier_only', 'both'].includes(c.company_type)
 
   return (
     <div className="flex flex-col gap-5">
@@ -128,6 +129,31 @@ export default function CompanyProfile() {
             </section>
           )}
 
+          {sells && (
+            <section aria-labelledby="company-parts-title" className={`${frame.clipboard} is-deep`}>
+              <FrameArt kind="clipboard" />
+              <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-2">
+                <h2 id="company-parts-title" className="text-[15px] font-semibold">Parts for sale <span className="font-normal text-muted">{number(parts.length)}</span></h2>
+                <Link to={`/customer/parts?q=${encodeURIComponent(c.company_name)}`} className={button.chip}>Shop in catalog</Link>
+              </div>
+              {parts.length === 0 ? (
+                <p className="px-6 pb-6 text-sm text-muted">No parts listed yet.</p>
+              ) : (
+                <ul>
+                  {parts.slice(0, 6).map((p) => (
+                    <li key={p.part_id} className="flex items-center justify-between gap-3 border-t border-line px-6 py-3 text-sm">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{p.name}</span>
+                        <span className="block truncate text-xs text-muted">{[p.brand, p.model_number].filter(Boolean).join(', ') || `${number(p.stock_qty)} in stock`}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">{money(p.unit_price)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
           <section aria-labelledby="company-reviews-title" className={`${frame.clipboard} is-deep`}>
             <FrameArt kind="clipboard" />
             <h2 id="company-reviews-title" className="px-6 pt-5 pb-2 text-[15px] font-semibold">Reviews <span className="font-normal text-muted">{number(reviews.length)}</span></h2>
@@ -160,7 +186,7 @@ export default function CompanyProfile() {
               {c.company_name} sells spare parts. Browse their items in the Parts catalog or message them directly.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/customer/parts" className={`${button.accent} rounded-full`}>Browse parts catalog</Link>
+              <Link to={`/customer/parts?q=${encodeURIComponent(c.company_name)}`} className={`${button.accent} rounded-full`}>Browse parts catalog</Link>
             </div>
           </section>
         )}
@@ -192,6 +218,10 @@ function CompanyBookingPanel({ company: c }) {
     if (!form.service_id) errs.service_id = 'Choose the service you need.'
     if (!form.location_governorate) errs.location_governorate = 'Choose the governorate.'
     if (!form.location_street.trim()) errs.location_street = 'Enter the street and building.'
+    const rawBudget = form.budget.trim()
+    if (rawBudget && (!(Number(rawBudget) > 0) || !Number.isFinite(Number(rawBudget)))) {
+      errs.budget = 'Enter a budget above zero, or leave it empty.'
+    }
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
@@ -204,13 +234,18 @@ function CompanyBookingPanel({ company: c }) {
           ...(form.asset_id ? { asset_id: Number(form.asset_id) } : {}),
           priority_level: form.priority_level,
           location_governorate: form.location_governorate,
+          location_city: user.address_city ?? '',
+          location_district: user.address_district ?? '',
           location_street: form.location_street.trim(),
-          ...(form.budget.trim() ? { budget: Number(form.budget) } : {}),
+          ...(rawBudget ? { budget: Number(rawBudget) } : {}),
         },
       })
-      navigate(`/customer/requests/${request.service_request_id}`)
+      navigate(`/customer/requests/${request.service_request_id}`, {
+        state: { notice: `Request sent to ${c.company_name}. A technician has been assigned.` },
+      })
     } catch (err) {
-      setErrors({ ...(err.fields ?? {}), root: err.message })
+      const fields = err.fields ?? {}
+      setErrors(Object.keys(fields).length ? fields : { root: err.message })
     } finally {
       setBusy(false)
     }

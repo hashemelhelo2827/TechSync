@@ -67,16 +67,16 @@ export default function Points() {
           </HexNutShape>
           <div className="min-w-0">
             <p className="text-sm text-muted">Your tier</p>
-            <p className="text-[34px] leading-tight font-semibold tracking-tight">{tier.tier_name}</p>
+            <p className="text-[34px] leading-tight font-semibold tracking-tight">{tier?.tier_name ?? 'Unranked'}</p>
             <p className="mt-1 max-w-prose text-[15px]">
               {next ? <>{plural(toNext, 'point', 'points')} to {next.tier_name}. Every badge you earn counts, and spending points never lowers your tier.</> : 'You are on the top tier. Spending points never lowers it.'}
             </p>
             {next && (
               <div className="mt-3 max-w-md" role="img" aria-label={`${number(lifetime)} of ${number(next.min_lifetime_points)} lifetime points`}>
                 <div className="h-2 overflow-hidden rounded-full bg-accent-soft">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, ((lifetime - tier.min_lifetime_points) / (next.min_lifetime_points - tier.min_lifetime_points)) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, ((lifetime - (tier?.min_lifetime_points ?? 0)) / (next.min_lifetime_points - (tier?.min_lifetime_points ?? 0))) * 100)}%` }} />
                 </div>
-                <p className="mt-1 flex justify-between text-xs text-muted tabular-nums"><span>{tier.tier_name}, {number(tier.min_lifetime_points)}</span><span>{next.tier_name}, {number(next.min_lifetime_points)}</span></p>
+                <p className="mt-1 flex justify-between text-xs text-muted tabular-nums"><span>{tier?.tier_name ?? 'Unranked'}, {number(tier?.min_lifetime_points ?? 0)}</span><span>{next.tier_name}, {number(next.min_lifetime_points)}</span></p>
               </div>
             )}
           </div>
@@ -93,7 +93,7 @@ export default function Points() {
         <Table caption="Points history" columns={columns} rows={ledger} rowKey={(l) => l.ledger_id} initialSort={{ key: 'when', dir: 'desc' }} empty="No points yet. Earn a badge to get your first." className="max-xl:order-1" />
       </div>
 
-      <Rewards data={rewards.data} onBought={() => { rewards.reload(); points.reload() }} />
+      <Rewards data={rewards.data} balance={points.data.balance} onBought={() => { rewards.reload(); points.reload() }} />
     </div>
   )
 }
@@ -129,17 +129,19 @@ function BadgeCard({ badge: b }) {
 }
 
 // What points buy (D-075): each reward this account can use, with a button to get it, then the ones already got.
-function Rewards({ data, onBought }) {
+function Rewards({ data, balance: liveBalance, onBought }) {
   const { user } = useAuth()
   const [notice, setNotice] = useState({ text: '', failed: false })
   const [busy, setBusy] = useState(null)
-  const { balance, rewards, redemptions } = data
+  const { rewards, redemptions } = data
+  const balance = liveBalance ?? data.balance
   const ready = redemptions.filter((r) => r.status === 'pending')
   const used = redemptions.filter((r) => r.status === 'fulfilled')
   const kind = user.user_type
   // where a reward is used: at checkout for buyers; a company's is added to its next released payment (D-076)
   const where = { customer: 'when you pay for a service or order parts', technician: 'when you order parts', company: 'on the next payment released to you' }[kind]
-  const checkout = { customer: '/customer/requests', technician: '/technician/parts' }[kind]
+  const hasReadyServices = ready.some((r) => r.reward.applies_to === 'services')
+  const hasReadyOrders = ready.some((r) => r.reward.applies_to === 'orders')
 
   const buy = async (r) => {
     setBusy(r.reward_id)
@@ -198,7 +200,15 @@ function Rewards({ data, onBought }) {
               ))}
             </ul>
           )}
-          {ready.length > 0 && checkout && <Link to={checkout} className="mt-2 text-[13px] font-medium text-accent-text underline-offset-2 hover:underline">{user.user_type === 'customer' ? 'Go to your requests' : 'Go to the parts catalog'}</Link>}
+          {ready.length > 0 && kind === 'customer' && (
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {hasReadyServices && <Link to="/customer/requests" className="text-[13px] font-medium text-accent-text underline-offset-2 hover:underline">Go to your requests</Link>}
+              {hasReadyOrders && <Link to="/customer/parts" className="text-[13px] font-medium text-accent-text underline-offset-2 hover:underline">Go to the parts catalog</Link>}
+            </div>
+          )}
+          {ready.length > 0 && kind === 'technician' && hasReadyOrders && (
+            <Link to="/technician/parts" className="mt-2 text-[13px] font-medium text-accent-text underline-offset-2 hover:underline">Go to the parts catalog</Link>
+          )}
           {used.length > 0 && (
             <>
               <h3 className="mt-5 text-[13px] font-semibold">Used</h3>

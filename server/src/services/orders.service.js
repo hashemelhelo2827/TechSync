@@ -7,7 +7,7 @@
 
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/tx.js';
-import { conflict, unprocessable } from '../utils/errors.js';
+import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { buyerOrder } from './views.js';
 
 const SELLS = ['supplier_only', 'both'];
@@ -21,7 +21,8 @@ export async function listParts(query, db = pool) {
      FROM company_parts cp
      JOIN parts p ON p.part_id = cp.part_id
      JOIN companies c ON c.user_id = cp.company_id
-     WHERE cp.is_listed AND c.company_type = ANY($1)
+     JOIN users u ON u.user_id = c.user_id
+     WHERE cp.is_listed AND u.is_active AND c.company_type = ANY($1)
        AND ($2 = ''
             OR p.name ILIKE '%' || $2 || '%'
             OR word_similarity($2, p.name) >= 0.35
@@ -48,7 +49,9 @@ export async function listParts(query, db = pool) {
 export async function placeOrder(user, body) {
   return withTransaction(async (client) => {
     const { rows: companies } = await client.query(
-      'SELECT user_id, company_name, company_type FROM companies WHERE user_id = $1',
+      `SELECT c.user_id, c.company_name, c.company_type
+       FROM companies c JOIN users u ON u.user_id = c.user_id
+       WHERE c.user_id = $1 AND u.is_active`,
       [body.company_id],
     );
     const company = companies[0];
@@ -91,7 +94,13 @@ export async function placeOrder(user, body) {
       throw unprocessable('Some details need fixing.', fields);
     }
 
+    const seenParts = new Set();
     for (const line of lines) {
+      const partId = Number(line.part_id);
+      if (seenParts.has(partId)) {
+        throw unprocessable('Each part can only appear once per order.');
+      }
+      seenParts.add(partId);
       const { rows: listings } = await client.query(
         `SELECT cp.stock_qty, p.name
          FROM company_parts cp JOIN parts p ON p.part_id = cp.part_id
@@ -150,5 +159,60 @@ export async function placeOrder(user, body) {
       [rows[0].order_id],
     );
     return { order: await buyerOrder(client, orders[0]) };
+  });
+}
+
+/** Buyer cancels their own `placed` order: refunds payment, restores redemption & stock, notifies company. */
+export async function cancelMyOrder(user, id) {
+  const orderId = Number(id);
+  if (!Number.isInteger(orderId) || orderId <= 0) throw notFound('No order with that number.');
+
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT * FROM orders WHERE order_id = $1 AND placed_by_user_id = $2 FOR UPDATE',
+      [orderId, user.user_id],
+    );
+    const order = rows[0];
+    if (!order) throw notFound('No order with that number.');
+    if (order.status !== 'placed') {
+      throw unprocessable('Only orders that have not shipped yet can be cancelled.');
+    }
+
+    const { rows: items } = await client.query(
+      'SELECT part_id, qty FROM order_items WHERE order_id = $1',
+      [orderId],
+    );
+    for (const item of items) {
+      await client.query(
+        'UPDATE company_parts SET stock_qty = stock_qty + $3 WHERE company_id = $1 AND part_id = $2',
+        [order.company_id, item.part_id, item.qty],
+      );
+    }
+
+    const { rows: paid } = await client.query(
+      `UPDATE payments SET status = 'refunded'
+       WHERE order_id = $1 AND status IN ('pending', 'held')
+       RETURNING payment_id`,
+      [orderId],
+    );
+    if (paid[0]) {
+      await client.query(
+        `UPDATE redemptions SET status = 'pending', payment_id = NULL
+         WHERE payment_id = $1 AND status = 'fulfilled'`,
+        [paid[0].payment_id],
+      );
+    }
+
+    const { rows: updated } = await client.query(
+      "UPDATE orders SET status = 'cancelled' WHERE order_id = $1 RETURNING *",
+      [orderId],
+    );
+    await client.query(
+      `INSERT INTO notifications (user_id, kind, payload)
+       VALUES ($1, 'order_cancelled', $2::jsonb)`,
+      [order.company_id, JSON.stringify({ order_id: orderId })],
+    );
+
+    return { order: await buyerOrder(client, updated[0]) };
   });
 }

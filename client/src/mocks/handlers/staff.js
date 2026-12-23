@@ -1,9 +1,10 @@
 import { delay, http, HttpResponse } from 'msw'
+import { awardBadges } from '../badges.js'
 import { db, findBy, nextId, publicUser, save } from '../db.js'
 import { notify } from '../notifications.js'
 import { blank, clean, currentUserId, fail, hash } from './http.js'
 import { requestSummary } from './jobs.js'
-import { bonusOf, discountOf } from '../rewards.js'
+import { bonusOf, discountOf, returnRedemption } from '../rewards.js'
 
 // Fake Staff and Support endpoints (PLAN.md §4 "Staff", "Support"; one staff account does both, D-059).
 // Shapes: docs/api/CONTRACT.md "Staff". Statuses: report §3.12.2.
@@ -50,6 +51,7 @@ function detail(t, id) {
     const tech = t.technicians.find((x) => x.user_id === id)
     extra.years_of_experience = tech.years_of_experience
     extra.skills = t.technician_skills.filter((s) => s.technician_id === id).map((s) => s.skill)
+    extra.qualifications = t.technician_qualifications.filter((q) => q.technician_id === id).map((q) => q.qualification)
     extra.jobs_done = t.service_requests.filter((r) => r.status === 'completed' && t.bids.some((b) => b.request_id === r.service_request_id && b.status === 'accepted' && b.technician_id === id)).length
     extra.earned = sum(t.payments.filter((p) => p.payee_technician_id === id && p.status === 'released').map((p) => p.amount))
   }
@@ -74,7 +76,7 @@ function detail(t, id) {
       reviews_written: t.reviews.filter((r) => r.reviewer_id === id).length,
       tickets: t.support_tickets.filter((x) => x.author_user_id === id).length,
       points: sum(ledger.map((l) => l.delta)),
-      tier: ledger.length ? tier.tier_name : null,
+      tier: ledger.length ? (tier?.tier_name ?? null) : null,
     },
     history: t.staff_manages_user.filter((m) => m.user_id === id).sort((a, b) => b.changed_at.localeCompare(a.changed_at))
       .map((m) => ({ ...m, staff: person(t, m.staff_id) })),
@@ -159,8 +161,13 @@ export const staffHandlers = [
     const id = Number(params.id)
     const u = t.users.find((x) => x.user_id === id)
     if (!u) return fail(404, 'There is no account with that number.')
+    const meStaff = t.staff.find((s) => s.user_id === me)
+    if (u.user_type === 'staff' && meStaff?.role !== 'admin') {
+      return fail(403, 'Only admins can modify staff accounts.')
+    }
     const body = await request.json()
     const actions = []
+    let newlyVerified = false
     if (typeof body.is_active === 'boolean' && body.is_active !== u.is_active) {
       if (id === me && !body.is_active) return fail(422, 'You can’t disable your own account.')
       u.is_active = body.is_active
@@ -169,10 +176,12 @@ export const staffHandlers = [
     if (typeof body.is_verified === 'boolean' && body.is_verified !== u.is_verified) {
       u.is_verified = body.is_verified
       actions.push(body.is_verified ? 'verified' : 'unverified')
+      if (body.is_verified) newlyVerified = true
     }
     const now = new Date().toISOString()
     if (actions.length) u.updated_at = now
     actions.forEach((action) => t.staff_manages_user.push({ staff_id: me, user_id: id, action, changed_at: now }))
+    if (newlyVerified && u.user_type !== 'staff') awardBadges(t, id, now)
     save()
     return HttpResponse.json(detail(t, id))
   }),
@@ -195,12 +204,13 @@ export const staffHandlers = [
       : (b.role == null || b.role === '' ? 'admin' : String(b.role).trim())
     if (!['admin', 'support'].includes(role)) fields.role = 'Pick admin or support.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
-    if (findBy(t.users, 'email', b.email)) return fail(409, 'An account already uses this email.', { email: 'An account already uses this email.' })
+    const email = clean(b.email).toLowerCase()
+    if (findBy(t.users, 'email', email)) return fail(409, 'An account already uses this email.', { email: 'An account already uses this email.' })
     if (findBy(t.users, 'phone_number', b.phone_number)) return fail(409, 'An account already uses this phone number.', { phone_number: 'An account already uses this phone number.' })
     const id = nextId(t.users, 'user_id')
     const now = new Date().toISOString()
     t.users.push({
-      user_id: id, user_type: 'staff', email: clean(b.email), phone_number: clean(b.phone_number), hashed_password: await hash(b.password),
+      user_id: id, user_type: 'staff', email, phone_number: clean(b.phone_number), hashed_password: await hash(b.password),
       first_name: clean(b.first_name), last_name: clean(b.last_name), address_governorate: null, address_district: null, address_city: null,
       address_street: null, bio: null, is_verified: true, is_active: true, created_at: now, updated_at: now,
     })
@@ -335,6 +345,45 @@ export const staffHandlers = [
     return HttpResponse.json({ payment: paymentView(t, p) })
   }),
 
+  http.post('*/disputes', async ({ request }) => {
+    await delay()
+    const id = currentUserId(request)
+    if (!id) return fail(401, 'Your session has ended. Sign in again.')
+    const t = db()
+    const user = t.users.find((u) => u.user_id === id)
+    if (!user || !['customer', 'technician'].includes(user.user_type)) return fail(403, 'Only customers and technicians can open a dispute.')
+    const body = await request.json()
+    let paymentId = !blank(body.payment_id) ? Number(body.payment_id) : null
+    let requestId = !blank(body.request_id) ? Number(body.request_id) : null
+    if (!paymentId && !requestId) return fail(422, 'Choose a payment or service request to dispute.')
+    if (paymentId) {
+      const p = t.payments.find((x) => x.payment_id === paymentId)
+      if (!p || (p.payer_user_id !== id && p.payee_technician_id !== id)) return fail(404, 'No payment of yours with that number.')
+      if (!requestId && p.service_request_id) requestId = p.service_request_id
+    }
+    if (requestId) {
+      const r = t.service_requests.find((x) => x.service_request_id === requestId)
+      const acc = r && t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
+      const slot = r?.slot_id ? t.technician_slots.find((s) => s.slot_id === r.slot_id) : null
+      const techId = acc?.technician_id ?? slot?.technician_id ?? null
+      if (!r || (r.customer_id !== id && techId !== id)) return fail(404, 'No request of yours with that number.')
+      if (!paymentId) {
+        const p = t.payments.filter((x) => x.service_request_id === r.service_request_id).sort((a, b) => b.payment_id - a.payment_id)[0]
+        if (p) paymentId = p.payment_id
+      }
+    }
+    if (t.disputes.some((d) => ['open', 'investigating'].includes(d.status) && ((paymentId && d.payment_id === paymentId) || (requestId && d.request_id === requestId)))) {
+      return fail(409, 'There is already an open dispute for this item.')
+    }
+    const dispute = { dispute_id: nextId(t.disputes, 'dispute_id'), payment_id: paymentId, request_id: requestId, raised_by: id, status: 'open', resolution: null, resolved_at: null }
+    t.disputes.push(dispute)
+    for (const s of t.staff) {
+      if (t.users.some((u) => u.user_id === s.user_id && u.is_active)) notify(t, s.user_id, 'dispute_opened', { dispute_id: dispute.dispute_id })
+    }
+    save()
+    return HttpResponse.json({ dispute: disputeView(t, dispute) }, { status: 201 })
+  }),
+
   http.get('*/staff/disputes', async ({ request }) => {
     await delay()
     const { t, error } = staffMe(request)
@@ -348,14 +397,37 @@ export const staffHandlers = [
     if (error) return error
     const d = t.disputes.find((x) => x.dispute_id === Number(params.id))
     if (!d) return fail(404, 'There is no dispute with that number.')
-    const { status, resolution } = await request.json()
+    const { status, resolution, payment_action: paymentAction = 'none' } = await request.json()
+    if (!['none', 'refund', 'release'].includes(paymentAction)) return fail(422, 'Choose none, refund, or release for payment_action.')
     if (!(DISPUTE_NEXT[d.status] ?? []).includes(status)) return fail(422, `A dispute that is ${d.status.replace('_', ' ')} can’t become ${String(status).replace('_', ' ')}.`)
     if (['resolved', 'rejected'].includes(status)) {
       if (blank(resolution)) return fail(422, 'Write what was decided.', { resolution: 'Write what was decided.' })
+      if (paymentAction !== 'none') {
+        const p = d.payment_id
+          ? t.payments.find((x) => x.payment_id === d.payment_id)
+          : t.payments.filter((x) => x.service_request_id === d.request_id && ['pending', 'held'].includes(x.status)).sort((a, b) => b.payment_id - a.payment_id)[0]
+        if (p && paymentAction === 'refund' && ['pending', 'held'].includes(p.status)) {
+          p.status = 'refunded'
+          returnRedemption(t, p)
+          if (p.order_id != null) {
+            const ord = t.orders.find((o) => o.order_id === p.order_id && ['placed', 'shipped'].includes(o.status))
+            if (ord) {
+              ord.status = 'cancelled'
+              for (const line of t.order_items.filter((i) => i.order_id === ord.order_id)) {
+                const cp = t.company_parts.find((x) => x.company_id === line.company_id && x.part_id === line.part_id)
+                if (cp) cp.stock_qty += line.qty
+              }
+            }
+          }
+        } else if (p && paymentAction === 'release' && p.status === 'held') {
+          p.status = 'released'
+        }
+      }
       d.resolution = clean(resolution)
       d.resolved_at = new Date().toISOString()
     }
     d.status = status
+    notify(t, d.raised_by, 'dispute_updated', { dispute_id: d.dispute_id, status })
     save()
     return HttpResponse.json({ dispute: disputeView(t, d) })
   }),
@@ -383,7 +455,9 @@ export const staffHandlers = [
     const fields = {}
     if (!['support', 'complaint'].includes(kind)) fields.ticket_kind = 'Choose question (support) or complaint.'
     if (blank(b.subject)) fields.subject = 'Enter a short subject.'
+    else if (String(b.subject).trim().length > 160) fields.subject = 'Keep the subject under 160 characters.'
     if (blank(b.body)) fields.body = 'Describe the issue or question.'
+    else if (String(b.body).trim().length > 2000) fields.body = 'Keep the description under 2,000 characters.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
     const isEscalated = u?.user_type === 'staff'
     const ticket = {
@@ -436,6 +510,8 @@ export const staffHandlers = [
     const x = t.support_tickets.find((row) => row.ticket_id === Number(params.id))
     if (!x) return fail(404, 'There is no ticket with that number.')
     const body = await request.json()
+    const prevStatus = x.status
+    const prevEscalated = x.is_escalated
     if (body.status !== undefined) {
       if (!(TICKET_NEXT[x.status] ?? []).includes(body.status)) return fail(422, `A ticket that is ${x.status.replace('_', ' ')} can’t become ${String(body.status).replace('_', ' ')}.`)
       x.status = body.status
@@ -447,6 +523,8 @@ export const staffHandlers = [
       if (['resolved', 'closed'].includes(x.status)) return fail(422, 'This ticket is finished, so it can’t be escalated.')
       x.is_escalated = body.is_escalated
     }
+    if (x.status !== prevStatus && x.author_user_id !== me) notify(t, x.author_user_id, 'ticket_updated', { ticket_id: x.ticket_id, status: x.status })
+    if (x.is_escalated && !prevEscalated && x.author_user_id !== me) notify(t, x.author_user_id, 'ticket_escalated', { ticket_id: x.ticket_id, status: x.status })
     save()
     return HttpResponse.json({ ticket: ticketView(t, x) })
   }),

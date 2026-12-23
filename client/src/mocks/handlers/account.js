@@ -32,7 +32,7 @@ export function buyerOrder(t, o) {
     items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
       part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
     })),
-    payment: payment ? { payment_id: payment.payment_id, method: payment.method, status: payment.status, discount: discountOf(t, payment) } : null,
+    payment: payment ? { payment_id: payment.payment_id, method: payment.method, status: payment.status, reference_number: payment.reference_number ?? null, discount: discountOf(t, payment) } : null,
   }
 }
 

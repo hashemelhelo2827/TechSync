@@ -41,8 +41,8 @@ export const staffCatalogHandlers = [
   // --- categories ---
   http.get('*/staff/categories', async ({ request }) => {
     await delay(100)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const categories = [...t.categories]
       .sort((a, b) => a.name.localeCompare(b.name) || a.category_id - b.category_id)
       .map((c) => catView(t, c))
@@ -51,8 +51,8 @@ export const staffCatalogHandlers = [
 
   http.post('*/staff/categories', async ({ request }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const body = await request.json().catch(() => ({}))
     const fields = {}
     const name = clean(body.name)
@@ -70,8 +70,8 @@ export const staffCatalogHandlers = [
 
   http.patch('*/staff/categories/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const current = t.categories.find((c) => c.category_id === Number(params.id))
     if (!current) return fail(404, 'There is no category with that number.')
     const body = { ...current, ...(await request.json().catch(() => ({}))) }
@@ -90,8 +90,8 @@ export const staffCatalogHandlers = [
 
   http.delete('*/staff/categories/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const idx = t.categories.findIndex((c) => c.category_id === Number(params.id))
     if (idx < 0) return fail(404, 'There is no category with that number.')
     if (t.services.some((s) => s.category_id === t.categories[idx].category_id)) {
@@ -105,8 +105,8 @@ export const staffCatalogHandlers = [
   // --- services ---
   http.get('*/staff/services', async ({ request }) => {
     await delay(100)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const services = [...t.services]
       .map((s) => svcView(t, s))
       .sort((a, b) => a.category_name.localeCompare(b.category_name) || a.name.localeCompare(b.name))
@@ -115,8 +115,8 @@ export const staffCatalogHandlers = [
 
   http.post('*/staff/services', async ({ request }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const body = await request.json().catch(() => ({}))
     const fields = {}
     const category_id = int(body.category_id)
@@ -141,8 +141,8 @@ export const staffCatalogHandlers = [
 
   http.patch('*/staff/services/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const current = t.services.find((s) => s.service_id === Number(params.id))
     if (!current) return fail(404, 'There is no service with that number.')
     const body = { ...current, ...(await request.json().catch(() => ({}))) }
@@ -168,8 +168,8 @@ export const staffCatalogHandlers = [
 
   http.delete('*/staff/services/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const idx = t.services.findIndex((s) => s.service_id === Number(params.id))
     if (idx < 0) return fail(404, 'There is no service with that number.')
     const id = t.services[idx].service_id
@@ -183,8 +183,8 @@ export const staffCatalogHandlers = [
   // --- parts ---
   http.get('*/staff/parts', async ({ request }) => {
     await delay(100)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const parts = [...t.parts]
       .sort((a, b) => a.name.localeCompare(b.name) || a.part_id - b.part_id)
       .map((p) => partView(t, p))
@@ -193,8 +193,8 @@ export const staffCatalogHandlers = [
 
   http.post('*/staff/parts', async ({ request }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const body = await request.json().catch(() => ({}))
     const fields = {}
     const name = clean(body.name)
@@ -214,8 +214,8 @@ export const staffCatalogHandlers = [
 
   http.patch('*/staff/parts/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const current = t.parts.find((p) => p.part_id === Number(params.id))
     if (!current) return fail(404, 'There is no part with that number.')
     const body = { ...current, ...(await request.json().catch(() => ({}))) }
@@ -236,8 +236,8 @@ export const staffCatalogHandlers = [
 
   http.delete('*/staff/parts/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const idx = t.parts.findIndex((p) => p.part_id === Number(params.id))
     if (idx < 0) return fail(404, 'There is no part with that number.')
     const id = t.parts[idx].part_id
@@ -252,16 +252,16 @@ export const staffCatalogHandlers = [
   // --- tiers ---
   http.get('*/staff/tiers', async ({ request }) => {
     await delay(100)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const tiers = [...t.tiers].sort((a, b) => a.min_lifetime_points - b.min_lifetime_points || a.tier_name.localeCompare(b.tier_name))
     return HttpResponse.json({ tiers })
   }),
 
   http.post('*/staff/tiers', async ({ request }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const body = await request.json().catch(() => ({}))
     const fields = {}
     const tier_name = clean(body.tier_name)
@@ -281,8 +281,8 @@ export const staffCatalogHandlers = [
 
   http.patch('*/staff/tiers/:name', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const key = params.name
     const current = t.tiers.find((x) => x.tier_name === key)
     if (!current) return fail(404, 'There is no tier with that name.')
@@ -295,6 +295,9 @@ export const staffCatalogHandlers = [
     else if (t.tiers.some((x) => x.tier_name.toLowerCase() === tier_name.toLowerCase() && x.tier_name !== current.tier_name)) fields.tier_name = 'Another tier already has this name.'
     if (!whole(min_lifetime_points, 0, 1_000_000)) fields.min_lifetime_points = 'Enter whole points from 0 to 1,000,000.'
     else if (t.tiers.some((x) => x.min_lifetime_points === min_lifetime_points && x.tier_name !== current.tier_name)) fields.min_lifetime_points = 'Another tier already uses this threshold.'
+    else if (current.min_lifetime_points === 0 && min_lifetime_points > 0 && !t.tiers.some((x) => x.tier_name !== current.tier_name && x.min_lifetime_points === 0)) {
+      fields.min_lifetime_points = 'Keep one tier starting at 0 points.'
+    }
     if (body.privileges !== undefined && body.privileges !== null && !plainObject(body.privileges)) fields.privileges = 'Privileges must be a JSON object.'
     if (Object.keys(fields).length) return fail(422, 'Check the highlighted fields.', fields)
     Object.assign(current, { tier_name, min_lifetime_points, privileges: plainObject(body.privileges) ? body.privileges : {} })
@@ -304,11 +307,14 @@ export const staffCatalogHandlers = [
 
   http.delete('*/staff/tiers/:name', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const key = params.name
     const idx = t.tiers.findIndex((x) => x.tier_name === key)
     if (idx < 0) return fail(404, 'There is no tier with that name.')
+    if (t.tiers[idx].min_lifetime_points === 0 && !t.tiers.some((x, i) => i !== idx && x.min_lifetime_points === 0)) {
+      return fail(409, 'Keep at least one base tier starting at 0 points.')
+    }
     t.tiers.splice(idx, 1)
     save()
     return new HttpResponse(null, { status: 204 })
@@ -317,16 +323,16 @@ export const staffCatalogHandlers = [
   // --- point_rules ---
   http.get('*/staff/point-rules', async ({ request }) => {
     await delay(100)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     const rules = [...(t.point_rules ?? [])].sort((a, b) => a.action.localeCompare(b.action) || a.rule_id - b.rule_id)
     return HttpResponse.json({ rules })
   }),
 
   http.post('*/staff/point-rules', async ({ request }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     if (!t.point_rules) t.point_rules = []
     const body = await request.json().catch(() => ({}))
     const fields = {}
@@ -350,8 +356,8 @@ export const staffCatalogHandlers = [
 
   http.patch('*/staff/point-rules/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     if (!t.point_rules) t.point_rules = []
     const current = t.point_rules.find((r) => r.rule_id === Number(params.id))
     if (!current) return fail(404, 'There is no point rule with that number.')
@@ -376,8 +382,8 @@ export const staffCatalogHandlers = [
 
   http.delete('*/staff/point-rules/:id', async ({ request, params }) => {
     await delay(120)
-    const { t, err } = staffMe(request)
-    if (err) return err
+    const { t, error } = staffMe(request)
+    if (error) return error
     if (!t.point_rules) t.point_rules = []
     const idx = t.point_rules.findIndex((r) => r.rule_id === Number(params.id))
     if (idx < 0) return fail(404, 'There is no point rule with that number.')

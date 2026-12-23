@@ -29,3 +29,12 @@ ordersRouter.post(
     res.status(201).json({ order });
   },
 );
+
+ordersRouter.patch(
+  '/:id/cancel',
+  requireAuth,
+  requireType('customer', 'technician'),
+  async (req, res) => {
+    res.status(200).json(await orders.cancelMyOrder(req.user, req.params.id));
+  },
+);

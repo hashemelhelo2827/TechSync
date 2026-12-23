@@ -26,9 +26,15 @@ function me(request, { needs } = {}) {
   return { t, company, user: t.users.find((u) => u.user_id === id) }
 }
 
-const person = (t, id) => {
+const person = (t, id, { withPhone = false } = {}) => {
   const u = t.users.find((x) => x.user_id === id)
-  return u && { user_id: u.user_id, user_type: u.user_type, first_name: u.first_name, last_name: u.last_name }
+  return u && {
+    user_id: u.user_id,
+    user_type: u.user_type,
+    first_name: u.first_name,
+    last_name: u.last_name,
+    ...(withPhone ? { phone_number: u.phone_number } : {}),
+  }
 }
 
 const inventoryItem = (t, cp) => {
@@ -36,24 +42,114 @@ const inventoryItem = (t, cp) => {
   return { ...part, unit_price: cp.unit_price, stock_qty: cp.stock_qty, reorder_level: cp.reorder_level, is_listed: cp.is_listed }
 }
 
-const orderView = (t, o) => ({
-  ...o,
-  // a payout bonus TechSync added to this order's payment (D-076), or 0
-  bonus: (() => { const p = t.payments.find((x) => x.order_id === o.order_id); return p ? bonusOf(t, p) : 0 })(),
-  placed_by: person(t, o.placed_by_user_id),
-  items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
-    part_id: i.part_id, name: t.parts.find((p) => p.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
-  })),
-})
+const orderView = (t, o) => {
+  const p = t.payments.find((x) => x.order_id === o.order_id) ?? null
+  return {
+    ...o,
+    // a payout bonus TechSync added to this order's payment (D-076), or 0
+    bonus: p ? bonusOf(t, p) : 0,
+    payment_status: p?.status ?? null,
+    payment_method: p?.method ?? null,
+    placed_by: person(t, o.placed_by_user_id, { withPhone: true }),
+    items: t.order_items.filter((i) => i.order_id === o.order_id).map((i) => ({
+      part_id: i.part_id, name: t.parts.find((pt) => pt.part_id === i.part_id).name, qty: i.qty, unit_price_at_order: i.unit_price_at_order,
+    })),
+  }
+}
 
 const technicianView = (t, tech) => {
   const u = t.users.find((x) => x.user_id === tech.user_id)
   return {
     user_id: u.user_id, first_name: u.first_name, last_name: u.last_name, email: u.email, phone_number: u.phone_number,
-    address_governorate: u.address_governorate, is_verified: u.is_verified, created_at: u.created_at,
+    address_governorate: u.address_governorate, is_verified: u.is_verified, is_active: tech.is_active, user_is_active: u.is_active, created_at: u.created_at,
     years_of_experience: tech.years_of_experience, rating_cache: tech.rating_cache,
     skills: t.technician_skills.filter((s) => s.technician_id === u.user_id).map((s) => s.skill),
   }
+}
+
+export function reassignCompanyTechnicianJobsMock(t, companyId, techId) {
+  const nowIso = new Date().toISOString()
+  let reassigned = 0
+  let unassigned = 0
+  const activeJobs = t.service_requests.filter((r) => {
+    if (!['open', 'assigned', 'in_progress'].includes(r.status)) return false
+    const slot = r.slot_id ? t.technician_slots.find((s) => s.slot_id === r.slot_id) : null
+    const acc = t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
+    return slot?.technician_id === techId || acc?.technician_id === techId
+  })
+  for (const job of activeJobs) {
+    const gov = (job.location_governorate ?? '').toLowerCase()
+    const colleagues = t.technicians
+      .filter((x) => x.company_id === companyId && x.user_id !== techId && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
+    const candidates = colleagues
+      .flatMap((x) => {
+        const u = t.users.find((y) => y.user_id === x.user_id)
+        const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+        return t.technician_slots
+          .filter((s) => s.technician_id === x.user_id && !s.is_blocked && s.start_time > nowIso && !t.service_requests.some((r2) => r2.slot_id === s.slot_id))
+          .map((s) => ({ slot: s, sameGov }))
+      })
+      .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
+    let target = candidates[0]?.slot ?? null
+    if (!target && colleagues.length > 0) {
+      const bestColleague = [...colleagues].sort((a, b) => {
+        const ua = t.users.find((u) => u.user_id === a.user_id)
+        const ub = t.users.find((u) => u.user_id === b.user_id)
+        const ga = gov && (ua?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+        const gb = gov && (ub?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
+        return ga - gb || a.user_id - b.user_id
+      })[0]
+      const lastEnd = t.technician_slots
+        .filter((s) => s.technician_id === bestColleague.user_id)
+        .map((s) => new Date(s.end_time).getTime())
+        .reduce((m, v) => Math.max(m, v), Date.now() + 2 * 3600_000)
+      target = {
+        slot_id: nextId(t.technician_slots, 'slot_id'),
+        technician_id: bestColleague.user_id,
+        start_time: new Date(lastEnd + 3600_000).toISOString(),
+        end_time: new Date(lastEnd + 3 * 3600_000).toISOString(),
+        is_blocked: false,
+      }
+      t.technician_slots.push(target)
+    }
+    if (target) {
+      job.slot_id = target.slot_id
+      job.request_type = 'direct'
+      t.bids = t.bids.filter((b) => !(b.request_id === job.service_request_id && b.technician_id === target.technician_id && b.status !== 'accepted'))
+      const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
+      if (acc) acc.technician_id = target.technician_id
+      for (const p of t.payments) {
+        if (p.service_request_id === job.service_request_id && ['pending', 'held'].includes(p.status)) {
+          p.payee_technician_id = target.technician_id
+        }
+      }
+      for (const inv of t.invoices) {
+        if (inv.request_id === job.service_request_id && inv.status !== 'paid') {
+          inv.technician_id = target.technician_id
+        }
+      }
+      notify(t, target.technician_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
+      notify(t, companyId, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
+      reassigned += 1
+    } else {
+      for (const p of t.payments) {
+        if (p.service_request_id === job.service_request_id && ['pending', 'held'].includes(p.status)) {
+          p.status = 'refunded'
+          returnRedemption(t, p)
+        }
+      }
+      t.invoices = t.invoices.filter((inv) => !(inv.request_id === job.service_request_id && inv.status !== 'paid'))
+      job.slot_id = null
+      job.request_type = 'posted'
+      job.status = 'open'
+      const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
+      if (acc) acc.status = 'rejected'
+      t.request_events.push({ event_id: nextId(t.request_events, 'event_id'), request_id: job.service_request_id, status: 'open', happened_at: nowIso, actor_user_id: companyId })
+      notify(t, job.customer_id, 'booking_declined', { service_request_id: job.service_request_id })
+      unassigned += 1
+    }
+  }
+  return { reassigned, unassigned }
 }
 
 const companyView = (user, company) => {
@@ -143,7 +239,15 @@ export const companyHandlers = [
     for (const key of ['company_name', 'company_type', 'registration_number', 'tax_number', 'owner_first_name', 'owner_last_name', 'first_name', 'last_name', 'phone_number']) {
       if (key in body && blank(body[key])) fields[key] = 'Required.'
     }
-    if ('company_type' in body && !['technician_only', 'supplier_only', 'both'].includes(body.company_type)) fields.company_type = 'Choose what your company does.'
+    if ('company_type' in body && !['technician_only', 'supplier_only', 'both'].includes(body.company_type)) {
+      fields.company_type = 'Choose what your company does.'
+    } else if ('company_type' in body) {
+      if (!SELLS.includes(body.company_type) && t.orders.some((o) => o.company_id === company.user_id && ['placed', 'shipped'].includes(o.status))) {
+        fields.company_type = 'Finish or cancel your open orders before switching away from selling parts.'
+      } else if (!EMPLOYS.includes(body.company_type) && t.technicians.some((x) => x.company_id === company.user_id)) {
+        fields.company_type = 'Unlink your technicians before switching away from employing technicians.'
+      }
+    }
     const others = t.companies.filter((c) => c.user_id !== company.user_id)
     for (const [key, message] of [
       ['company_name', 'A company with this name is already on TechSync.'],
@@ -267,6 +371,8 @@ export const companyHandlers = [
         if (row) row.stock_qty += line.qty
       }
     }
+    const notifKind = status === 'shipped' ? 'order_shipped' : status === 'delivered' ? 'order_delivered' : status === 'cancelled' ? 'order_cancelled' : null
+    if (notifKind) notify(t, order.placed_by_user_id, notifKind, { order_id: order.order_id })
     save()
     return HttpResponse.json({ order: orderView(t, order) })
   }),
@@ -324,8 +430,13 @@ export const companyHandlers = [
     const tech = t.technicians.find((x) => x.user_id === Number(technician_id) && x.pending_company_id === company.user_id)
     if (!tech) return fail(404, 'This technician has no request waiting for you.')
     if (!['accept', 'decline'].includes(decision)) return fail(422, 'Choose accept or decline.')
+    const techUser = t.users.find((u) => u.user_id === tech.user_id)
+    if (decision === 'accept' && !techUser?.is_active) {
+      return fail(409, 'This technician account is deactivated and cannot be accepted.')
+    }
     if (decision === 'accept') tech.company_id = company.user_id
     tech.pending_company_id = null
+    notify(t, tech.user_id, decision === 'accept' ? 'company_request_accepted' : 'company_request_declined', { company_id: company.user_id, company_name: company.company_name })
     save()
     return HttpResponse.json({ technician: technicianView(t, tech), decision })
   }),
@@ -337,74 +448,9 @@ export const companyHandlers = [
     const techId = Number(params.id)
     const tech = t.technicians.find((x) => x.user_id === techId && x.company_id === company.user_id)
     if (!tech) return fail(404, 'That technician does not work for your company.')
-    const nowIso = new Date().toISOString()
-    let reassigned = 0
-    let unassigned = 0
-    const activeJobs = t.service_requests.filter((r) => {
-      if (!['open', 'assigned', 'in_progress'].includes(r.status)) return false
-      const slot = r.slot_id ? t.technician_slots.find((s) => s.slot_id === r.slot_id) : null
-      const acc = t.bids.find((b) => b.request_id === r.service_request_id && b.status === 'accepted')
-      return slot?.technician_id === techId || acc?.technician_id === techId
-    })
-    for (const job of activeJobs) {
-      const gov = (job.location_governorate ?? '').toLowerCase()
-      const colleagues = t.technicians
-        .filter((x) => x.company_id === company.user_id && x.user_id !== techId && x.is_active && t.users.find((u) => u.user_id === x.user_id)?.is_active)
-      const candidates = colleagues
-        .flatMap((x) => {
-          const u = t.users.find((y) => y.user_id === x.user_id)
-          const sameGov = gov && (u?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
-          return t.technician_slots
-            .filter((s) => s.technician_id === x.user_id && !s.is_blocked && s.start_time > nowIso && !t.service_requests.some((r2) => r2.slot_id === s.slot_id))
-            .map((s) => ({ slot: s, sameGov }))
-        })
-        .sort((a, b) => a.sameGov - b.sameGov || a.slot.start_time.localeCompare(b.slot.start_time))
-      let target = candidates[0]?.slot ?? null
-      if (!target && colleagues.length > 0) {
-        const bestColleague = [...colleagues].sort((a, b) => {
-          const ua = t.users.find((u) => u.user_id === a.user_id)
-          const ub = t.users.find((u) => u.user_id === b.user_id)
-          const ga = gov && (ua?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
-          const gb = gov && (ub?.address_governorate ?? '').toLowerCase() === gov ? 0 : 1
-          return ga - gb || a.user_id - b.user_id
-        })[0]
-        const lastEnd = t.technician_slots
-          .filter((s) => s.technician_id === bestColleague.user_id)
-          .map((s) => new Date(s.end_time).getTime())
-          .reduce((m, v) => Math.max(m, v), Date.now() + 2 * 3600_000)
-        target = {
-          slot_id: nextId(t.technician_slots, 'slot_id'),
-          technician_id: bestColleague.user_id,
-          start_time: new Date(lastEnd + 3600_000).toISOString(),
-          end_time: new Date(lastEnd + 3 * 3600_000).toISOString(),
-          is_blocked: false,
-        }
-        t.technician_slots.push(target)
-      }
-      if (target) {
-        job.slot_id = target.slot_id
-        job.request_type = 'direct'
-        t.bids = t.bids.filter((b) => !(b.request_id === job.service_request_id && b.technician_id === target.technician_id && b.status !== 'accepted'))
-        const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
-        if (acc) acc.technician_id = target.technician_id
-        for (const p of t.payments) {
-          if (p.service_request_id === job.service_request_id && ['pending', 'held'].includes(p.status)) {
-            p.payee_technician_id = target.technician_id
-          }
-        }
-        notify(t, target.technician_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
-        notify(t, company.user_id, 'booking_reassigned', { service_request_id: job.service_request_id, technician_id: target.technician_id })
-        reassigned += 1
-      } else {
-        job.slot_id = null
-        job.request_type = 'posted'
-        job.status = 'open'
-        const acc = t.bids.find((b) => b.request_id === job.service_request_id && b.technician_id === techId && b.status === 'accepted')
-        if (acc) acc.status = 'rejected'
-        unassigned += 1
-      }
-    }
+    const { reassigned, unassigned } = reassignCompanyTechnicianJobsMock(t, company.user_id, techId)
     tech.company_id = null
+    notify(t, techId, 'removed_from_company', { company_id: company.user_id, company_name: company.company_name })
     save()
     return HttpResponse.json({ reassigned, unassigned })
   }),
@@ -414,15 +460,22 @@ export const companyHandlers = [
     await delay()
     const { error, t, company } = me(request)
     if (error) return error
-    const techIds = new Set(t.technicians.filter((x) => x.company_id === company.user_id).map((x) => x.user_id))
-    const partIds = new Set(t.company_parts.filter((cp) => cp.company_id === company.user_id).map((cp) => cp.part_id))
+    const sells = SELLS.includes(company.company_type)
+    const employs = EMPLOYS.includes(company.company_type)
+    const techIds = new Set(employs ? t.technicians.filter((x) => x.company_id === company.user_id).map((x) => x.user_id) : [])
+    const partIds = new Set(sells ? t.company_parts.filter((cp) => cp.company_id === company.user_id).map((cp) => cp.part_id) : [])
     const subjectOf = (r) => {
       if (r.company_id === company.user_id) return { type: 'company', id: company.user_id, name: company.company_name }
       if (techIds.has(r.technician_id)) {
         const u = t.users.find((x) => x.user_id === r.technician_id)
         return { type: 'technician', id: u.user_id, name: `${u.first_name} ${u.last_name}` }
       }
-      if (partIds.has(r.part_id)) return { type: 'part', id: r.part_id, name: t.parts.find((p) => p.part_id === r.part_id).name }
+      if (partIds.has(r.part_id)) {
+        const ord = r.order_id != null ? t.orders.find((o) => o.order_id === r.order_id) : null
+        if (r.order_id == null || ord?.company_id === company.user_id) {
+          return { type: 'part', id: r.part_id, name: t.parts.find((p) => p.part_id === r.part_id).name }
+        }
+      }
       return null
     }
     const reviews = t.reviews.map((r) => ({ r, subject: subjectOf(r) })).filter((x) => x.subject)

@@ -34,7 +34,7 @@ const TABS = [
   ['tiers', 'Tiers'],
   ['point-rules', 'Point rules'],
 ]
-const WHERE = { services: 'Services (customers)', orders: 'Parts orders (technicians)', payouts: 'Payouts (companies)' }
+const WHERE = { services: 'Services (customers)', orders: 'Parts orders (customers & technicians)', payouts: 'Payouts (companies)' }
 // how a reward of each kind reads to the account that holds it
 const WORTH = { services: (m) => `${m} off a service`, orders: (m) => `${m} off a parts order`, payouts: (m) => `a ${m} payout bonus` }
 const ROLES = ['customer', 'technician', 'company']
@@ -43,10 +43,16 @@ const RUNGS = ['Bronze', 'Silver', 'Gold', 'Royal']
 const today = (plus = 0) => new Date(Date.now() + plus * 86_400_000).toISOString().slice(0, 10)
 
 // Server field messages in place, anything else above the button (as Admins.jsx).
-function serverErrors(error, setError) {
+function serverErrors(error, setError, knownFields) {
   const fields = Object.entries(error.fields ?? {})
   if (!fields.length) return setError('root', { message: error.message })
-  fields.forEach(([name, message], i) => setError(name, { message }, { shouldFocus: i === 0 }))
+  let matched = false
+  fields.forEach(([name, message], i) => {
+    if (knownFields && !knownFields.includes(name)) return
+    setError(name, { message }, { shouldFocus: !matched && i === 0 })
+    matched = true
+  })
+  if (!matched) setError('root', { message: error.message })
 }
 
 export default function RuleBuilder() {
@@ -330,17 +336,20 @@ function BadgeEditor({ badge, badges, metrics, onSaved, onDeleted, onClose }) {
   const defaults = badge
     ? { name: badge.name, category: badge.category, tier_label: badge.tier_label, metric: badge.metric, threshold: String(badge.threshold), points_value: String(badge.points_value), criteria: badge.criteria ?? '', icon_url: badge.icon_url }
     : { name: '', category: 'customer', tier_label: 'Bronze', metric: '', threshold: '', points_value: '', criteria: '', icon_url: freeIcons[0] ?? '' }
-  const { register, handleSubmit, setError, control, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(badgeSchema), defaultValues: defaults })
+  const { register, handleSubmit, setError, setValue, control, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(badgeSchema), defaultValues: defaults })
   const err = (n) => errors[n]?.message
   const v = useWatch({ control })
-  const choices = metrics.filter((m) => m.for.includes(v.category))
+  const baseChoices = metrics.filter((m) => m.for.includes(v.category))
+  const choices = badge && badge.category === v.category && !baseChoices.some((m) => m.metric === badge.metric)
+    ? [...baseChoices, { metric: badge.metric, for: [badge.category] }]
+    : baseChoices
 
   const onSubmit = async (values) => {
     try {
       const { badge: next } = await api(isNew ? '/staff/badges' : `/staff/badges/${badge.badge_id}`, { method: isNew ? 'POST' : 'PATCH', body: values })
       if (!isNew) reset({ ...values, threshold: String(next.threshold), points_value: String(next.points_value) })
       onSaved(next, isNew)
-    } catch (error) { serverErrors(error, setError) }
+    } catch (error) { serverErrors(error, setError, held ? ['name', 'criteria', 'tier_label', 'points_value', 'icon_url'] : undefined) }
   }
   const lockReason = `${number(badge?.holders ?? 0)} ${badge?.holders === 1 ? 'account holds' : 'accounts hold'} this badge, so what earns it stays the same.`
 
@@ -375,7 +384,18 @@ function BadgeEditor({ badge, badges, metrics, onSaved, onDeleted, onClose }) {
       ) : (
         <>
           <div className="grid gap-x-3 sm:grid-cols-2">
-            <SelectField label="Who can earn it" options={ROLES.map((r) => ({ value: r, label: ACCOUNT_LABEL[r] }))} error={err('category')} {...register('category')} />
+            <SelectField
+              label="Who can earn it"
+              options={ROLES.map((r) => ({ value: r, label: ACCOUNT_LABEL[r] }))}
+              error={err('category')}
+              {...register('category', {
+                onChange: (e) => {
+                  const nextCat = e.target.value
+                  const ok = metrics.some((m) => m.metric === v.metric && m.for.includes(nextCat)) || (badge && badge.category === nextCat && badge.metric === v.metric)
+                  if (!ok) setValue('metric', '')
+                },
+              })}
+            />
             <SelectField label="Rung" options={RUNGS.map((r) => ({ value: r, label: r }))} error={err('tier_label')} {...register('tier_label')} />
           </div>
           <div className="grid gap-x-3 sm:grid-cols-[minmax(0,1fr)_7rem]">
@@ -495,7 +515,9 @@ function ChallengeEditor({ challenge, metrics, onSaved, onDeleted, onClose }) {
           <p className="mt-0.5 font-semibold">{v.title || 'Challenge title'}</p>
           <p className="text-[13px] leading-snug">
             {metric && Number.isInteger(target) && target > 0 ? challengeGoal({ metric: v.metric, target_value: target }) : 'The goal'}
-            {v.starts_at && v.ends_at ? ` between ${date(`${v.starts_at}T00:00:00Z`)} and ${date(`${v.ends_at}T00:00:00Z`)}` : ''}
+            {/^\d{4}-\d{2}-\d{2}$/.test(v.starts_at ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(v.ends_at ?? '')
+              ? ` between ${date(`${v.starts_at}T00:00:00Z`)} and ${date(`${v.ends_at}T00:00:00Z`)}`
+              : ''}
             {Number(v.reward_points) > 0 ? ` to earn ${number(Number(v.reward_points))} points.` : '.'}
           </p>
         </div>
@@ -581,8 +603,18 @@ function Tiers({ item, open, setNotice }) {
           key={item}
           tier={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added tier ${next.tier_name}.` : `Saved tier ${next.tier_name}.`); res.reload(); open(next.tier_name) }}
-          onDeleted={(gone) => { setNotice(`Removed tier ${gone.tier_name}.`); res.reload(); open(null) }}
+          onSaved={(next, isNew) => {
+            res.setData((d) => ({ tiers: isNew ? [...d.tiers, next] : d.tiers.map((t) => (t.tier_name === item ? next : t)) }))
+            setNotice(isNew ? `Added tier ${next.tier_name}.` : `Saved tier ${next.tier_name}.`)
+            res.reload()
+            open(next.tier_name)
+          }}
+          onDeleted={(gone) => {
+            res.setData((d) => ({ tiers: d.tiers.filter((t) => t.tier_name !== gone.tier_name) }))
+            setNotice(`Removed tier ${gone.tier_name}.`)
+            res.reload()
+            open(null)
+          }}
         />
       ) : <Placeholder text="Pick a tier to edit its name or threshold, or add a new tier." />}
     />
@@ -602,7 +634,7 @@ function TierEditor({ tier, onClose, onSaved, onDeleted }) {
       const path = isNew ? '/staff/tiers' : `/staff/tiers/${encodeURIComponent(tier.tier_name)}`
       const { tier: next } = await api(path, {
         method: isNew ? 'POST' : 'PATCH',
-        body: { tier_name: values.tier_name, min_lifetime_points: Number(values.min_lifetime_points) },
+        body: { tier_name: values.tier_name, min_lifetime_points: values.min_lifetime_points === '' ? '' : Number(values.min_lifetime_points) },
       })
       onSaved(next, isNew)
     } catch (error) { serverErrors(error, setError) }
@@ -686,8 +718,18 @@ function PointRules({ item, open, setNotice }) {
           key={item}
           rule={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added rule ${next.action}.` : `Saved rule ${next.action}.`); res.reload(); open(next.rule_id) }}
-          onDeleted={(gone) => { setNotice(`Removed rule ${gone.action}.`); res.reload(); open(null) }}
+          onSaved={(next, isNew) => {
+            res.setData((d) => ({ rules: isNew ? [...d.rules, next] : d.rules.map((r) => (r.rule_id === next.rule_id ? next : r)) }))
+            setNotice(isNew ? `Added rule ${next.action}.` : `Saved rule ${next.action}.`)
+            res.reload()
+            open(next.rule_id)
+          }}
+          onDeleted={(gone) => {
+            res.setData((d) => ({ rules: d.rules.filter((r) => r.rule_id !== gone.rule_id) }))
+            setNotice(`Removed rule ${gone.action}.`)
+            res.reload()
+            open(null)
+          }}
         />
       ) : <Placeholder text="Pick a point rule to edit or remove it, or add a new one." />}
     />
@@ -714,7 +756,7 @@ function PointRuleEditor({ rule, onClose, onSaved, onDeleted }) {
         method: isNew ? 'POST' : 'PATCH',
         body: {
           action: values.action,
-          base_points: Number(values.base_points),
+          base_points: values.base_points === '' ? '' : Number(values.base_points),
           daily_cap: values.daily_cap === '' ? null : Number(values.daily_cap),
           applies_to_role: values.applies_to_role || null,
           is_penalty: Boolean(values.is_penalty),

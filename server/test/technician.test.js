@@ -149,6 +149,59 @@ describe('GET/PUT /me/technician', () => {
     await get('/me/technician', customer.token).expect(403);
     await put('/me/technician', customer.token).send({ years_of_experience: 3 }).expect(403);
   });
+
+  test('toggling is_active false keeps the profile readable, hides slots, blocks search, bids, and direct bookings', async () => {
+    const tech = await signUpTechnician();
+    const { customer, requestId } = await postedRequest();
+    const slot = await makeSlot(tech.user.user_id);
+    const { service } = await makeService();
+
+    const paused = await put('/me/technician', tech.token)
+      .send({ is_active: false })
+      .expect(200);
+    assert.equal(paused.body.technician.is_active, false);
+
+    // Profile stays readable (not 404), but hides free slots.
+    const profile = await get(`/technicians/${tech.user.user_id}`, customer.token).expect(200);
+    assert.equal(profile.body.technician.is_active, false);
+    assert.deepEqual(profile.body.slots, []);
+
+    // Excluded from search.
+    const search = await get('/technicians', customer.token).expect(200);
+    assert.ok(!search.body.technicians.some((t) => t.user_id === tech.user.user_id));
+
+    // Cannot bid while paused.
+    await post(`/requests/${requestId}/bids`, tech.token)
+      .send({ bid_type: 'fixed', proposed_price: 750, estimated_minutes: 90 })
+      .expect(422);
+
+    // Cannot be directly booked on a slot while paused.
+    await post('/requests', customer.token)
+      .send({
+        service_id: service.service_id,
+        priority_level: 'normal',
+        location_governorate: 'Cairo',
+        location_street: '12 Tahrir St',
+        slot_id: slot.slot_id,
+      })
+      .expect(422);
+
+    // Toggling back on restores search visibility, slots, and bidding.
+    const resumed = await put('/me/technician', tech.token)
+      .send({ is_active: true })
+      .expect(200);
+    assert.equal(resumed.body.technician.is_active, true);
+
+    const profileBack = await get(`/technicians/${tech.user.user_id}`, customer.token).expect(200);
+    assert.ok(profileBack.body.slots.some((s) => s.slot_id === slot.slot_id));
+
+    const searchBack = await get('/technicians', customer.token).expect(200);
+    assert.ok(searchBack.body.technicians.some((t) => t.user_id === tech.user.user_id));
+
+    await post(`/requests/${requestId}/bids`, tech.token)
+      .send({ bid_type: 'fixed', proposed_price: 750, estimated_minutes: 90 })
+      .expect(201);
+  });
 });
 
 describe('open requests and bidding', () => {

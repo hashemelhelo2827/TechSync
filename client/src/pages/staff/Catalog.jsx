@@ -174,8 +174,18 @@ function Categories({ item, open, setNotice }) {
           key={item}
           category={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added category ${next.name}.` : `Saved category ${next.name}.`); res.reload(); open(next.category_id) }}
-          onDeleted={(gone) => { setNotice(`Deleted category ${gone.name}.`); res.reload(); open(null) }}
+          onSaved={(next, isNew) => {
+            res.setData((d) => ({ categories: isNew ? [...d.categories, next] : d.categories.map((c) => (c.category_id === next.category_id ? next : c)) }))
+            setNotice(isNew ? `Added category ${next.name}.` : `Saved category ${next.name}.`)
+            res.reload()
+            open(next.category_id)
+          }}
+          onDeleted={(gone) => {
+            res.setData((d) => ({ categories: d.categories.filter((c) => c.category_id !== gone.category_id) }))
+            setNotice(`Deleted category ${gone.name}.`)
+            res.reload()
+            open(null)
+          }}
         />
       ) : <Placeholder text="Pick a category to edit or delete it, or add a new one." />}
     />
@@ -194,7 +204,7 @@ function CategoryEditor({ category, onClose, onSaved, onDeleted }) {
     try {
       const { category: next } = await api(isNew ? '/staff/categories' : `/staff/categories/${category.category_id}`, {
         method: isNew ? 'POST' : 'PATCH',
-        body: { name: values.name, default_duration_minutes: Number(values.default_duration_minutes) },
+        body: { name: values.name, default_duration_minutes: values.default_duration_minutes === '' ? '' : Number(values.default_duration_minutes) },
       })
       onSaved(next, isNew)
     } catch (error) { serverErrors(error, setError) }
@@ -279,8 +289,18 @@ function Services({ item, open, setNotice }) {
           service={current}
           categories={categories}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added service ${next.name}.` : `Saved service ${next.name}.`); svcs.reload(); open(next.service_id) }}
-          onDeleted={(gone) => { setNotice(`Deleted service ${gone.name}.`); svcs.reload(); open(null) }}
+          onSaved={(next, isNew) => {
+            svcs.setData((d) => ({ services: isNew ? [...d.services, next] : d.services.map((s) => (s.service_id === next.service_id ? next : s)) }))
+            setNotice(isNew ? `Added service ${next.name}.` : `Saved service ${next.name}.`)
+            svcs.reload()
+            open(next.service_id)
+          }}
+          onDeleted={(gone) => {
+            svcs.setData((d) => ({ services: d.services.filter((s) => s.service_id !== gone.service_id) }))
+            setNotice(`Deleted service ${gone.name}.`)
+            svcs.reload()
+            open(null)
+          }}
         />
       ) : <Placeholder text="Pick a service to edit or delete it, or add a new service." />}
     />
@@ -307,7 +327,7 @@ function ServiceEditor({ service, categories, onClose, onSaved, onDeleted }) {
         body: {
           name: values.name,
           category_id: Number(values.category_id),
-          base_price: Number(values.base_price),
+          base_price: values.base_price === '' ? '' : Number(values.base_price),
           estimated_duration_minutes: values.estimated_duration_minutes === '' ? null : Number(values.estimated_duration_minutes),
         },
       })
@@ -394,8 +414,18 @@ function Parts({ item, open, setNotice }) {
           key={item}
           part={current}
           onClose={() => open(null)}
-          onSaved={(next, isNew) => { setNotice(isNew ? `Added part ${next.name}.` : `Saved part ${next.name}.`); res.reload(); open(next.part_id) }}
-          onDeleted={(gone) => { setNotice(`Deleted part ${gone.name}.`); res.reload(); open(null) }}
+          onSaved={(next, isNew) => {
+            res.setData((d) => ({ parts: isNew ? [...d.parts, next] : d.parts.map((p) => (p.part_id === next.part_id ? next : p)) }))
+            setNotice(isNew ? `Added part ${next.name}.` : `Saved part ${next.name}.`)
+            res.reload()
+            open(next.part_id)
+          }}
+          onDeleted={(gone) => {
+            res.setData((d) => ({ parts: d.parts.filter((p) => p.part_id !== gone.part_id) }))
+            setNotice(`Deleted part ${gone.name}.`)
+            res.reload()
+            open(null)
+          }}
         />
       ) : <Placeholder text="Pick a part to edit or delete it, or add a new part." />}
     />

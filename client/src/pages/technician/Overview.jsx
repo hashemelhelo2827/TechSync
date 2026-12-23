@@ -65,7 +65,10 @@ export default function Overview() {
       </div>
 
       {next && (
-        <Spotlight title={`${next.label}: ${first.service.name} for ${fullName(first.customer)}`} action={<Link to={`/technician/jobs/${first.service_request_id}`} className={button.onSpotlight}>Open the job</Link>}>
+        <Spotlight
+          title={`${next.label}: ${first.service.name} for ${fullName(first.customer)}`}
+          action={<Link to={next.key === 'answer' ? '/technician/jobs' : `/technician/jobs/${first.service_request_id}`} className={button.onSpotlight}>{next.key === 'answer' ? 'Answer in My jobs' : 'Open the job'}</Link>}
+        >
           {first.slot ? slotLabel(first.slot) : where(first)}. {waitingFor(first, 'technician')}.
         </Spotlight>
       )}

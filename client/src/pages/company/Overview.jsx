@@ -66,7 +66,7 @@ export default function Overview() {
           {sells && (
             <>
               <ParcelShape label="Orders to fulfil" className="mx-auto max-w-[15rem]">
-                <ShapeStat label="Orders to fulfil" value={number(open.length)} attention={toShip.length ? `${toShip.length} waiting to ship` : undefined} note="All shipped" />
+                <ShapeStat label="Orders to fulfil" value={number(open.length)} attention={toShip.length ? `${toShip.length} waiting to ship` : undefined} note={open.length ? 'All shipped' : 'Nothing waiting'} />
                 <p className="shape-rule shape-note pt-1.5"><Link to="/company/orders">Fulfil orders</Link></p>
               </ParcelShape>
               <BoltShape label="Parts running low" className="mx-auto max-w-[9.5rem]" head={<p className="shape-label">Parts running low</p>}>
@@ -83,6 +83,7 @@ export default function Overview() {
             <>
               <HardHatShape label="Asking to join" className="mx-auto max-w-[17rem]">
                 <ShapeStat label="Asking to join" value={number(requests.length)} attention={requests.length ? 'Waiting for your answer' : undefined} note="No one waiting" />
+                <p className="shape-note"><Link to="/company/technicians">Review requests</Link></p>
               </HardHatShape>
               {!sells && (
                 <ToolboxShape label="Technicians" className="mx-auto max-w-[17rem]" lid={<p className="shape-label">Technicians</p>}>
@@ -138,7 +139,7 @@ export default function Overview() {
                   <li key={t.user_id} className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 text-sm last:border-b-0">
                     <div className="min-w-0">
                       <p className="font-medium">{fullName(t)}</p>
-                      <p className="truncate text-xs text-muted">{t.skills.join(', ')}</p>
+                      <p className="truncate text-xs text-muted">{t.skills.join(', ') || '—'}</p>
                     </div>
                     <p className="shrink-0 text-[13px] text-muted">{t.rating_cache != null ? `${Number(t.rating_cache).toFixed(1)} out of 5` : 'No reviews yet'}</p>
                   </li>

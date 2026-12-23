@@ -122,7 +122,7 @@ async function bids(range) {
   return {
     bids: n,
     requests_with_bids: per.length,
-    avg_per_request: round(n / (per.length || 1), 1),
+    avg_per_request: per.length ? round(n / per.length, 1) : null,
     price: stats(n, sum, n ? Math.min(...per.map((r) => r.min_price)) : null, n ? Math.max(...per.map((r) => r.max_price)) : null),
     accepted,
     acceptance_rate: n ? round(accepted / n, 3) : null,

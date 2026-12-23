@@ -64,7 +64,17 @@ export async function register(input) {
       ],
     );
 
-    return loadUser(rows[0].user_id, client);
+    const newId = rows[0].user_id;
+    if (pendingCompanyId != null) {
+      const techName = `${input.first_name} ${input.last_name}`.trim() || 'A technician';
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload)
+         VALUES ($1, 'technician_join_requested', $2::jsonb)`,
+        [pendingCompanyId, JSON.stringify({ technician_id: newId, technician_name: techName })],
+      );
+    }
+
+    return loadUser(newId, client);
   });
 
   return { token: signToken(user.user_id), user };
@@ -72,10 +82,12 @@ export async function register(input) {
 
 async function findCompanyTakingTechnicians(client, name) {
   const { rows } = await client.query(
-    `SELECT user_id
-     FROM companies
-     WHERE lower(company_name) = lower($1)
-       AND company_type IN ('technician_only', 'both')`,
+    `SELECT c.user_id
+     FROM companies c
+     JOIN users u ON u.user_id = c.user_id
+     WHERE u.is_active
+       AND lower(c.company_name) = lower($1)
+       AND c.company_type IN ('technician_only', 'both')`,
     [name],
   );
 

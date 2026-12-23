@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Plus } from 'lucide-react'
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import Field, { SelectField } from '../../components/ui/Field.jsx'
 import FrameArt from '../../components/ui/FrameArt.jsx'
 import Notice from '../../components/ui/Notice.jsx'
@@ -72,7 +73,7 @@ export default function Tickets() {
       <section aria-labelledby="queue-title" className={`${frame.clipboard} flex flex-col lg:min-h-[36rem]`}>
         <FrameArt kind="clipboard" tint={{ light: 'glacier', dark: 'royal' }} />
         <TileHeader id="queue-title" title="Ticket queue" count={shown.length}>
-          <button type="button" onClick={() => setComposing((v) => !v)} className={button.chip}>
+          <button type="button" onClick={() => { setDraftErr({}); setComposing((v) => !v) }} className={button.chip}>
             <Plus className="size-3.5" aria-hidden="true" />{composing ? 'Close' : 'New ticket'}
           </button>
         </TileHeader>
@@ -170,9 +171,12 @@ function TicketDetail({ ticket: t, me, onChange, onClose }) {
       </div>
 
       <blockquote className="mt-5 max-w-prose border-l-2 border-accent pl-4 text-[15px] leading-relaxed">{t.body}</blockquote>
-      <p className="mt-2 text-sm text-muted">
-        From {displayName(t.author)} ({TYPE_LABEL[t.author.user_type].toLowerCase()}).{' '}
-        <Link to={`/staff/users?user=${t.author.user_id}`} className="font-medium text-ink underline underline-offset-2">See their account</Link>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+        <span>
+          From {displayName(t.author)} ({TYPE_LABEL[t.author.user_type].toLowerCase()}).{' '}
+          <Link to={`/staff/users?user=${t.author.user_id}`} className="font-medium text-ink underline underline-offset-2">See their account</Link>
+        </span>
+        <MessageLink person={t.author} />
       </p>
       <p className="mt-1 text-sm text-muted">
         {t.assigned_to ? <>Handled by <span className="font-medium text-ink">{mine ? 'you' : displayName(t.assigned_to)}</span>.</> : 'Nobody has taken it yet.'}

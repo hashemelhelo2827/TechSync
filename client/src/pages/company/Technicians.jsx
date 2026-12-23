@@ -54,9 +54,11 @@ export default function Technicians() {
       setData((d) => ({ ...d, members: d.members.filter((m) => m.user_id !== tech.user_id) }))
       setConfirmId(null)
       const reassigned = res?.reassigned ?? 0
-      const extra = reassigned > 0
-        ? ` ${reassigned} active ${reassigned === 1 ? 'job was' : 'jobs were'} automatically reassigned to another technician in your company.`
-        : ''
+      const unassigned = res?.unassigned ?? 0
+      const parts = []
+      if (reassigned > 0) parts.push(`${reassigned} active ${reassigned === 1 ? 'job was' : 'jobs were'} automatically reassigned to another technician in your company.`)
+      if (unassigned > 0) parts.push(`${unassigned} active ${unassigned === 1 ? 'job was' : 'jobs were'} reopened for bids because no colleague was left.`)
+      const extra = parts.length ? ` ${parts.join(' ')}` : ''
       setNotice({ text: `${fullName(tech)} was removed from your company and is now a freelancer.${extra}`, failed: false })
     } catch (e) {
       setNotice({ text: e.message, failed: true })
@@ -85,15 +87,16 @@ export default function Technicians() {
     { key: 'skills', header: 'Skills', cell: (t) => <span className="text-[13px]">{t.skills.join(', ') || '—'}</span> },
     { key: 'exp', header: 'Experience', align: 'right', sort: (t) => t.years_of_experience, cell: (t) => years(t.years_of_experience) },
     { key: 'rating', header: 'Rating', align: 'right', sort: (t) => t.rating_cache ?? -1, cell: (t) => <Rating value={t.rating_cache} /> },
+    { key: 'active', header: 'Availability', cell: (t) => <StatusBadge label={t.is_active === false ? 'Paused' : 'Active'} tone={t.is_active === false ? 'warning' : 'good'} /> },
     { key: 'verified', header: 'Identity', cell: (t) => <StatusBadge label={t.is_verified ? 'Verified' : 'Not verified yet'} tone={t.is_verified ? 'good' : 'neutral'} /> },
     {
-      key: 'actions', header: '', align: 'right',
+      key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right',
       cell: (t) => (confirmId === t.user_id ? (
         <span className="inline-flex items-center gap-1.5">
           <button type="button" disabled={busy === t.user_id} onClick={() => remove(t)} className={`${button.small} border-danger text-danger`}>
             {busy === t.user_id ? 'Removing…' : 'Confirm'}
           </button>
-          <button type="button" onClick={() => setConfirmId(null)} className={button.small}>Cancel</button>
+          <button type="button" disabled={busy === t.user_id} onClick={() => setConfirmId(null)} className={button.small}>Cancel</button>
         </span>
       ) : (
         <button type="button" onClick={() => setConfirmId(t.user_id)} className="cursor-pointer text-xs font-medium text-danger hover:underline">
@@ -105,10 +108,10 @@ export default function Technicians() {
 
   return (
     <div className="flex flex-col gap-8">
+      <p role="status" className={`text-sm empty:hidden ${notice.failed ? 'text-danger' : 'text-muted'}`}>{notice.text}</p>
       <section aria-labelledby="requests-title">
         <h2 id="requests-title" className="text-[15px] font-semibold">Asking to join</h2>
         <p className="mt-0.5 mb-3 text-sm text-muted">They named your company when they signed up. They appear under your name only after you accept.</p>
-        <p role="status" className={`mb-3 text-sm empty:hidden ${notice.failed ? 'text-danger' : 'text-muted'}`}>{notice.text}</p>
         {requests.length === 0 ? (
           <p className="rounded-[20px] border-2 border-dashed border-line px-5 py-6 text-sm text-muted">No one is waiting. When a technician names your company at sign-up, they appear here.</p>
         ) : (
@@ -119,7 +122,7 @@ export default function Technicians() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold">{fullName(t)}</p>
-                    <p className="text-xs text-muted">Asked {dateShort(t.created_at)}</p>
+                    <p className="text-xs text-muted">Joined TechSync {dateShort(t.created_at)}</p>
                   </div>
                   <StatusBadge label={t.is_verified ? 'Verified' : 'Not verified yet'} tone={t.is_verified ? 'good' : 'neutral'} />
                 </div>

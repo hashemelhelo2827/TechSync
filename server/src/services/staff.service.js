@@ -66,6 +66,7 @@ async function accountDetail(db, id) {
     Object.assign(user, await one(
       `SELECT t.years_of_experience,
               coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills WHERE technician_id = t.user_id), '{}') AS skills,
+              coalesce((SELECT array_agg(qualification ORDER BY qualification) FROM technician_qualifications WHERE technician_id = t.user_id), '{}') AS qualifications,
               (SELECT count(*)::int FROM service_requests r JOIN bids b ON b.request_id = r.service_request_id
                  AND b.status = 'accepted' AND b.technician_id = t.user_id WHERE r.status = 'completed') AS jobs_done,
               (SELECT coalesce(sum(amount), 0) FROM payments WHERE payee_technician_id = t.user_id AND status = 'released') AS earned
@@ -121,13 +122,18 @@ export async function manageAccount(me, id, body) {
     const { rows } = await db.query('SELECT * FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
     const u = rows[0];
     if (!u) throw notFound('There is no account with that number.');
+    if (u.user_type === 'staff' && me.role !== 'admin') {
+      throw forbidden('Only admins can modify staff accounts.');
+    }
     const actions = [];
     if (typeof body.is_active === 'boolean' && body.is_active !== u.is_active) {
       if (userId === me.user_id && !body.is_active) throw unprocessable('You can’t disable your own account.');
       actions.push(['is_active', body.is_active, body.is_active ? 'reactivated' : 'deactivated']);
     }
+    let newlyVerified = false;
     if (typeof body.is_verified === 'boolean' && body.is_verified !== u.is_verified) {
       actions.push(['is_verified', body.is_verified, body.is_verified ? 'verified' : 'unverified']);
+      if (body.is_verified) newlyVerified = true;
     }
     for (const [i, [column, value, action]] of actions.entries()) {
       await db.query(`UPDATE users SET ${column} = $2, updated_at = now() WHERE user_id = $1`, [userId, value]);
@@ -136,6 +142,9 @@ export async function manageAccount(me, id, body) {
         "INSERT INTO staff_manages_user (staff_id, user_id, action, changed_at) VALUES ($1, $2, $3, now() + $4 * interval '1 microsecond')",
         [me.user_id, userId, action, i],
       );
+    }
+    if (newlyVerified && u.user_type !== 'staff') {
+      await db.query('SELECT sp_award_points($1, $2, NULL, NULL)', [userId, 'account_verified']);
     }
     return accountDetail(db, userId);
   });
@@ -212,38 +221,41 @@ export async function deleteAdmin(me, id) {
 
 // --- money: payments and disputes (Admin 6, Support 3) --------------------
 
-export async function listPayments() {
-  const { rows } = await pool.query('SELECT * FROM payments ORDER BY created_at DESC, payment_id DESC');
+async function paymentViews(db, rows) {
+  if (!rows.length) return [];
   const ids = rows.map((p) => p.payment_id);
-  const discounts = await paymentDiscounts(pool, ids);
-  const bonuses = await paymentBonuses(pool, ids);
-  const people = await persons(pool, [...new Set(rows.flatMap((p) => [p.payer_user_id, p.payee_technician_id ?? p.payee_company_id]).filter((v) => v != null))]);
-  const { rows: reqs } = await pool.query(
+  const discounts = await paymentDiscounts(db, ids);
+  const bonuses = await paymentBonuses(db, ids);
+  const people = await persons(db, [...new Set(rows.flatMap((p) => [p.payer_user_id, p.payee_technician_id ?? p.payee_company_id]).filter((v) => v != null))]);
+  const { rows: reqs } = await db.query(
     `SELECT r.service_request_id, r.status, s.name AS service FROM service_requests r
      JOIN services s ON s.service_id = r.service_id WHERE r.service_request_id = ANY($1)`,
     [rows.map((p) => p.service_request_id).filter((v) => v != null)],
   );
-  const { rows: orders } = await pool.query('SELECT order_id, status FROM orders WHERE order_id = ANY($1)', [
+  const { rows: orders } = await db.query('SELECT order_id, status FROM orders WHERE order_id = ANY($1)', [
     rows.map((p) => p.order_id).filter((v) => v != null),
   ]);
-  const { rows: disputes } = await pool.query('SELECT dispute_id, status, payment_id, request_id FROM disputes ORDER BY dispute_id');
+  const { rows: disputes } = await db.query('SELECT dispute_id, status, payment_id, request_id FROM disputes ORDER BY dispute_id');
   const reqOf = new Map(reqs.map((r) => [r.service_request_id, r]));
   const orderOf = new Map(orders.map((o) => [o.order_id, o]));
-  return {
-    payments: rows.map((p) => {
-      const d = disputes.filter((x) => x.payment_id === p.payment_id || (p.service_request_id && x.request_id === p.service_request_id)).at(-1);
-      return {
-        ...p,
-        discount: discounts.get(p.payment_id) ?? 0,
-        bonus: bonuses.get(p.payment_id) ?? 0,
-        payer: personOf(people, p.payer_user_id),
-        payee: personOf(people, p.payee_technician_id ?? p.payee_company_id),
-        request: reqOf.get(p.service_request_id) ?? null,
-        order: orderOf.get(p.order_id) ?? null,
-        dispute: d ? { dispute_id: d.dispute_id, status: d.status } : null,
-      };
-    }),
-  };
+  return rows.map((p) => {
+    const d = disputes.filter((x) => x.payment_id === p.payment_id || (p.service_request_id && x.request_id === p.service_request_id)).at(-1);
+    return {
+      ...p,
+      discount: discounts.get(p.payment_id) ?? 0,
+      bonus: bonuses.get(p.payment_id) ?? 0,
+      payer: personOf(people, p.payer_user_id),
+      payee: personOf(people, p.payee_technician_id ?? p.payee_company_id),
+      request: reqOf.get(p.service_request_id) ?? null,
+      order: orderOf.get(p.order_id) ?? null,
+      dispute: d ? { dispute_id: d.dispute_id, status: d.status } : null,
+    };
+  });
+}
+
+export async function listPayments() {
+  const { rows } = await pool.query('SELECT * FROM payments ORDER BY created_at DESC, payment_id DESC');
+  return { payments: await paymentViews(pool, rows) };
 }
 
 // Staff verifies a pending bank/wallet transfer reference and either holds it in escrow or rejects it (D-116).
@@ -252,14 +264,17 @@ export async function decidePayment(me, id, body) {
   if (!['approve', 'reject'].includes(action)) {
     throw unprocessable('Choose approve or reject.', { action: 'Choose approve or reject.' });
   }
-  const result = await withTransaction(async (db) => {
+  const payment = await withTransaction(async (db) => {
     const { rows } = await db.query('SELECT * FROM payments WHERE payment_id = $1 FOR UPDATE', [parsePosInt(id)]);
     const p = rows[0];
     if (!p) throw notFound('There is no payment with that number.');
     if (p.status !== 'pending') throw conflict('Only pending payments can be approved or rejected.');
 
     const nextStatus = action === 'approve' ? 'held' : 'refunded';
-    await db.query('UPDATE payments SET status = $2 WHERE payment_id = $1', [p.payment_id, nextStatus]);
+    const { rows: updated } = await db.query(
+      'UPDATE payments SET status = $2 WHERE payment_id = $1 RETURNING *',
+      [p.payment_id, nextStatus],
+    );
 
     if (action === 'reject') {
       await db.query("UPDATE redemptions SET status = 'pending', payment_id = NULL WHERE payment_id = $1", [p.payment_id]);
@@ -293,10 +308,10 @@ export async function decidePayment(me, id, body) {
       [me.user_id, `payment_${action}`, 'payments', p.payment_id, JSON.stringify({ status: p.status }), JSON.stringify({ status: nextStatus })],
     );
 
-    return { paymentId: p.payment_id, fallback: { ...p, status: nextStatus } };
+    const [view] = await paymentViews(db, updated);
+    return view;
   });
-  const { payments } = await listPayments();
-  return { payment: payments.find((x) => x.payment_id === result.paymentId) ?? result.fallback };
+  return { payment };
 }
 
 async function disputeViews(db, disputes) {
@@ -350,18 +365,133 @@ export async function listDisputes() {
   return { disputes: await disputeViews(pool, rows) };
 }
 
-export async function moveDispute(id, body) {
+export async function createDispute(me, body) {
+  const paymentId = body.payment_id != null && body.payment_id !== '' ? parsePosInt(body.payment_id) : null;
+  const requestId = body.request_id != null && body.request_id !== '' ? parsePosInt(body.request_id) : null;
+  if (paymentId == null && requestId == null) {
+    throw unprocessable('Choose a payment or service request to dispute.');
+  }
+  const reason = clean(body.reason);
+  if (reason && reason.length > 500) {
+    throw unprocessable('Keep your note under 500 characters.', { reason: 'Too long.' });
+  }
+  return withTransaction(async (db) => {
+    let resolvedPaymentId = paymentId;
+    let resolvedRequestId = requestId;
+    if (paymentId != null) {
+      const { rows } = await db.query('SELECT * FROM payments WHERE payment_id = $1', [paymentId]);
+      const p = rows[0];
+      if (!p || (Number(p.payer_user_id) !== Number(me.user_id) && Number(p.payee_technician_id) !== Number(me.user_id))) {
+        throw notFound('No payment of yours with that number.');
+      }
+      if (resolvedRequestId == null && p.service_request_id != null) {
+        resolvedRequestId = p.service_request_id;
+      }
+    }
+    if (requestId != null) {
+      const { rows } = await db.query('SELECT * FROM service_requests WHERE service_request_id = $1', [requestId]);
+      const r = rows[0];
+      const { rows: techRows } = r
+        ? await db.query(
+            `SELECT coalesce(
+               (SELECT technician_id FROM bids WHERE request_id = $1 AND status = 'accepted'),
+               (SELECT technician_id FROM technician_slots WHERE slot_id = $2)
+             ) AS tech_id`,
+            [r.service_request_id, r.slot_id],
+          )
+        : { rows: [] };
+      const techId = techRows[0]?.tech_id ?? null;
+      if (!r || (Number(r.customer_id) !== Number(me.user_id) && Number(techId) !== Number(me.user_id))) {
+        throw notFound('No request of yours with that number.');
+      }
+      if (resolvedPaymentId == null) {
+        const { rows: payRows } = await db.query(
+          'SELECT payment_id FROM payments WHERE service_request_id = $1 ORDER BY payment_id DESC LIMIT 1',
+          [r.service_request_id],
+        );
+        if (payRows[0]) resolvedPaymentId = payRows[0].payment_id;
+      }
+    }
+    const { rows: dup } = await db.query(
+      `SELECT 1 FROM disputes
+       WHERE status IN ('open', 'investigating')
+         AND (($1::bigint IS NOT NULL AND payment_id = $1) OR ($2::bigint IS NOT NULL AND request_id = $2))
+       LIMIT 1`,
+      [resolvedPaymentId, resolvedRequestId],
+    );
+    if (dup[0]) throw conflict('There is already an open dispute for this item.');
+
+    const { rows: inserted } = await db.query(
+      `INSERT INTO disputes (payment_id, request_id, raised_by, status)
+       VALUES ($1, $2, $3, 'open') RETURNING *`,
+      [resolvedPaymentId, resolvedRequestId, me.user_id],
+    );
+    const d = inserted[0];
+    await db.query(
+      `INSERT INTO notifications (user_id, kind, payload)
+       SELECT s.user_id, 'dispute_opened', jsonb_build_object('dispute_id', $1::bigint)
+       FROM staff s JOIN users u ON u.user_id = s.user_id WHERE u.is_active`,
+      [d.dispute_id],
+    );
+    if (reason) {
+      await db.query(
+        "INSERT INTO audit_logs (actor_user_id, action, entity_name, entity_id, after) VALUES ($1, 'dispute_opened', 'disputes', $2, $3::jsonb)",
+        [me.user_id, d.dispute_id, JSON.stringify({ reason })],
+      );
+    }
+    return { dispute: (await disputeViews(db, [d]))[0] };
+  });
+}
+
+export async function moveDispute(me, id, body) {
   return withTransaction(async (db) => {
     const { rows } = await db.query('SELECT * FROM disputes WHERE dispute_id = $1 FOR UPDATE', [Number(id) || 0]);
     const d = rows[0];
     if (!d) throw notFound('There is no dispute with that number.');
     const { status, resolution } = body;
+    const paymentAction = body.payment_action ?? 'none';
+    if (!['none', 'refund', 'release'].includes(paymentAction)) {
+      throw unprocessable('Choose none, refund, or release for payment_action.');
+    }
     if (!(DISPUTE_NEXT[d.status] ?? []).includes(status)) {
       throw unprocessable(`A dispute that is ${words(d.status)} can’t become ${words(status)}.`);
     }
     let updated;
     if (['resolved', 'rejected'].includes(status)) {
       if (blank(resolution)) throw unprocessable('Write what was decided.', { resolution: 'Write what was decided.' });
+      if (paymentAction !== 'none') {
+        const payId = d.payment_id;
+        const reqId = d.request_id;
+        const { rows: pays } = payId != null
+          ? await db.query('SELECT * FROM payments WHERE payment_id = $1 FOR UPDATE', [payId])
+          : reqId != null
+            ? await db.query("SELECT * FROM payments WHERE service_request_id = $1 AND status IN ('pending', 'held') ORDER BY payment_id DESC LIMIT 1 FOR UPDATE", [reqId])
+            : { rows: [] };
+        const p = pays[0];
+        if (p && paymentAction === 'refund' && ['pending', 'held'].includes(p.status)) {
+          await db.query("UPDATE payments SET status = 'refunded' WHERE payment_id = $1", [p.payment_id]);
+          await db.query(
+            "UPDATE redemptions SET status = 'pending', payment_id = NULL WHERE payment_id = $1 AND status = 'fulfilled'",
+            [p.payment_id],
+          );
+          if (p.order_id != null) {
+            const { rows: cancelled } = await db.query(
+              "UPDATE orders SET status = 'cancelled' WHERE order_id = $1 AND status IN ('placed', 'shipped') RETURNING order_id",
+              [p.order_id],
+            );
+            if (cancelled[0]) {
+              await db.query(
+                `UPDATE company_parts cp SET stock_qty = cp.stock_qty + i.qty
+                 FROM order_items i
+                 WHERE i.order_id = $1 AND cp.company_id = i.company_id AND cp.part_id = i.part_id`,
+                [p.order_id],
+              );
+            }
+          }
+        } else if (p && paymentAction === 'release' && p.status === 'held') {
+          await db.query("UPDATE payments SET status = 'released' WHERE payment_id = $1", [p.payment_id]);
+        }
+      }
       updated = await db.query(
         'UPDATE disputes SET status = $2, resolution = $3, resolved_at = now() WHERE dispute_id = $1 RETURNING *',
         [d.dispute_id, status, clean(resolution)],
@@ -369,6 +499,14 @@ export async function moveDispute(id, body) {
     } else {
       updated = await db.query('UPDATE disputes SET status = $2 WHERE dispute_id = $1 RETURNING *', [d.dispute_id, status]);
     }
+    await db.query(
+      "INSERT INTO audit_logs (actor_user_id, action, entity_name, entity_id, before, after) VALUES ($1, $2, 'disputes', $3, $4::jsonb, $5::jsonb)",
+      [me.user_id, `dispute_${status}`, d.dispute_id, JSON.stringify({ status: d.status }), JSON.stringify({ status, payment_action: paymentAction })],
+    );
+    await db.query(
+      "INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'dispute_updated', $2::jsonb)",
+      [d.raised_by, JSON.stringify({ dispute_id: d.dispute_id, status })],
+    );
     return { dispute: (await disputeViews(db, updated.rows))[0] };
   });
 }
@@ -453,6 +591,8 @@ export async function moveTicket(me, id, body) {
     const { rows } = await db.query('SELECT * FROM support_tickets WHERE ticket_id = $1 FOR UPDATE', [Number(id) || 0]);
     const x = rows[0];
     if (!x) throw notFound('There is no ticket with that number.');
+    const prevStatus = x.status;
+    const prevEscalated = x.is_escalated;
     if (body.status !== undefined) {
       if (!(TICKET_NEXT[x.status] ?? []).includes(body.status)) {
         throw unprocessable(`A ticket that is ${words(x.status)} can’t become ${words(body.status)}.`);
@@ -471,6 +611,18 @@ export async function moveTicket(me, id, body) {
        WHERE ticket_id = $1 RETURNING *`,
       [x.ticket_id, x.status, x.closed_at, x.assigned_staff_id, x.is_escalated],
     );
+    if (x.status !== prevStatus && Number(x.author_user_id) !== Number(me.user_id)) {
+      await db.query(
+        "INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'ticket_updated', $2::jsonb)",
+        [x.author_user_id, JSON.stringify({ ticket_id: x.ticket_id, status: x.status })],
+      );
+    }
+    if (x.is_escalated && !prevEscalated && Number(x.author_user_id) !== Number(me.user_id)) {
+      await db.query(
+        "INSERT INTO notifications (user_id, kind, payload) VALUES ($1, 'ticket_escalated', $2::jsonb)",
+        [x.author_user_id, JSON.stringify({ ticket_id: x.ticket_id, status: x.status })],
+      );
+    }
     return { ticket: (await ticketViews(db, updated))[0] };
   });
 }

@@ -40,7 +40,16 @@ export default function NotificationBell({ area }) {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', load)
     }
-  }, [pathname, open])
+  }, [pathname])
+
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    api('/me/notifications', { signal: controller.signal })
+      .then((d) => { setData(d); setFailed(false) })
+      .catch((e) => { if (e.name !== 'AbortError') setFailed(true) })
+    return () => controller.abort()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -113,7 +122,7 @@ export default function NotificationBell({ area }) {
             )}
           </div>
           {failed && !notifications.length ? (
-            <p className="px-3 pb-3 text-sm text-muted">Notifications couldn&apos;t load. They&apos;ll try again in a minute.</p>
+            <p className="px-3 pb-3 text-sm text-muted">Notifications couldn&apos;t load. They&apos;ll try again shortly.</p>
           ) : !notifications.length ? (
             <p className="px-3 pb-3 text-sm text-muted">Nothing yet. Bids, finished jobs, orders and badges will show up here.</p>
           ) : (

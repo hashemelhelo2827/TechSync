@@ -17,7 +17,11 @@ const email = z
 const phoneNumber = z
   .string()
   .trim()
-  .regex(/^\d{8,20}$/, 'Use digits only, 8 to 20 of them.');
+  .regex(/^\+?[\d\s-]{8,20}$/, 'Use 8 to 20 digits, like 010 1234 5678.')
+  .refine((v) => {
+    const digits = v.replace(/\D/g, '');
+    return digits.length >= 8 && digits.length <= 20;
+  }, 'Use 8 to 20 digits, like 010 1234 5678.');
 
 const password = z.string().min(8, 'Use at least 8 characters.').max(72, 'That is too long.');
 

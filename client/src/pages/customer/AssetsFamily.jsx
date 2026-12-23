@@ -33,9 +33,9 @@ export default function AssetsFamily() {
   const assetsRes = useApi('/me/assets')
   const familyRes = useApi('/me/family')
 
-  const failed = assetsRes.error ?? familyRes.error
-  if (failed && !assetsRes.data && !familyRes.data) {
-    return <LoadError error={failed} onRetry={() => { assetsRes.reload(); familyRes.reload() }} />
+  const failed = [assetsRes, familyRes].find((p) => p.error && !p.data)
+  if (failed) {
+    return <LoadError error={failed.error} onRetry={() => { assetsRes.reload(); familyRes.reload() }} />
   }
   if (!assetsRes.data || !familyRes.data) return <Loading label="Loading your assets and family…" />
 
@@ -139,7 +139,7 @@ function AssetsSection({ assets, onChanged }) {
         setNotice({ text: kind === 'vehicle' ? 'Vehicle added. You can now pick it when requesting a repair.' : 'Appliance added.', failed: false })
       }
     } catch (err) {
-      setErrors(err.fields ?? { root: err.message })
+      setErrors(Object.keys(err.fields ?? {}).length ? err.fields : { root: err.message })
     } finally {
       setBusy(false)
     }

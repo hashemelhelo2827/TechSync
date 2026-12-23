@@ -1,7 +1,7 @@
 import MessageLink from '../../components/domain/MessageLink.jsx'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { ArrowDownWideNarrow, BadgeCheck, Clock, Star, X } from 'lucide-react'
+import { ArrowDownWideNarrow, BadgeCheck, Clock, Scale, Star, X } from 'lucide-react'
 import JobTrack from '../../components/domain/JobTrack.jsx'
 import RequestFacts, { RequestHeading } from '../../components/domain/RequestFacts.jsx'
 import BackLink from '../../components/ui/BackLink.jsx'
@@ -32,7 +32,9 @@ export default function RequestDetail() {
   const location = useLocation()
   const { data, error, loading, reload, setData } = useApi(`/requests/${id}`)
   const [notice, setNotice] = useState({ text: location.state?.notice ?? '', failed: false })
-  const [confirm, setConfirm] = useState(null) // { kind: 'accept', bid } | { kind: 'cancel' }
+  const [confirm, setConfirm] = useState(null) // { kind: 'accept', bid } | { kind: 'cancel' } | { kind: 'dispute' }
+  const [disputeReason, setDisputeReason] = useState('')
+  const [disputeError, setDisputeError] = useState('')
   const [busy, setBusy] = useState(false)
   const [sortBy, setSortBy] = useState('price')
 
@@ -75,6 +77,29 @@ export default function RequestDetail() {
     () => api(`/requests/${r.service_request_id}`, { method: 'PATCH', body: { status: 'cancelled' } }),
     (req) => (req.payment_status === 'refunded' ? 'Request cancelled. Your payment is refunded.' : 'Request cancelled.'),
   )
+  const canDispute = ['in_progress', 'completed'].includes(r.status) || Boolean(r.payment && ['held', 'released'].includes(r.payment.status))
+  const openDispute = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setDisputeError('')
+    try {
+      const { dispute } = await api('/disputes', {
+        method: 'POST',
+        body: {
+          request_id: r.service_request_id,
+          ...(r.payment?.payment_id ? { payment_id: r.payment.payment_id } : {}),
+          reason: disputeReason.trim() || undefined,
+        },
+      })
+      setConfirm(null)
+      setDisputeReason('')
+      setNotice({ text: `Dispute #${dispute.dispute_id} opened. TechSync staff will review it.`, failed: false })
+    } catch (err) {
+      setDisputeError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -142,6 +167,11 @@ export default function RequestDetail() {
                   <X aria-hidden="true" />Cancel request
                 </button>
               )}
+              {canDispute && (
+                <button type="button" disabled={busy} onClick={() => { setDisputeError(''); setConfirm({ kind: 'dispute' }) }} className={button.chip}>
+                  <Scale aria-hidden="true" />Open dispute
+                </button>
+              )}
             </TileHeader>
             <div className="px-6 pb-6">
               <RequestFacts request={r} />
@@ -189,13 +219,41 @@ export default function RequestDetail() {
       <Modal
         open={confirm?.kind === 'cancel'}
         title="Cancel this request?"
-        description={r.payment_status === 'held' ? `Your ${money(r.accepted_price)} is refunded.` : 'Technicians stop seeing it. You can’t undo this.'}
+        description={
+          ['pending', 'held'].includes(r.payment_status)
+            ? `Your ${money((r.accepted_price ?? r.payment?.amount ?? 0) - (r.payment?.discount ?? 0))} payment is refunded${r.payment?.discount > 0 ? ' and your reward is returned to your account' : ''}.`
+            : 'Technicians stop seeing it. You can’t undo this.'
+        }
         onClose={() => setConfirm(null)}
       >
         <div className="flex justify-end gap-3">
           <button type="button" onClick={() => setConfirm(null)} className={button.secondary}>Keep request</button>
-          <button type="button" disabled={busy} onClick={cancel} className={`${button.primary} bg-danger`}>Cancel request</button>
+          <button type="button" disabled={busy} onClick={cancel} className={button.danger}>Cancel request</button>
         </div>
+      </Modal>
+      <Modal
+        open={confirm?.kind === 'dispute'}
+        title={`Open a dispute on request #${r.service_request_id}?`}
+        description="TechSync staff will review the job and payment, and can refund or release escrow."
+        onClose={() => setConfirm(null)}
+      >
+        <form onSubmit={openDispute} className="flex flex-col gap-3">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">What went wrong? (optional)</span>
+            <textarea
+              rows={3}
+              value={disputeReason}
+              onChange={(e) => setDisputeReason(e.target.value)}
+              placeholder="Describe the issue for TechSync staff…"
+              className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+            />
+          </label>
+          {disputeError && <p role="alert" className="text-sm text-danger">{disputeError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirm(null)} className={button.secondary}>Cancel</button>
+            <button type="submit" disabled={busy} className={button.danger}>{busy ? 'Opening…' : 'Open dispute'}</button>
+          </div>
+        </form>
       </Modal>
     </div>
   )

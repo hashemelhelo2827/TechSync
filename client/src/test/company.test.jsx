@@ -183,10 +183,21 @@ describe('profile', () => {
   })
 
   it('changing what the company does changes its pages', async () => {
-    const user = renderApp('/company/profile', { as: SEED.companyBoth })
-    await user.selectOptions(await screen.findByLabelText('What your company does'), 'technician_only')
+    const user = renderApp('/company/profile', { as: SEED.companyTechniciansOnly })
+    const select = await screen.findByLabelText('What your company does')
+    await user.selectOptions(select, 'both')
+    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    expect(await screen.findByRole('link', { name: 'Inventory' })).toBeInTheDocument()
+    await user.selectOptions(select, 'technician_only')
     await user.click(screen.getByRole('button', { name: 'Save profile' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Inventory' })).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Technicians' })).toBeInTheDocument()
+  })
+
+  it('refuses switching away from selling parts while orders are open', async () => {
+    const user = renderApp('/company/profile', { as: SEED.companyBoth })
+    await user.selectOptions(await screen.findByLabelText('What your company does'), 'technician_only')
+    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    expect(await screen.findByText('Finish or cancel your open orders before switching away from selling parts.')).toBeInTheDocument()
   })
 })

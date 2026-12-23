@@ -158,7 +158,10 @@ export async function updateMyAsset(user, id, body) {
       if (dup.rows[0]) throw conflict('An appliance with this serial number is already registered.', { serial_number: 'Already registered.' });
     }
 
-    const brand = clean(merged.brand) ?? (type === 'vehicle' ? clean(merged.make) : null);
+    const brand = type === 'vehicle'
+      ? ('make' in body ? clean(merged.make) : clean(merged.brand))
+      : clean(merged.brand);
+    const make = type === 'vehicle' ? brand : null;
     const model = clean(merged.model);
     await client.query(
       'UPDATE assets SET brand = $2, model = $3, description = $4 WHERE asset_id = $1',
@@ -171,7 +174,7 @@ export async function updateMyAsset(user, id, body) {
         [
           assetId,
           clean(merged.plate_number),
-          clean(merged.make) ?? brand,
+          make,
           model,
           blank(merged.year) ? null : Number(merged.year),
           clean(merged.fuel_type),
@@ -185,7 +188,6 @@ export async function updateMyAsset(user, id, body) {
       );
     }
 
-    await client.query('SELECT sp_award_points($1, $2, NULL, NULL)', [user.user_id, 'asset_registered']);
     const { rows } = await client.query(`${ASSET_SELECT} WHERE a.asset_id = $1`, [assetId]);
     return { asset: shapeAsset(rows[0]) };
   });

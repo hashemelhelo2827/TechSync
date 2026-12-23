@@ -62,7 +62,7 @@ export const METRIC_LABEL = {
 }
 export const metricLabel = (metric) => METRIC_LABEL[metric] ?? metric.replaceAll('_', ' ')
 
-export const ACCOUNT_LABEL = { customer: 'Customers', technician: 'Technicians', company: 'Companies' }
+export const ACCOUNT_LABEL = { customer: 'Customers', technician: 'Technicians', company: 'Companies', staff: 'Staff' }
 
 // "customers, technicians and companies"
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' })

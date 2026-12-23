@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
 import { Check, Truck } from 'lucide-react'
+import MessageLink from '../../components/domain/MessageLink.jsx'
 import Modal from '../../components/ui/Modal.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
 import Segmented from '../../components/ui/Segmented.jsx'
 import StatusBadge from '../../components/ui/StatusBadge.jsx'
 import Table from '../../components/ui/Table.jsx'
+import Tag from '../../components/ui/Tag.jsx'
 import { button } from '../../components/ui/button.js'
 import { api } from '../../lib/api.js'
 import { isOpenOrder } from '../../lib/company.js'
 import { dateShort, fullName, money, statusLabel } from '../../lib/format.js'
+import { fullAddress } from '../../lib/jobs.js'
 import { useApi } from '../../lib/useApi.js'
 
 // Company functionality 6 / Supplier functionality 6 (report §2.4): orders placed with this company and
@@ -63,9 +66,15 @@ export default function Orders() {
     {
       key: 'buyer', header: 'Buyer', sort: (o) => fullName(o.placed_by),
       cell: (o) => (
-        <div className="whitespace-nowrap">
-          <p>{fullName(o.placed_by)}</p>
-          <p className="text-xs text-muted">{statusLabel(o.placed_by.user_type)}</p>
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <div>
+            <p>{fullName(o.placed_by)}</p>
+            <p className="text-xs text-muted">
+              {o.placed_by?.user_type ? statusLabel(o.placed_by.user_type) : '—'}
+              {o.placed_by?.phone_number ? ` · ${o.placed_by.phone_number}` : ''}
+            </p>
+          </div>
+          {o.placed_by && <MessageLink person={o.placed_by} />}
         </div>
       ),
     },
@@ -79,17 +88,36 @@ export default function Orders() {
     },
     {
       key: 'to', header: 'Deliver to',
-      cell: (o) => <span className="text-[13px] whitespace-nowrap">{[o.location_district, o.location_governorate].filter(Boolean).join(', ')}</span>,
+      cell: (o) => <span className="text-[13px]">{fullAddress(o)}</span>,
     },
     { key: 'total', header: 'Total', align: 'right', sort: (o) => o.total_price, cell: (o) => <span className="whitespace-nowrap">{money(o.total_price)}</span> },
-    { key: 'status', header: 'Status', cell: (o) => <StatusBadge status={o.status} /> },
+    {
+      key: 'status', header: 'Status',
+      cell: (o) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={o.status} />
+          {o.payment_status && (
+            <Tag tone={o.payment_status === 'released' ? 'good' : o.payment_status === 'held' ? 'accent' : o.payment_status === 'pending' ? 'brass' : 'neutral'}>
+              {statusLabel(o.payment_status)}
+            </Tag>
+          )}
+        </div>
+      ),
+    },
     {
       key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right',
       cell: (o) => (
         <div className="flex justify-end gap-2 whitespace-nowrap">
           {o.status === 'placed' && (
             <>
-              <button type="button" disabled={busy === o.order_id} onClick={() => move(o, 'shipped')} className={button.smallPrimary} aria-label={`Mark order ${o.order_id} as shipped`}>
+              <button
+                type="button"
+                disabled={busy === o.order_id || o.payment_status === 'pending'}
+                title={o.payment_status === 'pending' ? 'Waiting for staff payment verification' : undefined}
+                onClick={() => move(o, 'shipped')}
+                className={button.smallPrimary}
+                aria-label={`Mark order ${o.order_id} as shipped`}
+              >
                 <Truck aria-hidden="true" /> Mark shipped
               </button>
               <button type="button" disabled={busy === o.order_id} onClick={() => setConfirmCancel(o)} className={button.small} aria-label={`Cancel order ${o.order_id}`}>
@@ -142,7 +170,7 @@ export default function Orders() {
           <button
             type="button"
             onClick={() => { const o = confirmCancel; setConfirmCancel(null); move(o, 'cancelled') }}
-            className={`${button.primary} bg-danger`}
+            className={button.danger}
           >
             Cancel order
           </button>

@@ -1,6 +1,6 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import BackLink from '../../components/ui/BackLink.jsx'
 import Field, { SelectField } from '../../components/ui/Field.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -29,6 +29,25 @@ export default function NewRequest() {
   const failed = catalog.error ?? profile.error
   if (failed) return <LoadError error={failed} onRetry={() => { catalog.reload(); profile.reload() }} />
   if (catalog.loading || profile.loading) return <Loading label="Loading the form…" />
+  if (profile.data?.technician?.company) {
+    const t = profile.data.technician
+    return (
+      <div className="flex flex-col gap-5">
+        <BackLink to={`/customer/technicians/${t.user_id}`}>{fullName(t)}</BackLink>
+        <section className={`${frame.toolbox} max-w-2xl p-6 sm:p-8`}>
+          <FrameArt kind="toolbox" />
+          <h2 className="text-xl font-semibold tracking-tight">Book through {t.company.company_name}</h2>
+          <p className="mt-2 text-sm text-muted">
+            {t.first_name} works for <strong>{t.company.company_name}</strong>, so bookings go through the company instead of directly to the technician.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link to={`/customer/companies/${t.company.user_id}`} className={button.accent}>Open {t.company.company_name} &amp; book</Link>
+            <Link to="/customer/requests/new" className={button.secondary}>Post an open request</Link>
+          </div>
+        </section>
+      </div>
+    )
+  }
   return <RequestForm catalog={catalog.data} booking={profile.data} slotId={params.get('slot') ?? ''} assets={assets.data?.assets ?? []} />
 }
 

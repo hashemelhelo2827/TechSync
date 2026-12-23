@@ -112,7 +112,13 @@ export default function Payments() {
     },
     { key: 'method', header: 'Method', sort: (p) => p.method, cell: (p) => statusLabel(p.method) },
     { key: 'ref', header: 'Reference', cell: (p) => (p.reference_number ? <span className="font-mono text-xs">{p.reference_number}</span> : <span className="text-muted">—</span>) },
-    { key: 'amount', header: 'Amount', align: 'right', sort: (p) => Number(p.amount), cell: (p) => <span className="tabular-nums">{money(p.amount)}</span> },
+    { key: 'amount', header: 'Amount', align: 'right', sort: (p) => Number(p.amount), cell: (p) => (
+      <span className="flex flex-col items-end tabular-nums">
+        <span>{money(p.amount)}</span>
+        {p.discount > 0 && <span className="text-[11px] text-muted">−{money(p.discount)} reward</span>}
+        {p.bonus > 0 && <span className="text-[11px] text-good">+{money(p.bonus)} bonus</span>}
+      </span>
+    ) },
     {
       key: 'status', header: 'Status', sort: (p) => p.status,
       cell: (p) => (
@@ -146,6 +152,9 @@ export default function Payments() {
 
       <Notice text={notice} />
       {actionErr && <p role="alert" className="text-sm text-danger">{actionErr}</p>}
+      {accountsRes.error && !accountsRes.data && (
+        <LoadError error={accountsRes.error} onRetry={accountsRes.reload} />
+      )}
       {accountsRes.data && (
         <PlatformAccounts
           data={accountsRes.data}

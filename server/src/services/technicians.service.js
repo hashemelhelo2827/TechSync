@@ -41,6 +41,7 @@ const CARD_SELECT = `
     u.bio,
     u.is_verified,
     t.years_of_experience,
+    t.is_active,
     t.rating_cache,
     coalesce(
       (SELECT array_agg(skill ORDER BY skill) FROM technician_skills
@@ -64,10 +65,10 @@ const CARD_SELECT = `
   FROM technicians t
   JOIN users u ON u.user_id = t.user_id
   LEFT JOIN companies comp ON comp.user_id = t.company_id
-  WHERE u.is_active AND t.is_active`;
+  WHERE u.is_active`;
 
 export async function searchTechnicians(filters, db = pool) {
-  const conditions = [];
+  const conditions = ['t.is_active'];
   const values = [];
 
   if (filters.skill) {
@@ -164,7 +165,7 @@ export async function getTechnicianProfile(id, db = pool) {
   return {
     technician: { ...rows[0], qualifications: qualifications.rows[0].qualifications },
     reviews: reviews.rows,
-    slots: slots.rows,
+    slots: rows[0].is_active ? slots.rows : [],
   };
 }
 

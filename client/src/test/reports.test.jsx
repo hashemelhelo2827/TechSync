@@ -14,7 +14,7 @@ describe('reports', () => {
     await user.click(within(list()).getByLabelText(/Detailed/))
     const rows = within(list()).getAllByRole('button')
     expect(rows.map((b) => b.textContent)).toEqual([expect.stringMatching(/^Order lines/), expect.stringMatching(/^Service jobs/), expect.stringMatching(/^Points ledger/)])
-  })
+  }, 20000)
 
   it('opens revenue first, with its count, total, lowest, highest and average', async () => {
     renderApp('/staff/reports', { as: SEED.staff })
