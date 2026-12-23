@@ -1,152 +1,186 @@
+<p align="center">
+  <img src="client/src/assets/brand/techsync-logo.svg" alt="TechSync" width="320" />
+</p>
+
+<p align="center">
+  <a href="https://techsync-mu.vercel.app"><img alt="Live Demo" src="https://img.shields.io/badge/Live_Demo-techsync--mu.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white"></a>
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-%E2%89%A520.19-339933?style=for-the-badge&logo=node.js&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?style=for-the-badge&logo=postgresql&logoColor=white">
+  <img alt="Express" src="https://img.shields.io/badge/Express-5-000000?style=for-the-badge&logo=express&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white">
+</p>
+
 # TechSync
 
-A maintenance-services marketplace (book or post a repair, bid, escrow payment,
-invoice, review) built as a PERN application: **PostgreSQL · Express · React
-(Vite)**. Team 15, Cairo University — Computer Engineering.
+TechSync is a full-stack maintenance-services marketplace where customers book or post repairs, technicians bid for the work, payments are held in escrow until completion, and every job ends with an invoice and a review. It is built as a PERN application — **PostgreSQL, Express 5, React (Vite)** — with four account areas: **Customer, Technician, Company, and Staff**.
 
-Start here, then follow the trail:
+> **Live app:** [techsync-mu.vercel.app](https://techsync-mu.vercel.app)
 
-| Question | Document |
+## Features
+
+- **Customer area** — browse the service catalog, post a request (optionally booking a technician slot), compare bids, pay into escrow, order parts, review completed jobs, and collect points, badges, challenges, and rewards.
+- **Technician area** — publish availability slots, find open requests, place and respond to bids, manage skills and qualifications, start and complete jobs, invoice for work, and track ratings and earnings.
+- **Company area** — manage the company profile, inventory and parts, technicians, orders, sales, reviews, and payout accounts.
+- **Staff and Support area** — manage users and admins, payments, disputes, support tickets, the audit log, catalog items, and the points rule builder (badges, challenges, rewards), plus managerial and detailed reports.
+- **Platform** — JWT authentication with bcrypt password hashing, role-based access for the four account types, SQL-enforced constraints and triggers, nine stored procedures, and eleven report views.
+- **Cross-cutting** — real-time-style notifications bell, chats between customers and technicians, disputes, and a fully seeded demo dataset.
+
+## Database design
+
+TechSync is modeled as **40 relations** with constraints C01–C32, triggers T1–T7, **9 stored procedures**, and **11 report views**. The full column contract, domains, and business rules are in the [Schema & Functionality Report](docs/schema/TechSync_Schema_Functionality_Report.md).
+
+### ER diagram
+
+<img src="docs/schema/images/er-diagram.svg" alt="TechSync ER diagram: entities, relationships, and cardinalities" width="100%" />
+
+### Relational schema
+
+<img src="docs/schema/images/schema-diagram.svg" alt="TechSync relational schema: 40 relations with primary and foreign keys" width="100%" />
+
+The source diagrams are in [`docs/schema/diagrams/`](docs/schema/diagrams/) (`.drawio`); `npm run schema:pdf` renders them into the schema report and ERD PDFs.
+
+## Tech stack
+
+| Layer | Technologies |
 |---|---|
-| What are we building, in what order, and who owns it? | `PLAN.md` (§3 objects, §4 endpoints, §7 waves, §10 lanes) |
-| What is the data model, exactly? | `docs/schema/TechSync_Schema_Functionality_Report.md` (§3.12 column contract, §3.12.2 domains, §7 rules) |
-| How does the backend work and why? | `docs/backend/ARCHITECTURE.md` |
-| What does the API promise the client? | `docs/api/CONTRACT.md` (**Confirmed** sections are binding) |
-| Why was each choice made? | `DECISIONS.md` (append-only) |
-| Who did what? | `WORKLOAD.md` |
+| **Frontend** | React 19, Vite 8, React Router 7, Tailwind CSS 4, Recharts, React Hook Form + Zod, MSW (fake API for offline UI development) |
+| **Backend** | Node.js ≥ 20.19, Express 5, `pg`, `bcryptjs`, `jsonwebtoken`, Zod |
+| **Database** | PostgreSQL 16+ — 40 relations, constraints C01–C32, triggers T1–T7, 9 `sp_*` stored procedures, 11 report views |
+| **Testing** | Node `node:test` + Supertest, Vitest + Testing Library, SQL assertion suites, browser and API parity E2E scripts |
+| **Deployment** | Vercel Services (`vercel.json`) with managed PostgreSQL (Neon) over `DATABASE_URL` |
 
-The working rules for every contributor (and agent) are in `AGENTS.md` — read
-it before touching anything. In short: the documents above are the source of
-truth, code that disagrees with them is a bug, and every change updates the
-documents in the same pull request.
+## Project structure
 
-## Prerequisites
+```text
+TechSync/
+├── client/          React + Vite SPA (customer, technician, company, staff areas; MSW fake API)
+├── server/          Express 5 API (routes, services, validators, tests)
+├── db/              migrations, reference and demo seeds, runners, SQL test suites
+├── e2e/             browser-driven money spine, page walk, and fake-API parity checks
+├── docs/            schema report, API contract, backend architecture, diagrams
+├── vercel.json      Vercel Services configuration (frontend + backend)
+└── package.json     root scripts for db, tests, dev, e2e, and schema builds
+```
 
-- Node.js ≥ 20.19 (the server loads the root `.env` with `process.loadEnvFile`)
-- PostgreSQL 16+ (developed and verified on 18.7; nothing used needs more than 16)
+## Getting started
+
+### Prerequisites
+
+- Node.js ≥ 20.19
+- PostgreSQL 16+
 - npm
 
-## Setup
+### Setup
 
 ```powershell
-# once, as a PostgreSQL superuser (role can be any name; .env carries it)
+# Create the role and both databases (password is whatever .env carries)
 psql -U postgres -c "CREATE ROLE techsync LOGIN PASSWORD '...';"
 psql -U postgres -c "CREATE DATABASE techsync_dev  OWNER techsync;"
 psql -U postgres -c "CREATE DATABASE techsync_test OWNER techsync;"
 
 copy .env.example .env        # fill in PGPASSWORD, JWT_SECRET (>= 32 chars), DEMO_PASSWORD
 
-npm install                   # root: pg + bcryptjs for the db runners
-npm --prefix server install   # server dependencies
-npm --prefix client install   # client dependencies
+npm install                   # root tooling and db runners
+npm --prefix server install   # API dependencies
+npm --prefix client install   # SPA dependencies
 
-npm run db:create             # both databases exist and are reachable
-npm run db:reset              # drop dev schema -> migrate 001..018 -> reference seed
-npm test                      # docs invariants + SQL suites + API suite
-npm run dev                   # API on http://localhost:4000  (check /health)
+npm run db:create             # verify both databases are reachable
+npm run db:reset              # migrate 001..025 and load reference + demo seeds
+npm test                      # document invariants + SQL suites + API suites
+npm run dev                   # API on http://localhost:4000  (GET /health)
 npm --prefix client run dev   # client on http://localhost:5173
 ```
 
-The client runs against its MSW fake API by default (`client/src/mocks/`).
-To point it at the real server, set `VITE_API_MOCKS=off` and the API URL in
-`client/.env.local` (see `docs/api/BACKEND_HANDOFF.md`).
+The client runs against its MSW fake API by default. To point it at the real server, create `client/.env.local`:
 
-## Environment
+```env
+VITE_API_MOCKS=off
+VITE_API_URL=http://localhost:4000
+```
 
-One `.env` at the repository root serves the server and the `db/scripts`
-runners (`.env.example` documents every key; `.env` is gitignored and holds
-secrets — never commit it, never paste it into a pull request).
+### Demo accounts
+
+The demo seed creates one sign-in account per area. Every demo account uses the password in `DEMO_PASSWORD`, hashed at seed time — no password is stored in the repository.
+
+| Area | Email |
+|---|---|
+| Customer | `mariam.elsayed@techsync.test` |
+| Technician | `ahmed.mostafa@techsync.test` |
+| Company | `hany@deltaautocare.test` |
+| Staff (admin) | `nour.hassan@techsync.test` |
+
+## Environment variables
+
+One `.env` at the repository root serves the API and the `db/scripts` runners. See `.env.example` for every key; `.env` is gitignored and must never be committed.
 
 | Key | Purpose |
 |---|---|
-| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | PostgreSQL connection |
-| `PGDATABASE` / `PGDATABASE_TEST` | dev database / the database the suites rebuild |
-| `PORT` | API port (4000) |
-| `JWT_SECRET`, `JWT_EXPIRES_IN`, `BCRYPT_ROUNDS` | auth |
-| `DEMO_PASSWORD` | hashed at seed time for every demo account; never stored in the repo |
-| `CLIENT_ORIGIN` | comma-separated CORS allowlist; unset = `http://localhost:5173` only |
+| `DATABASE_URL` | Hosted PostgreSQL connection string (alternative to `PGHOST`–`PGDATABASE`) |
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Local PostgreSQL connection |
+| `PGDATABASE_TEST` | Database rebuilt by `npm run db:test`; never the dev database |
+| `PORT` | API port (default `4000`) |
+| `NODE_ENV` | `development`, `test`, or `production` |
+| `CLIENT_ORIGIN` | Comma-separated CORS allowlist (defaults to `http://localhost:5173`) |
+| `JWT_SECRET`, `JWT_EXPIRES_IN`, `BCRYPT_ROUNDS` | Authentication and password hashing |
+| `DEMO_PASSWORD` | Password for every demo account, hashed at seed time |
 
-## Commands
+## Scripts
 
-| Command | Does |
+| Command | What it does |
 |---|---|
-| `npm run check` | document invariants: 40 relations in the report, C01–C32, T1–T7, nine procedures, migration numbering, unique decision ids |
-| `npm run db:create` | verify both databases exist |
-| `npm run db:migrate` | apply pending `db/migrations/*.sql` (tracked in `techsync_meta`, not `public`) |
-| `npm run db:seed` | load `db/seed/*.sql`, then `db/seed/demo.mjs` if present (see `ARCHITECTURE.md` §10) |
-| `npm run db:reset` | drop + migrate + seed the dev database — the demo rehearsal |
-| `npm run db:test` | rebuild `techsync_test` and run every `db/tests/*.test.sql` in a rollback |
-| `npm run server:test` | API suites (`node --test` + supertest) against `techsync_test` |
-| `npm test` | all three layers, in order |
-| `npm run dev` / `npm start` | the API (watch mode / plain) |
-| `npm run e2e` | the money spine clicked through the client against the running API (`e2e/money-spine.mjs`) |
-| `npm run e2e:walk` | every page of each demo account's area, read-only, against the running API |
-| `npm run e2e:parity` | the same requests to the fake API and the server, answers compared |
-| `npm run schema:pdf` | the Database Schema Report and the ER diagram as PDFs in `TechSync_Schema/` (not committed), with the diagrams rendered from `docs/schema/diagrams/*.drawio`: needs Edge or Chrome (`docs/schema/build/`, D-108, D-109) |
-| `npm run schema:diagrams` | regenerates the `.drawio` diagrams from the ER model and the dev database, overwriting hand edits; tidy them in VS Code's Draw.io Integration extension, then run `schema:pdf` (D-109) |
+| `npm run check` | Verify document invariants (40 relations, C01–C32, T1–T7, 9 procedures, unique decision IDs) |
+| `npm run db:create` | Verify both databases exist |
+| `npm run db:migrate` | Apply pending `db/migrations/*.sql` |
+| `npm run db:seed` | Load reference seed and demo seed |
+| `npm run db:reset` | Drop, migrate, and seed the dev database |
+| `npm run db:test` | Rebuild `techsync_test` and run every SQL test suite in a rollback |
+| `npm run server:test` | Run the API test suites against `techsync_test` |
+| `npm test` | Run document checks, SQL suites, and API suites in order |
+| `npm run dev` / `npm start` | Start the API in watch mode / plain mode |
+| `npm run e2e` | Drive the money spine through the client against the running API |
+| `npm run e2e:walk` | Visit every page of each demo area against the running API |
+| `npm run e2e:parity` | Compare fake API and real server responses request by request |
+| `npm run schema:pdf` | Build the schema report and ER diagram PDFs into `TechSync_Schema/` |
+| `npm run schema:diagrams` | Regenerate the `.drawio` diagrams from the ER model |
+| `npm --prefix client run build` | Production build of the SPA |
+| `npm --prefix client test` | Run the Vitest client test suite |
+| `npm --prefix client run lint` | Lint the client with Oxlint |
 
-## Accounts and the demo
+## Testing
 
-There is exactly one account type set (report §5 item 14): **customer,
-technician, company, staff** (admin/support are staff roles). Sign up through
-`/auth/register` (staff accounts are created by an admin via
-`POST /staff/admins`, never self-registered). The first administrator is
-seeded by the demo seed; every later admin goes through `sp_create_admin`.
+```bash
+npm test                      # invariants + SQL suites + API suites
+npm --prefix client test      # client component and page tests
+```
 
-The demo business seed (`db/seed/demo.mjs`, D-097) loads the fake API's own
-demo data, the same people, jobs, orders and chats the client shows with mocks
-on, plus the rows `PLAN.md` §3.4 counts beyond it. Every demo account signs in
-with the password from `DEMO_PASSWORD`, hashed at seed time, so no password
-exists in this repository. The sign-in page's demo accounts are
-`mariam.elsayed@techsync.test` (customer), `ahmed.mostafa@techsync.test`
-(technician), `hany@deltaautocare.test` (company) and
-`nour.hassan@techsync.test` (admin); `karim.adel@techsync.test` and
-`dina.samir@techsync.test` are the support staff.
+The end-to-end scripts need both servers running against the demo seed (`npm run db:reset`, `npm run dev`, then the client with `VITE_API_MOCKS=off`). `E2E_APP_URL` and `E2E_API_URL` point the scripts at other hosts; `BROWSER` selects the browser binary.
 
-## What is implemented
+## Deployment
 
-- **Database**: all 40 relations (migrations `001`–`016`), constraints C01–C32,
-  triggers T1–T7 (`018`), indexes per report §7.4.
-- **Procedures**: all nine `sp_*` (`017`) — the write path for registration,
-  availability, admin creation, points, booking/bid responses, orders and job
-  completion. The points engine (`sp_award_points`) grants badges and pays
-  challenges; points are spent on reward discounts (D-075/D-076).
-- **API (Hashem's lane, 26 endpoints)**: auth + `/me`, catalog, technician
-  search/profiles, the full job loop (post/book → bid → accept → escrow →
-  start → invoice → complete → review), parts and orders, history, stats.
-- **API (Youssef's lane, built by Moaz, D-091–D-096)**: company, staff and
-  support, the points rule builder, chats, points/badges/leaderboard/
-  challenges/rewards, and the reports over the eleven `019` views. Every
-  endpoint of `PLAN.md` §4 is served, and every CONTRACT section is Confirmed.
-  See `docs/backend/ARCHITECTURE.md` §1 for the live table.
-- **Seed**: the reference seed and the demo seed (D-097), which loads the fake
-  API's demo data, so the client looks the same against the server.
-- **Frontend**: complete against the fake API (all four areas); the client
-  follows `CONTRACT.md`, whose **Confirmed** sections the server now answers.
+Production is deployed on **Vercel** at [techsync-mu.vercel.app](https://techsync-mu.vercel.app).
 
-Notifications (D-106, closing Q-014): a bell in the header of every area lists
-what the procedures and the bid endpoint wrote, from `GET /me/notifications`.
-Nothing of `PLAN.md` §4 is left to build. Both graded peer suites exist:
-`server/test/routes.hashem.test.js` (D-098) and
-`server/test/routes.youssef.test.js` (D-103). The end-to-end checks are in
-`e2e/` (D-102).
+- `vercel.json` defines two Vercel Services: `frontend` (`client/`, with SPA fallback) and `backend` (`server/src/vercel.js`, the Express app wrapped as a serverless function).
+- Requests to `/api/*` are rewritten to the backend with the `/api` prefix stripped; every other path serves the SPA.
+- Production environment variables on Vercel: `DATABASE_URL` (Neon PostgreSQL), `JWT_SECRET`, `NODE_ENV=production`, and `VITE_API_URL=/api`.
 
-## Tests
+To deploy the current branch to production:
 
-Three layers (`npm test`): document invariants, SQL assertion suites
-(`db/tests/*.test.sql`, each rolled back), and API suites
-(`server/test/*.test.js`, against `techsync_test` only — they truncate the
-account tables between tests). Per `PLAN.md` §10.3 the graded suite for each
-lane is written by that lane's peer; what is in the repository today is the
-harness plus the lane owner's coverage, which the peer suite extends.
+```bash
+npx vercel --prod
+```
 
-End to end (`e2e/`, D-102; not part of `npm test`, because it needs both servers
-running): `npm run db:reset`, `npm run dev`, then the client with the fake API
-off: `VITE_API_MOCKS=off VITE_API_URL=http://localhost:4000 npm --prefix client run dev`.
-`npm run e2e` then drives headless Edge or Chrome (set `BROWSER` if it is not in
-the default place) through post → bid → accept → escrow → start → invoice →
-complete → review as Mariam and Ahmed, and checks the database afterwards.
-`npm run e2e:walk` opens every page of the four demo areas. `npm run e2e:parity`
-compares the server with the fake API request by request. `E2E_APP_URL` and
-`E2E_API_URL` point the scripts elsewhere. The spine and parity add rows, and
-`npm run db:reset` restores the demo.
+## Documentation
+
+| Question | Document |
+|---|---|
+| Scope, waves, endpoints, and ownership | [`PLAN.md`](PLAN.md) |
+| Data model, column contract, domains, and rules | [`docs/schema/TechSync_Schema_Functionality_Report.md`](docs/schema/TechSync_Schema_Functionality_Report.md) |
+| API request and response contracts | [`docs/api/CONTRACT.md`](docs/api/CONTRACT.md) |
+| Backend structure and request lifecycle | [`docs/backend/ARCHITECTURE.md`](docs/backend/ARCHITECTURE.md) |
+| Why each design choice was made | [`DECISIONS.md`](DECISIONS.md) |
+| Working rules for contributors | [`AGENTS.md`](AGENTS.md) |
+
+---
+
+**Team 15** — Cairo University, Faculty of Engineering, Computer Engineering Department.
