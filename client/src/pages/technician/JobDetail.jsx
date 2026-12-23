@@ -76,9 +76,9 @@ export default function JobDetail() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:items-start">
         <div className="flex flex-col gap-5">
-          {(next || (r.status === 'assigned' && !r.payment)) && (
+          {(next || (r.status === 'assigned' && r.payment?.status !== 'held')) && (
             <Spotlight
-              title={next ? next.label : 'Waiting for payment'}
+              title={next ? next.label : r.payment?.status === 'pending' ? 'Payment awaiting verification' : 'Waiting for payment'}
               action={
                 next?.key === 'start' ? <button type="button" disabled={busy} onClick={() => move('in_progress')} className={button.onSpotlight}>Start the job</button>
                   : next?.key === 'invoice' ? <Link to={`/technician/jobs/${r.service_request_id}/invoice`} className={button.onSpotlight}>Submit invoice</Link>
@@ -86,7 +86,11 @@ export default function JobDetail() {
                       : null
               }
             >
-              {next ? prompt[next.key] : `${r.customer.first_name} hasn't paid into escrow yet. You can start once they have.`}
+              {next
+                ? prompt[next.key]
+                : r.payment?.status === 'pending'
+                  ? `${r.customer.first_name} submitted a transfer reference. You can start once TechSync staff verify it.`
+                  : `${r.customer.first_name} hasn't paid into escrow yet. You can start once they have.`}
             </Spotlight>
           )}
 

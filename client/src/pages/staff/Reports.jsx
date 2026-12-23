@@ -73,7 +73,7 @@ const REPORTS = [
     about: 'How many bids each request draws, what technicians ask, and how many bids win.',
     headline: (d) => [number(d.bids), 'bids'],
     ratio: (d) => ratio(d.accepted, d.bids, 'accepted'),
-    figures: (d) => [['Bids', number(d.bids)], ['Requests with bids', number(d.requests_with_bids)], ['Bids per request', number(d.avg_per_request)], ['Lowest price', or(d.price.min, money)], ['Highest price', or(d.price.max, money)], ['Average price', or(d.price.avg, money)]],
+    figures: (d) => [['Bids', number(d.bids)], ['Requests with bids', number(d.requests_with_bids)], ['Bids per request', or(d.avg_per_request, number)], ['Lowest price', or(d.price.min, money)], ['Highest price', or(d.price.max, money)], ['Average price', or(d.price.avg, money)]],
     charts: (d) => [{
       title: 'Bids per request', rows: d.per_request.map((r) => ({ ...r, label: `#${r.service_request_id} ${r.service}` })), category: 'label', value: 'bids', format: number, layout: 'bars',
       columns: [['Request', (r) => `#${r.service_request_id}`], ['Service', (r) => r.service], ['Bids', (r) => number(r.bids), 'right'], ['Average price', (r) => money(r.avg_price), 'right'], ['Lowest price', (r) => money(r.min_price), 'right']],
@@ -102,11 +102,14 @@ const REPORTS = [
     about: 'Money held until a job or delivery is done, released to the seller, or refunded; and disputes over it.',
     headline: (d) => [moneyWhole(d.by_status.find((s) => s.status === 'held').sum), 'held now'],
     ratio: (d) => ratio(d.by_status.find((s) => s.status === 'released').sum, d.by_status.reduce((s, x) => s + x.sum, 0), 'released'),
-    figures: (d) => [
-      ...d.by_status.filter((s) => s.status !== 'pending').map((s) => [statusLabel(s.status), money(s.sum)]),
-      ['Largest payment', or(Math.max(...d.by_status.map((s) => s.max ?? 0)), money)],
-      ['Disputes', number(d.disputes)], ['Disputes still open', number(d.open_disputes)],
-    ],
+    figures: (d) => {
+      const maxes = d.by_status.map((s) => s.max).filter((v) => v !== null && v !== undefined)
+      return [
+        ...d.by_status.map((s) => [statusLabel(s.status), money(s.sum)]),
+        ['Largest payment', or(maxes.length ? Math.max(...maxes) : null, money)],
+        ['Disputes', number(d.disputes)], ['Disputes still open', number(d.open_disputes)],
+      ]
+    },
     charts: (d) => [{
       title: 'Money by payment status, EGP', rows: d.by_status, category: 'status', value: 'sum', format: money, formatCategory: statusLabel, layout: 'bars',
       columns: [['Status', (r) => statusLabel(r.status)], ['Payments', (r) => number(r.count), 'right'], ['Total', (r) => money(r.sum), 'right'], ['Smallest', (r) => or(r.min, money), 'right'], ['Largest', (r) => or(r.max, money), 'right'], ['Average', (r) => or(r.avg, money), 'right']],
@@ -151,7 +154,7 @@ const REPORTS = [
     measure: ['Line total', money],
     groups: [['company', 'Company'], ['part', 'Part'], ['status', 'Order status']],
     groupLabel: { status: statusLabel },
-    rowKey: (r) => `${r.order_id}-${r.part}`,
+    rowKey: (r) => `${r.order_id}-${r.company}-${r.part}-${r.qty}-${r.unit_price_at_order}`,
     initialSort: { key: 'date', dir: 'desc' },
     columns: [
       ['order', 'Order', (r) => `#${r.order_id}`, (r) => r.order_id],
@@ -393,9 +396,9 @@ function Detailed({ report, query }) {
     { key: 'group', header: groupName, cell: (g) => label(g.group), sort: (g) => String(g.group) },
     { key: 'rows', header: 'Rows', align: 'right', cell: (g) => number(g.rows), sort: (g) => g.rows },
     { key: 'sum', header: 'Total', align: 'right', cell: (g) => or(g.count ? g.sum : null, measure), sort: (g) => g.sum },
-    { key: 'avg', header: 'Average', align: 'right', cell: (g) => or(g.avg, measure), sort: (g) => g.avg ?? 0 },
-    { key: 'min', header: 'Lowest', align: 'right', cell: (g) => or(g.min, measure), sort: (g) => g.min ?? 0 },
-    { key: 'max', header: 'Highest', align: 'right', cell: (g) => or(g.max, measure), sort: (g) => g.max ?? 0 },
+    { key: 'avg', header: 'Average', align: 'right', cell: (g) => or(g.avg, measure), sort: (g) => g.avg ?? -Infinity },
+    { key: 'min', header: 'Lowest', align: 'right', cell: (g) => or(g.min, measure), sort: (g) => g.min ?? -Infinity },
+    { key: 'max', header: 'Highest', align: 'right', cell: (g) => or(g.max, measure), sort: (g) => g.max ?? -Infinity },
   ]
   const rowColumns = report.columns.map(([key, header, cell, sort, align]) => ({ key, header, cell, sort, align }))
 

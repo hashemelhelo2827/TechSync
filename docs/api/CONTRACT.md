@@ -261,7 +261,7 @@ trigram index, D-011), `governorate` (exact `users.address_governorate`), `min_r
 Customer functionalities 4 and 5. `{ technician: TechnicianCard & { qualifications: string[] }, reviews:
 [{ review_id, rating, comment, review_date, service_request_id, reviewer: Person }], slots: [{ slot_id,
 start_time, end_time }] }`. `reviews` are those whose subject is this technician, newest first; `slots` are
-the free ones, soonest first. `404` for an unknown id.
+the free ones, soonest first (`[]` while the technician is paused, D-130). `404` for an unknown id.
 
 ### `POST /requests`
 
@@ -391,6 +391,16 @@ context `service_request_id` / `order_id`. **Drafted so far:** a customer's revi
 `422` until their pages are built. Updates `technicians.rating_cache` to the average of the technician's
 reviews. `201 { review }`.
 
+Also drafted (D-133): `company_id` with the `order_id` of a `delivered` order of the caller (or a `service_request_id` served by one of that company's technicians), and `part_id` with the `order_id` that contained it. One review per order and subject (`409`). Awards `review_written`. `customer_id` and `service_id` still answer `422`.
+
+### `POST /disputes`
+
+D-131. Customer and technician accounts. Body `{ payment_id?, request_id?, reason? }`: at least one of the first two, naming the caller's own payment (as payer or payee technician) or request (as customer or its technician); `reason` is at most 500 characters. The missing id is filled in from the other. `404` when it is not theirs; `409` when a dispute over the same payment or request is `open` or `investigating`. `201 { dispute }` in the `GET /staff/disputes` shape; staff are notified (`dispute_opened`).
+
+### `PATCH /orders/:id/cancel`
+
+D-132. The buyer (customer or technician) cancels an order whose status is `placed`. The payment is `refunded`, stock and a used reward redemption are restored, and the company is notified (`order_cancelled`). `404` when the order is not theirs, `422` once it has shipped or is already cancelled. `200 { order }` in the `GET /orders/mine` shape.
+
 ## Account
 
 `PUT /me` serves customers, technicians and staff (D-047, D-073); company accounts edit the same `users` columns with
@@ -402,7 +412,7 @@ technicians only.
 Customer functionalities 1 and 10, Technician 11, Admin 1, Support 8 (D-073). Body: any of `first_name`, `last_name`, `phone_number`,
 `address_governorate`, `address_district`, `address_city`, `address_street`, `bio`; customers also
 `preferred_language` (`en` | `ar`). Names and phone can't be blank; the phone must be unused by another
-account. Email is not changed here. `200 { user: User }` (a customer's `User` carries
+account (digits with optional spaces or dashes, 8 to 20 digits, D-140). Email is not changed here. `200 { user: User }` (a customer's `User` carries
 `preferred_language`). `422 { message, fields }`.
 
 ### `PUT /me/password`
@@ -450,7 +460,7 @@ end after start (§7.1 C07), no overlap with the technician's other slots (C08/C
 Technician functionality 2. `{ technician: { user_id, bio, is_verified, years_of_experience, is_active,
 rating_cache, company_id, pending_company_id, skills: [string], qualifications: [string] } }`. `PUT` takes any
 of `years_of_experience` (integer 0–70), `is_active`, `bio`, `skills`, `qualifications`; the lists replace the
-stored ones, trimmed and without case-insensitive repeats. `200` with the same shape.
+stored ones, trimmed and without case-insensitive repeats. `200` with the same shape. `{ is_active }` alone is a valid body: the profile page sends it when the "Taking new work" switch is flipped (D-130). While `is_active` is false the technician is left out of `GET /technicians`, `POST /requests` with their `slot_id` and `POST /requests/:id/bids` answer `422`.
 
 ### `GET /me/stats`
 
@@ -746,9 +756,9 @@ events, or `null`) and `order` (`{ order_id, status, order_date, company }`, or 
 
 ### `PATCH /staff/disputes/:id`
 
-Body `{ status, resolution }`. Moves (report §3.12.2): `open` → `investigating`, `resolved` or `rejected`;
+Body `{ status, resolution, payment_action? }`. Moves (report §3.12.2): `open` → `investigating`, `resolved` or `rejected`;
 `investigating` → `resolved` or `rejected`. `resolved` and `rejected` need a `resolution` (`422` with
-`fields.resolution`) and set `resolved_at`. Returns `{ dispute }` in the shape above.
+`fields.resolution`) and set `resolved_at`. `payment_action` (`none` default, `refund` or `release`, D-131) moves a `held` payment when the dispute is resolved, writes an audit row and notifies the raiser (`dispute_updated`). Returns `{ dispute }` in the shape above.
 
 ### `GET /support/requests`
 

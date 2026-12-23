@@ -87,6 +87,23 @@ describe('technician: profile and overview', () => {
     expect(screen.getByRole('heading', { name: /What customers say/ })).toBeInTheDocument()
   })
 
+  it('saves the taking-new-work switch immediately without locking out the profile', async () => {
+    const user = renderApp('/technician/profile', { as: SEED.technician })
+    const toggle = await screen.findByRole('switch')
+    expect(toggle).toBeChecked()
+    await user.click(toggle)
+    expect(await screen.findByText('You are paused from new work.')).toBeInTheDocument()
+    expect(screen.getByText('Not taking work')).toBeInTheDocument()
+    await user.click(toggle)
+    expect(await screen.findByText('You are now taking new work.')).toBeInTheDocument()
+    expect(screen.getByText('Taking new work')).toBeInTheDocument()
+  })
+
+  it('loads the technician payments page', async () => {
+    renderApp('/technician/payments', { as: SEED.technician })
+    expect(await screen.findByRole('heading', { name: 'Payments', level: 1 })).toBeInTheDocument()
+  })
+
   it('shows earnings with a table view and what needs the technician', async () => {
     const user = renderApp('/technician', { as: SEED.technician })
     expect(await screen.findByRole('heading', { name: 'Earnings by month' })).toBeInTheDocument()

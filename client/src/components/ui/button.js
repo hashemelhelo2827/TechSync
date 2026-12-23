@@ -5,6 +5,7 @@ const base =
 
 export const button = {
   primary: `${base} cursor-pointer bg-ink text-card`,
+  danger: `${base} cursor-pointer bg-danger text-white hover:brightness-110`,
   secondary: `${base} cursor-pointer border border-line bg-transparent text-ink hover:border-muted`,
   // small outlined link in the header
   ghost:

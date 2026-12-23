@@ -8,12 +8,14 @@ const whole = (what) => z.union([z.string(), z.number()])
   .refine((v) => v !== '', `Enter ${what}.`)
   .refine((v) => /^\d+$/.test(v), 'Enter a whole number, zero or more.')
   .transform(Number)
+  .refine((v) => Number.isSafeInteger(v) && v <= 1_000_000, 'Enter a smaller whole number.')
 
 const price = z.union([z.string(), z.number()])
   .transform((v) => String(v).trim())
   .refine((v) => v !== '', 'Enter a price.')
   .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, 'Enter a price above zero, like 250 or 249.50.')
   .transform(Number)
+  .refine((v) => Number.isFinite(v) && v <= 10_000_000, 'Enter a smaller price.')
 
 const optionalText = z.string().trim().optional()
 
@@ -42,7 +44,7 @@ export const profileSchema = z.object({
   company_type: z.enum(['technician_only', 'supplier_only', 'both'], { error: 'Choose what your company does.' }),
   registration_number: required('the commercial registration number'),
   tax_number: required('the tax number'),
-  website: z.union([z.literal(''), z.url({ error: 'Enter a full address, like https://example.com.' })]).optional(),
+  website: z.string().trim().pipe(z.union([z.literal(''), z.url({ error: 'Enter a full address, like https://example.com.' })])).optional(),
   business_category: optionalText,
   owner_first_name: required("the owner's first name"),
   owner_last_name: required("the owner's last name"),

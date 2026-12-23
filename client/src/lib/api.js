@@ -27,6 +27,11 @@ export class ApiError extends Error {
   }
 }
 
+let unauthorizedHandler = null
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = fn
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' }
   const token = session.get()
@@ -49,6 +54,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/login') && token) {
+      session.set(null)
+      unauthorizedHandler?.()
+    }
     throw new ApiError(res.status, data?.error?.message ?? `The server answered ${res.status}. Try again.`, data?.error?.fields)
   }
   return data

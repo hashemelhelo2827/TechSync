@@ -56,7 +56,18 @@ function ProfileForm({ company }) {
       const { company: next } = await api('/companies/me', { method: 'PUT', body: values })
       reset(pick(next))
       // The shell shows the company name and gates pages by company_type (lib/roles.js).
-      updateUser({ company_name: next.company_name, company_type: next.company_type, first_name: next.first_name, last_name: next.last_name })
+      updateUser({
+        company_name: next.company_name,
+        company_type: next.company_type,
+        first_name: next.first_name,
+        last_name: next.last_name,
+        phone_number: next.phone_number,
+        address_governorate: next.address_governorate,
+        address_city: next.address_city,
+        address_district: next.address_district,
+        address_street: next.address_street,
+        bio: next.bio,
+      })
       setSaved('Your profile is saved.')
     } catch (e) {
       const fields = Object.entries(e.fields ?? {}).filter(([k]) => FIELDS.includes(k))
@@ -102,16 +113,16 @@ function ProfileForm({ company }) {
           <Field label="First name" autoComplete="given-name" error={err('first_name')} {...register('first_name')} />
           <Field label="Last name" autoComplete="family-name" error={err('last_name')} {...register('last_name')} />
           <Field label="Phone" type="tel" autoComplete="tel" error={err('phone_number')} {...register('phone_number')} />
-          <Field label="Email" type="email" value={company.email} readOnly disabled hint="Change it in Settings." />
+          <Field label="Email" type="email" value={company.email} readOnly disabled hint="Email cannot be changed here." />
         </div>
       </Section>
 
       <Section title="Address" note="Where your company is based.">
         <div className="grid gap-x-4 sm:grid-cols-2">
-          <SelectField label="Governorate" options={GOVERNORATES.map((g) => ({ value: g, label: g }))} placeholder="Choose a governorate" {...register('address_governorate')} />
-          <Field label="City" autoComplete="address-level2" {...register('address_city')} />
-          <Field label="District" {...register('address_district')} />
-          <Field label="Street and building" autoComplete="street-address" {...register('address_street')} />
+          <SelectField label="Governorate" options={GOVERNORATES.map((g) => ({ value: g, label: g }))} placeholder="Choose a governorate" error={err('address_governorate')} {...register('address_governorate')} />
+          <Field label="City" autoComplete="address-level2" error={err('address_city')} {...register('address_city')} />
+          <Field label="District" error={err('address_district')} {...register('address_district')} />
+          <Field label="Street and building" autoComplete="street-address" error={err('address_street')} {...register('address_street')} />
         </div>
       </Section>
 

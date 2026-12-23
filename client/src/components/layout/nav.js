@@ -37,6 +37,7 @@ export const NAV = {
     { path: 'availability', label: 'Availability', Icon: CalendarClock, covers: 'Technician functionality 3' },
     { path: 'parts', label: 'Parts catalog', Icon: Boxes, covers: 'Technician functionalities 7 and 8' },
     { path: 'orders', label: 'Orders', Icon: Package, covers: 'Technician functionality 8' },
+    { path: 'payments', label: 'Payments', Icon: Wallet, covers: 'Escrow payouts and parts orders (GET /payments/mine)' },
     messages,
     myTickets,
     points('Technician functionalities 10 and 12'),

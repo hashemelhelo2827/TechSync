@@ -182,10 +182,10 @@ export default function AppLayout({ area }) {
             </Link>
           </div>
 
-          <div className="flex w-19 flex-col">
+          <div className="flex min-h-0 w-19 flex-1 flex-col">
             <RailCap />
-            <div className="-my-px flex flex-col items-center bg-rail py-2">
-              <nav aria-label={`${AREA_LABELS[area]} pages`}>
+            <div className="-my-px flex min-h-0 flex-1 flex-col items-center bg-rail py-2">
+              <nav aria-label={`${AREA_LABELS[area]} pages`} className="min-h-0 flex-1 overflow-y-auto">
                 <ul className="flex flex-col gap-2 [@media(max-height:940px)]:gap-1">
                   {items.map((item) => (
                     <li key={item.path}>

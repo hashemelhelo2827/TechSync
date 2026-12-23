@@ -14,10 +14,17 @@ const max = (xs) => (xs.length ? Math.max(...xs) : null)
 const stats = (xs) => ({ count: xs.length, sum: round(sum(xs)), min: round(min(xs)), max: round(max(xs)), avg: round(avg(xs)) })
 const countBy = (rows, key) => Object.entries(rows.reduce((m, r) => ({ ...m, [key(r)]: (m[key(r)] ?? 0) + 1 }), {}))
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const isDay = (v) => typeof v === 'string' && DAY.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
+
 function range(url) {
   const from = url.searchParams.get('from')
   const to = url.searchParams.get('to')
-  return (iso) => (!from || iso.slice(0, 10) >= from) && (!to || iso.slice(0, 10) <= to)
+  const fields = {}
+  if (from && !isDay(from)) fields.from = 'Use a day as YYYY-MM-DD.'
+  if (to && !isDay(to)) fields.to = 'Use a day as YYYY-MM-DD.'
+  if (Object.keys(fields).length) return { error: fail(422, 'Check the dates.', fields) }
+  return { inRange: (iso) => (!from || iso.slice(0, 10) >= from) && (!to || iso.slice(0, 10) <= to) }
 }
 
 const name = (t, id) => {
@@ -36,7 +43,7 @@ function revenue(t, inRange) {
   for (const p of paid) {
     const m = (months[p.created_at.slice(0, 7)] ??= { month: p.created_at.slice(0, 7), count: 0, sum: 0 })
     m.count += 1
-    m.sum += p.amount
+    m.sum = round(m.sum + p.amount)
   }
   return {
     ...stats(paid.map((p) => p.amount)),
@@ -50,10 +57,11 @@ function jobs(t, inRange) {
   const reqs = t.service_requests.filter((r) => inRange(r.created_at))
   const hours = reqs.filter((r) => r.status === 'completed').map((r) => {
     const ev = t.request_events.filter((e) => e.request_id === r.service_request_id)
-    const opened = ev.find((e) => e.status === 'open').happened_at
-    const done = ev.find((e) => e.status === 'completed').happened_at
+    const opened = ev.find((e) => e.status === 'open')?.happened_at
+    const done = ev.find((e) => e.status === 'completed')?.happened_at
+    if (!opened || !done) return null
     return (new Date(done) - new Date(opened)) / 3600_000
-  })
+  }).filter((v) => v !== null)
   const STATUSES = ['open', 'assigned', 'in_progress', 'completed', 'cancelled'] // report §3.12.2
   return {
     total: reqs.length,
@@ -88,7 +96,7 @@ function bids(t, inRange) {
   return {
     bids: rows.length,
     requests_with_bids: perRequest.length,
-    avg_per_request: round(rows.length / (perRequest.length || 1), 1),
+    avg_per_request: perRequest.length ? round(rows.length / perRequest.length, 1) : null,
     price: stats(rows.map((b) => b.proposed_price)),
     accepted,
     acceptance_rate: rows.length ? round(accepted / rows.length, 3) : null,
@@ -149,7 +157,7 @@ function tiers(t, inRange) {
   const holders = [...new Set(rows.map((l) => l.user_id))]
   const lifetime = holders.map((id) => sum(rows.filter((l) => l.user_id === id).map((l) => l.delta)))
   const ladder = [...t.tiers].sort((a, b) => a.min_lifetime_points - b.min_lifetime_points)
-  const tierOf = (pts) => ladder.filter((x) => pts >= x.min_lifetime_points).at(-1).tier_name
+  const tierOf = (pts) => ladder.filter((x) => pts >= x.min_lifetime_points).at(-1)?.tier_name ?? null
   return {
     users: holders.length,
     lifetime: stats(lifetime),
@@ -231,7 +239,8 @@ export const reportHandlers = [
     const denied = staffOnly(request)
     if (denied) return denied
     const t = db()
-    const inRange = range(new URL(request.url))
+    const { inRange, error } = range(new URL(request.url))
+    if (error) return error
     const managerial = Object.fromEntries(Object.entries(MANAGERIAL).map(([k, f]) => [k, f(t, inRange)]))
     const lines = orderLines(t, inRange)
     const jobRows = serviceJobs(t, inRange)
@@ -252,7 +261,9 @@ export const reportHandlers = [
     if (denied) return denied
     const report = MANAGERIAL[params.key]
     if (!report) return fail(404, 'There is no report with that name.')
-    return HttpResponse.json(report(db(), range(new URL(request.url))))
+    const { inRange, error } = range(new URL(request.url))
+    if (error) return error
+    return HttpResponse.json(report(db(), inRange))
   }),
 
   http.get('*/reports/detailed/:key', async ({ request, params }) => {
@@ -262,7 +273,9 @@ export const reportHandlers = [
     const report = DETAILED[params.key]
     if (!report) return fail(404, 'There is no report with that name.')
     const url = new URL(request.url)
-    const rows = report.rows(db(), range(url))
+    const { inRange, error } = range(url)
+    if (error) return error
+    const rows = report.rows(db(), inRange)
     const by = url.searchParams.get('group_by')
     if (!by) return HttpResponse.json({ rows })
     if (!report.groups[by]) return fail(422, `This report can be grouped by ${Object.keys(report.groups).join(', ')}.`, { group_by: 'Not a column of this report.' })

@@ -1,4 +1,4 @@
-import { CalendarClock, Flag, MapPin, Wallet, Wrench } from 'lucide-react'
+import { CalendarClock, Car, Flag, MapPin, Wallet, Wrench } from 'lucide-react'
 import StatusBadge from '../ui/StatusBadge.jsx'
 import Tag from '../ui/Tag.jsx'
 import { date, money, statusLabel } from '../../lib/format.js'
@@ -24,6 +24,7 @@ export function RequestHeading({ request: r, children }) {
 export default function RequestFacts({ request: r }) {
   const facts = [
     [Wrench, 'Service', r.service.name],
+    r.asset && [Car, r.asset.asset_type === 'vehicle' ? 'Vehicle' : 'Appliance', r.asset.label],
     [Flag, 'Priority', statusLabel(r.priority_level)],
     [Wallet, 'Budget', r.budget ? money(r.budget) : 'Not given'],
     [MapPin, 'Where', r.location_street ? fullAddress(r) : where(r)],

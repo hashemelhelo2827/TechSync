@@ -3,7 +3,8 @@ import { notify } from '../notifications.js'
 import { db, nextId, save } from '../db.js'
 import { blank, clean, currentUserId, fail, trgmMatch } from './http.js'
 import { buyerOrder } from './account.js'
-import { spendRedemption, usableRedemption } from '../rewards.js'
+import { returnRedemption, spendRedemption, usableRedemption } from '../rewards.js'
+import { reassignCompanyTechnicianJobsMock } from './company.js'
 import { serviceOf, technicianIdOf } from './jobs.js'
 
 // Fake Technician endpoints beyond the job loop (PLAN.md §4 "Technician"; DECISIONS D-047): availability
@@ -190,6 +191,7 @@ export const technicianHandlers = [
     tech.company_id = null
     tech.pending_company_id = null
     if (prevCompanyId != null) {
+      reassignCompanyTechnicianJobsMock(t, prevCompanyId, id)
       const u = t.users.find((x) => x.user_id === id)
       const techName = u ? `${u.first_name} ${u.last_name}`.trim() : 'A technician'
       notify(t, prevCompanyId, 'technician_left_company', { technician_id: id, technician_name: techName })
@@ -238,7 +240,11 @@ export const technicianHandlers = [
     if (error) return error
     const q = new URL(request.url).searchParams.get('q')?.trim().toLowerCase()
     const items = t.company_parts
-      .filter((cp) => cp.is_listed && SELLS.includes(t.companies.find((c) => c.user_id === cp.company_id).company_type))
+      .filter((cp) => {
+        const comp = t.companies.find((c) => c.user_id === cp.company_id)
+        const u = t.users.find((x) => x.user_id === cp.company_id)
+        return cp.is_listed && comp && u?.is_active && SELLS.includes(comp.company_type)
+      })
       .map((cp) => {
         const part = t.parts.find((p) => p.part_id === cp.part_id)
         const company = t.companies.find((c) => c.user_id === cp.company_id)
@@ -258,7 +264,8 @@ export const technicianHandlers = [
     if (error) return error
     const body = await request.json()
     const company = t.companies.find((c) => c.user_id === Number(body.company_id))
-    if (!company || !SELLS.includes(company.company_type)) return fail(422, "That company doesn't sell parts.")
+    const compUser = company && t.users.find((u) => u.user_id === company.user_id && u.is_active)
+    if (!company || !compUser || !SELLS.includes(company.company_type)) return fail(422, "That company doesn't sell parts.")
     const lines = Array.isArray(body.items) ? body.items : []
     if (!lines.length) return fail(422, 'Add at least one part.')
     const fields = {}
@@ -270,8 +277,12 @@ export const technicianHandlers = [
     if (message) fields.redemption_id = message
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
     const rows = []
+    const seenParts = new Set()
     for (const line of lines) {
-      const row = t.company_parts.find((cp) => cp.company_id === company.user_id && cp.part_id === Number(line.part_id) && cp.is_listed)
+      const partId = Number(line.part_id)
+      if (seenParts.has(partId)) return fail(422, 'Each part can only appear once per order.')
+      seenParts.add(partId)
+      const row = t.company_parts.find((cp) => cp.company_id === company.user_id && cp.part_id === partId && cp.is_listed)
       const qty = Number(line.qty)
       const name = t.parts.find((p) => p.part_id === Number(line.part_id))?.name ?? 'A part'
       if (!row) return fail(422, `${name} isn't sold by ${company.company_name}.`)
@@ -308,5 +319,28 @@ export const technicianHandlers = [
     }
     save()
     return HttpResponse.json({ order: buyerOrder(t, order) }, { status: 201 })
+  }),
+
+  // Buyer cancels their own `placed` order: refunds payment, restores redemption & stock, notifies company.
+  http.patch('*/orders/:id/cancel', async ({ request, params }) => {
+    await delay()
+    const { error, t, id } = me(request, 'buyer')
+    if (error) return error
+    const order = t.orders.find((o) => o.order_id === Number(params.id) && o.placed_by_user_id === id)
+    if (!order) return fail(404, 'No order with that number.')
+    if (order.status !== 'placed') return fail(422, 'Only orders that have not shipped yet can be cancelled.')
+    for (const item of t.order_items.filter((i) => i.order_id === order.order_id)) {
+      const cp = t.company_parts.find((x) => x.company_id === order.company_id && x.part_id === item.part_id)
+      if (cp) cp.stock_qty += item.qty
+    }
+    const payment = t.payments.find((p) => p.order_id === order.order_id && ['pending', 'held'].includes(p.status))
+    if (payment) {
+      payment.status = 'refunded'
+      returnRedemption(t, payment)
+    }
+    order.status = 'cancelled'
+    notify(t, order.company_id, 'order_cancelled', { order_id: order.order_id })
+    save()
+    return HttpResponse.json({ order: buyerOrder(t, order) })
   }),
 ]

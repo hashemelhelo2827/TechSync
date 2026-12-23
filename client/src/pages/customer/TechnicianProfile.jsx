@@ -51,7 +51,7 @@ export default function TechnicianProfile() {
                 <p className="text-sm text-muted">
                   {t.company ? (
                     <>Works for <Link to={`/customer/companies/${t.company.user_id}`} className="font-medium text-ink underline underline-offset-2 hover:no-underline">{t.company.company_name}</Link></>
-                  ) : 'Freelance'}, based in {t.address_governorate}
+                  ) : 'Freelance'}{t.address_governorate ? `, based in ${t.address_governorate}` : ''}
                 </p>
                 {!t.is_verified && <p className="mt-1 text-[13px] text-muted">TechSync hasn't checked this technician's qualifications yet.</p>}
               </div>
@@ -107,7 +107,19 @@ export default function TechnicianProfile() {
           </section>
         </div>
 
-        {t.company ? <CompanyRedirectPanel technician={t} /> : <BookingPanel technician={t} slots={slots} />}
+        {t.company ? (
+          <CompanyRedirectPanel technician={t} />
+        ) : t.is_active === false ? (
+          <section aria-labelledby="book-title" className={`${frame.tower} is-deep p-6 lg:sticky lg:top-6`}>
+            <FrameArt kind="tower" />
+            <h2 id="book-title" className="text-[15px] font-semibold">Not taking new work right now</h2>
+            <p className="mt-1.5 text-[13px] text-muted">
+              {t.first_name} has paused direct bookings for the moment. <Link to="/customer/requests/new" className="font-semibold text-ink underline underline-offset-2">Post a request</Link> or browse other technicians.
+            </p>
+          </section>
+        ) : (
+          <BookingPanel technician={t} slots={slots} />
+        )}
       </div>
     </div>
   )
@@ -147,13 +159,28 @@ function CompanyRedirectPanel({ technician: t }) {
 }
 
 function BookingPanel({ technician: t, slots }) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    d.setDate(d.getDate() + i + 1)
-    const key = dayKey(d)
-    return { key, when: d, weekday: weekdayOf.format(d), date: d.getDate(), count: slots.filter((s) => dayKey(s.start_time) === key).length }
-  })
+  const days = (() => {
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date()
+      d.setHours(0, 0, 0, 0)
+      d.setDate(d.getDate() + i)
+      const key = dayKey(d)
+      return { key, when: d, weekday: weekdayOf.format(d), date: d.getDate(), count: slots.filter((s) => dayKey(s.start_time) === key).length }
+    })
+    if (week.some((d) => d.count > 0) || slots.length === 0) return week
+    const seen = new Set()
+    const future = []
+    for (const s of slots) {
+      const d = new Date(s.start_time)
+      d.setHours(0, 0, 0, 0)
+      const key = dayKey(d)
+      if (seen.has(key)) continue
+      seen.add(key)
+      future.push({ key, when: d, weekday: weekdayOf.format(d), date: d.getDate(), count: slots.filter((x) => dayKey(x.start_time) === key).length })
+      if (future.length >= 7) break
+    }
+    return future
+  })()
   const [chosen, setChosen] = useState(() => days.find((d) => d.count)?.key ?? days[0].key)
   const day = days.find((d) => d.key === chosen)
   const list = slots.filter((s) => dayKey(s.start_time) === chosen)

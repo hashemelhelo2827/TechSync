@@ -52,7 +52,12 @@ function steps(d) {
   if (d.payment) out.push({ label: `${money(d.payment.amount)} paid by ${d.payment.method}, now ${d.payment.status}`, at: d.payment.created_at })
   if (d.request) d.request.events.filter((e) => e.status !== 'open').forEach((e) => out.push({ label: `Job ${statusLabel(e.status).toLowerCase()}`, at: e.happened_at }))
   if (d.order && d.order.status !== 'placed') out.push({ label: `Order ${d.order.status}`, at: null })
-  out.sort((a, b) => (a.at && b.at ? a.at.localeCompare(b.at) : 0))
+  out.sort((a, b) => {
+    if (a.at && b.at) return a.at.localeCompare(b.at)
+    if (a.at) return -1
+    if (b.at) return 1
+    return 0
+  })
   out.push({ label: `Dispute raised by ${displayName(d.raised_by)}`, at: null, mark: true })
   if (d.status !== 'open') out.push({ label: d.status === 'investigating' ? 'Staff are investigating' : `${statusLabel(d.status)}: ${d.resolution}`, at: d.resolved_at, mark: true })
   return out
@@ -62,17 +67,26 @@ function DisputeBolt({ dispute: d, onChange }) {
   const titleId = useId()
   const noteId = useId()
   const [note, setNote] = useState('')
+  const [paymentAction, setPaymentAction] = useState('none')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState({ text: '', failed: false })
   const about = d.request ? `${d.request.service}, request #${d.request.service_request_id}` : d.order ? `Order #${d.order.order_id}` : `Payment #${d.payment.payment_id}`
   const against = d.payment?.payee ?? d.order?.company
+  const canRefundPayment = d.payment && ['pending', 'held'].includes(d.payment.status)
+  const canReleasePayment = d.payment && d.payment.status === 'held'
 
   const move = async (status) => {
     setBusy(true)
     try {
-      const { dispute } = await api(`/staff/disputes/${d.dispute_id}`, { method: 'PATCH', body: { status, resolution: note } })
+      const { dispute } = await api(`/staff/disputes/${d.dispute_id}`, {
+        method: 'PATCH',
+        body: { status, resolution: note, payment_action: status === 'investigating' ? 'none' : paymentAction },
+      })
       onChange(dispute)
-      setNote('')
+      if (status !== 'investigating') {
+        setNote('')
+        setPaymentAction('none')
+      }
       setNotice({ text: status === 'investigating' ? 'Marked as being investigated.' : `Dispute ${status}.`, failed: false })
     } catch (e) {
       setNotice({ text: e.message, failed: true })
@@ -109,6 +123,26 @@ function DisputeBolt({ dispute: d, onChange }) {
             <label htmlFor={noteId} className="text-[13px] font-medium">What was decided</label>
             <textarea id={noteId} rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: refunded in full, the part never arrived."
               className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink" />
+            {(canRefundPayment || canReleasePayment) && (
+              <div className="flex flex-wrap gap-3 text-xs">
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input type="radio" name={`pay-${d.dispute_id}`} checked={paymentAction === 'none'} onChange={() => setPaymentAction('none')} className="accent-[var(--accent)]" />
+                  Leave escrow unchanged
+                </label>
+                {canRefundPayment && (
+                  <label className="flex cursor-pointer items-center gap-1.5">
+                    <input type="radio" name={`pay-${d.dispute_id}`} checked={paymentAction === 'refund'} onChange={() => setPaymentAction('refund')} className="accent-[var(--accent)]" />
+                    Refund payment
+                  </label>
+                )}
+                {canReleasePayment && (
+                  <label className="flex cursor-pointer items-center gap-1.5">
+                    <input type="radio" name={`pay-${d.dispute_id}`} checked={paymentAction === 'release'} onChange={() => setPaymentAction('release')} className="accent-[var(--accent)]" />
+                    Release escrow
+                  </label>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={() => move('resolved')} className={button.smallAccent}>Resolve for {displayName(d.raised_by).split(' ')[0]}</button>
               <button type="button" disabled={busy} onClick={() => move('rejected')} className={button.small}>Reject</button>

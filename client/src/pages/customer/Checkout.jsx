@@ -62,7 +62,7 @@ export default function Checkout() {
   const pay = async (e) => {
     e.preventDefault()
     const ref = referenceNumber.trim()
-    if (!ref) {
+    if (due > 0 && !ref) {
       setState({ busy: false, error: '', refError: 'Enter the transfer reference number from your bank or wallet.' })
       return
     }
@@ -70,11 +70,13 @@ export default function Checkout() {
     try {
       await api(`/requests/${r.service_request_id}/pay`, {
         method: 'POST',
-        body: { method, reference_number: ref, ...(chosen ? { redemption_id: chosen.redemption_id } : {}) },
+        body: { method, ...(ref ? { reference_number: ref } : {}), ...(chosen ? { redemption_id: chosen.redemption_id } : {}) },
       })
       navigate(back, {
         state: {
-          notice: `Transfer reference ${ref} submitted (${money(due)}). Waiting for TechSync staff approval before escrow is funded.`,
+          notice: due === 0 && !ref
+            ? 'Payment recorded using your reward.'
+            : `Transfer reference ${ref} submitted (${money(due)}). Waiting for TechSync staff approval before escrow is funded.`,
         },
       })
     } catch (err) {
@@ -168,7 +170,13 @@ export default function Checkout() {
           <section className={`${frame.track} p-6 text-sm`}>
             <FrameArt kind="track" />
             <p className="font-semibold">{r.payment ? 'This request is already paid.' : 'There is nothing to pay yet.'}</p>
-            <p className="mt-1 text-muted">{r.payment ? `${money(r.payment.amount)} is ${r.payment.status === 'held' ? 'held in escrow' : r.payment.status}${r.payment.discount ? `; you paid ${money(r.payment.amount - r.payment.discount)} with a reward` : ''}.` : 'You pay once you accept a bid, or the technician accepts your booking.'}</p>
+            <p className="mt-1 text-muted">
+              {r.payment
+                ? r.payment.status === 'pending'
+                  ? 'Your transfer is waiting for staff verification.'
+                  : `${money(r.payment.amount)} is ${r.payment.status === 'held' ? 'held in escrow' : r.payment.status}${r.payment.discount ? `; you paid ${money(r.payment.amount - r.payment.discount)} with a reward` : ''}.`
+                : 'You pay once you accept a bid, or the technician accepts your booking.'}
+            </p>
             <Link to={back} className={`${button.secondary} mt-4`}>Back to the request</Link>
           </section>
         )}

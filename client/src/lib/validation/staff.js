@@ -24,7 +24,7 @@ export const rewardSchema = z.object({
   name: text.min(1, 'Give the reward a name.').max(60, 'Keep the name to 60 characters.'),
   point_cost: wholeIn(1, 10_000, 'Enter whole points from 1 to 10,000.'),
   discount_egp: z.coerce.number({ message: 'Enter an amount in pounds above 0.' }).gt(0, 'Enter an amount in pounds above 0.').max(100_000, 'Keep it to EGP 100,000 or less.')
-    .refine((v) => Math.round(v * 100) === v * 100, 'Use at most two decimals.'),
+    .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, 'Use at most two decimals.'),
   applies_to: z.enum(['services', 'orders', 'payouts'], { message: 'Pick where it can be used.' }),
   stock: wholeIn(0, 100_000, 'Enter a whole number from 0.'),
 })

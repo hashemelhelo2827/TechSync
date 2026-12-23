@@ -8,11 +8,19 @@ import { DEMO_ACCOUNTS } from '../../mocks/seed.js'
 export default function DemoAccounts() {
   const { login } = useAuth()
   const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
   const [reset, setReset] = useState(false)
 
   const signInAs = async (email) => {
     setBusy(email)
-    try { await login({ email, password: 'sample' }) } finally { setBusy('') }
+    setError('')
+    try {
+      await login({ email, password: 'sample' })
+    } catch (e) {
+      setError(e.message || 'Could not sign in with that sample account.')
+    } finally {
+      setBusy('')
+    }
   }
 
   return (
@@ -34,6 +42,7 @@ export default function DemoAccounts() {
           </li>
         ))}
       </ul>
+      {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
       <button
         type="button"
         onClick={() => { resetDb(); setReset(true) }}

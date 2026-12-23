@@ -40,7 +40,7 @@ export default function Users() {
   const needle = q.trim().toLowerCase()
   const shown = all
     .filter((u) => !type || u.user_type === type)
-    .filter((u) => !needle || [displayName(u), u.email, u.phone_number].some((v) => v?.toLowerCase().includes(needle)))
+    .filter((u) => !needle || [displayName(u), u.company_name, u.email, u.phone_number].some((v) => v?.toLowerCase().includes(needle)))
   const updateRow = (user) => list.setData((d) => ({ users: d.users.map((u) => (u.user_id === user.user_id ? { ...u, ...user } : u)) }))
 
   const columns = [
@@ -150,6 +150,7 @@ function Account({ id, onChange, onClose }) {
             <Fact label="Works for">{u.company_name ?? 'Freelance'}</Fact>
             <Fact label="Experience">{u.years_of_experience === null ? 'Not given' : `${u.years_of_experience} years`}</Fact>
             <Fact label="Skills">{u.skills.join(', ') || 'None listed'}</Fact>
+            <Fact label="Qualifications">{u.qualifications?.join(', ') || 'None listed'}</Fact>
             <Fact label="Rating">{u.rating_cache === null ? 'No reviews yet' : `${Number(u.rating_cache).toFixed(1)} of 5`}</Fact>
             <Fact label="Jobs completed">{number(u.jobs_done)}</Fact>
             <Fact label="Paid out to them">{money(u.earned)}</Fact>
@@ -159,6 +160,8 @@ function Account({ id, onChange, onClose }) {
           <>
             <Fact label="Registration">{u.registration_number}</Fact>
             <Fact label="Tax number">{u.tax_number}</Fact>
+            {u.business_category && <Fact label="Category">{u.business_category}</Fact>}
+            {u.website && <Fact label="Website">{u.website}</Fact>}
             <Fact label="Orders sold">{number(u.orders_sold)}</Fact>
             <Fact label="Technicians">{number(u.technicians)}</Fact>
             <Fact label="Paid out to them">{money(u.earned)}</Fact>
@@ -185,10 +188,12 @@ function Account({ id, onChange, onClose }) {
               {u.is_verified ? 'Remove verification' : 'Verify account'}
             </button>
           )}
-          <button type="button" disabled={busy} className={button.small}
-            onClick={() => change({ is_active: !u.is_active }, u.is_active ? `${name} can no longer sign in.` : `${name} can sign in again.`)}>
-            {u.is_active ? 'Disable account' : 'Reopen account'}
-          </button>
+          {(u.user_type !== 'staff' || me.role === 'admin') && (
+            <button type="button" disabled={busy} className={button.small}
+              onClick={() => change({ is_active: !u.is_active }, u.is_active ? `${name} can no longer sign in.` : `${name} can sign in again.`)}>
+              {u.is_active ? 'Disable account' : 'Reopen account'}
+            </button>
+          )}
           {u.is_active && <MessageLink person={u} />}
         </div>
       )}

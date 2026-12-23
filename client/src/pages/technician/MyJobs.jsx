@@ -14,6 +14,7 @@ import Table from '../../components/ui/Table.jsx'
 import Tag from '../../components/ui/Tag.jsx'
 import TileHeader from '../../components/ui/TileHeader.jsx'
 import { button } from '../../components/ui/button.js'
+import { useAuth } from '../../lib/auth/context.js'
 import { api } from '../../lib/api.js'
 import { fullName, money } from '../../lib/format.js'
 import { rowProgress, slotLabel, technicianNext, waitingFor, where } from '../../lib/jobs.js'
@@ -28,6 +29,7 @@ import { frame } from '../../components/ui/frame.js'
 const FILTERS = {
   todo: (r) => ['assigned', 'in_progress'].includes(r.status),
   completed: (r) => r.status === 'completed',
+  cancelled: (r) => r.status === 'cancelled',
   all: () => true,
 }
 
@@ -111,7 +113,7 @@ export default function MyJobs() {
                   {r.priority_level === 'urgent' && <Tag tone="brass">Urgent</Tag>}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line pt-3">
-                <Tag tone="accent"><CalendarClock className="size-3.5" aria-hidden="true" />{slotLabel(r.slot)}</Tag>
+                {r.slot ? <Tag tone="accent"><CalendarClock className="size-3.5" aria-hidden="true" />{slotLabel(r.slot)}</Tag> : <span className="text-xs text-muted">No slot</span>}
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setAnswering({ request: r, accept: true })} className={button.smallAccent} aria-label={`Accept booking ${r.service_request_id}`}>Accept</button>
                   <button type="button" onClick={() => setAnswering({ request: r, accept: false })} className={button.small} aria-label={`Decline booking ${r.service_request_id}`}>Decline</button>
@@ -132,6 +134,7 @@ export default function MyJobs() {
           options={[
             { value: 'todo', label: 'To do', count: count('todo') },
             { value: 'completed', label: 'Completed', count: count('completed') },
+            { value: 'cancelled', label: 'Cancelled', count: count('cancelled') },
             { value: 'all', label: 'All', count: jobs.length },
           ]}
         />
@@ -189,22 +192,29 @@ function AcceptForm({ request, onDone }) {
 }
 
 function DeclineButtons({ request, onDone, onCancel }) {
+  const { user } = useAuth()
+  const isCompanyTech = Boolean(user?.company_id)
   const [state, setState] = useState({ busy: false, error: '' })
   const decline = async () => {
     setState({ busy: true, error: '' })
     try {
       await api(`/requests/${request.service_request_id}/decline`, { method: 'POST' })
-      onDone(`You declined ${request.customer.first_name}'s booking. That time is free again.`)
+      onDone(
+        isCompanyTech
+          ? `You declined ${request.customer.first_name}'s booking. If a colleague is available, it was reassigned automatically.`
+          : `You declined ${request.customer.first_name}'s booking. That time is free again.`,
+      )
     } catch (e) {
       setState({ busy: false, error: e.message })
     }
   }
   return (
     <>
+      {isCompanyTech && <p className="mb-3 text-xs text-muted">Since you work for a company, TechSync will automatically reassign this booking to an available colleague if one exists.</p>}
       {state.error && <p role="alert" className="mb-4 text-sm text-danger">{state.error}</p>}
       <div className="flex justify-end gap-3">
         <button type="button" onClick={onCancel} className={button.secondary}>Keep it</button>
-        <button type="button" disabled={state.busy} onClick={decline} className={`${button.primary} bg-danger`}>Decline booking</button>
+        <button type="button" disabled={state.busy} onClick={decline} className={button.danger}>Decline booking</button>
       </div>
     </>
   )

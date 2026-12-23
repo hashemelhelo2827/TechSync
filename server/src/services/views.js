@@ -39,22 +39,63 @@ export async function requestViews(rows, db = pool) {
   const requestIds = rows.map((r) => r.service_request_id);
   const serviceIds = [...new Set(rows.map((r) => r.service_id))];
   const slotIds = [...new Set(rows.map((r) => r.slot_id).filter((v) => v != null))];
+  const assetIds = [...new Set(rows.map((r) => r.asset_id).filter((v) => v != null))];
 
   // Sequential on purpose: `db` may be one transaction client, and a single
   // pg client cannot run concurrent queries.
   const services = await query(db, 'SELECT s.*, c.name AS category_name FROM services s JOIN categories c ON c.category_id = s.category_id WHERE s.service_id = ANY($1)', [serviceIds]);
+  const assets = assetIds.length
+    ? await query(
+        db,
+        `SELECT a.asset_id,
+                CASE WHEN v.asset_id IS NOT NULL THEN 'vehicle' ELSE 'household' END AS asset_type,
+                coalesce(v.make, a.brand) AS brand,
+                coalesce(a.model, v.model) AS model,
+                v.year, v.plate_number,
+                h.appliance_type
+         FROM assets a
+         LEFT JOIN vehicles v ON v.asset_id = a.asset_id
+         LEFT JOIN household_assets h ON h.asset_id = a.asset_id
+         WHERE a.asset_id = ANY($1)`,
+        [assetIds],
+      )
+    : { rows: [] };
   const acceptedBids = await query(db, "SELECT * FROM bids WHERE request_id = ANY($1) AND status = 'accepted'", [requestIds]);
   const bidCounts = await query(db, "SELECT request_id, count(*)::int AS n FROM bids WHERE request_id = ANY($1) AND status <> 'rejected' GROUP BY request_id", [requestIds]);
   const slots = await query(db, 'SELECT slot_id, technician_id, start_time, end_time FROM technician_slots WHERE slot_id = ANY($1)', [slotIds]);
   const payments = await query(db, "SELECT DISTINCT ON (service_request_id) * FROM payments WHERE service_request_id = ANY($1) AND status <> 'refunded' ORDER BY service_request_id, payment_id", [requestIds]);
+  const allLatestPayments = await query(db, 'SELECT DISTINCT ON (service_request_id) * FROM payments WHERE service_request_id = ANY($1) ORDER BY service_request_id, payment_id DESC', [requestIds]);
   const invoices = await query(db, 'SELECT * FROM invoices WHERE request_id = ANY($1)', [requestIds]);
   const reviews = await query(db, 'SELECT * FROM reviews WHERE service_request_id = ANY($1)', [requestIds]);
 
   const serviceById = new Map(services.rows.map((s) => [s.service_id, s]));
+  const assetById = new Map(
+    assets.rows.map((a) => {
+      const label =
+        a.asset_type === 'vehicle'
+          ? ([a.brand, a.model, a.year].filter(Boolean).join(' ') || 'Vehicle') +
+            (a.plate_number ? ` · ${a.plate_number}` : '')
+          : [a.appliance_type, a.brand, a.model].filter(Boolean).join(' · ') || 'Appliance';
+      return [
+        Number(a.asset_id),
+        {
+          asset_id: Number(a.asset_id),
+          asset_type: a.asset_type,
+          label,
+          brand: a.brand,
+          model: a.model,
+          year: a.year,
+          plate_number: a.plate_number,
+          appliance_type: a.appliance_type,
+        },
+      ];
+    }),
+  );
   const acceptedByRequest = new Map(acceptedBids.rows.map((b) => [b.request_id, b]));
   const countByRequest = new Map(bidCounts.rows.map((b) => [b.request_id, b.n]));
   const slotById = new Map(slots.rows.map((s) => [s.slot_id, s]));
   const paymentByRequest = new Map(payments.rows.map((p) => [p.service_request_id, p]));
+  const latestPaymentByRequest = new Map(allLatestPayments.rows.map((p) => [p.service_request_id, p]));
   const invoiceByRequest = new Map(invoices.rows.map((i) => [i.request_id, i]));
   const reviewsByRequest = new Map();
   for (const review of reviews.rows) {
@@ -77,18 +118,24 @@ export async function requestViews(rows, db = pool) {
     null;
 
   const discountByPayment = new Map();
-  if (paymentByRequest.size > 0) {
-    const discounts = await paymentDiscounts(
-      db,
-      [...paymentByRequest.values()].map((p) => p.payment_id),
-    );
+  const discountPaymentIds = [
+    ...new Set([
+      ...[...paymentByRequest.values()].map((p) => p.payment_id),
+      ...[...latestPaymentByRequest.values()].map((p) => p.payment_id),
+    ]),
+  ];
+  if (discountPaymentIds.length > 0) {
+    const discounts = await paymentDiscounts(db, discountPaymentIds);
     for (const [paymentId, discount] of discounts) discountByPayment.set(paymentId, discount);
   }
 
   function summary(r, { forOutsider = false } = {}) {
     const service = serviceById.get(r.service_id);
+    const asset = r.asset_id ? assetById.get(Number(r.asset_id)) ?? null : null;
     const slot = r.slot_id ? slotById.get(r.slot_id) : null;
-    const payment = paymentByRequest.get(r.service_request_id) ?? null;
+    const payment =
+      paymentByRequest.get(r.service_request_id) ??
+      (r.status === 'cancelled' ? latestPaymentByRequest.get(r.service_request_id) ?? null : null);
     const out = {
       ...r,
       service: {
@@ -97,6 +144,7 @@ export async function requestViews(rows, db = pool) {
         category: service.category_name,
         base_price: service.base_price,
       },
+      asset,
       customer: personOf(persons.get(r.customer_id)),
       technician: personOf(persons.get(technicianIdOf(r))),
       accepted_price: acceptedByRequest.get(r.service_request_id)?.proposed_price ?? null,
@@ -114,7 +162,7 @@ export async function requestViews(rows, db = pool) {
     return out;
   }
 
-  return { summary, technicianIdOf, paymentByRequest, invoiceByRequest, reviewsByRequest, discountByPayment, acceptedByRequest };
+  return { summary, technicianIdOf, paymentByRequest, latestPaymentByRequest, invoiceByRequest, reviewsByRequest, discountByPayment, acceptedByRequest };
 }
 
 /** RequestDetail: the summary plus events, visible bids, payment, invoice, review. */
@@ -181,6 +229,7 @@ export async function requestDetail(row, viewer, db = pool) {
           discount: views.discountByPayment.get(payment.payment_id) ?? 0,
           method: payment.method,
           status: payment.status,
+          reference_number: payment.reference_number ?? null,
           created_at: payment.created_at,
         }
       : null,
@@ -276,7 +325,7 @@ export async function buyerOrder(db, order) {
     order.company_id,
   ]);
   const payment = await db.query(
-    'SELECT payment_id, method, status FROM payments WHERE order_id = $1 ORDER BY payment_id LIMIT 1',
+    'SELECT payment_id, method, status, reference_number FROM payments WHERE order_id = $1 ORDER BY payment_id LIMIT 1',
     [order.order_id],
   );
 
@@ -287,6 +336,7 @@ export async function buyerOrder(db, order) {
       payment_id: payment.rows[0].payment_id,
       method: payment.rows[0].method,
       status: payment.rows[0].status,
+      reference_number: payment.rows[0].reference_number ?? null,
       discount: discounts.get(payment.rows[0].payment_id) ?? 0,
     };
   }

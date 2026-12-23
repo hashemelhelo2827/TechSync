@@ -161,12 +161,15 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
   const res = useApi(`/chats/${chatId}/messages`)
   const { setData } = res
   const [notice, setNotice] = useState('')
+  const [moving, setMoving] = useState(false)
   // Opening a conversation reads it, and sending changes its last message: pass the server's row back to the list.
   const chat = res.data?.chat
+  const hasError = Boolean(res.error && !res.data)
   useEffect(() => { if (chat) onChat(chat) }, [chat, onChat])
 
   // Silent live refresh of incoming messages every 2.5 s while visible (D-116).
   useEffect(() => {
+    if (hasError) return
     const controller = new AbortController()
     const poll = () => {
       if (document.visibilityState === 'hidden') return
@@ -184,7 +187,7 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', poll)
     }
-  }, [chatId, setData])
+  }, [chatId, setData, hasError])
 
   if (res.error && !res.data) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data) return <section aria-label="Conversation" className={`${frame.clipboard} px-7 py-8`}><FrameArt kind="clipboard" /><Loading label="Loading messages…" /></section>
@@ -193,16 +196,22 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
   const name = displayName(c.other)
   const send = async (content) => {
     const { message, chat } = await api(`/chats/${c.session_id}/messages`, { method: 'POST', body: { content } })
-    res.setData((d) => ({ chat, messages: [...d.messages, message] }))
+    res.setData((d) => ({
+      chat,
+      messages: d.messages.some((m) => m.message_id === message.message_id) ? d.messages : [...d.messages, message],
+    }))
   }
   // Either side closes or archives a conversation (Q-012, D-075).
   const move = async (status) => {
+    setMoving(true)
     setNotice('')
     try {
       const { chat } = await api(`/chats/${c.session_id}`, { method: 'PATCH', body: { status } })
       res.setData((d) => ({ ...d, chat }))
     } catch (e) {
       setNotice(e.message)
+    } finally {
+      setMoving(false)
     }
   }
 
@@ -210,8 +219,8 @@ function Thread({ chatId, onChat, onBack, onRestart }) {
     <section aria-labelledby="thread-title" className={`${frame.clipboard} flex min-w-0 flex-col px-5 pt-4 pb-5 sm:px-7`}>
       <FrameArt kind="clipboard" />
       <ThreadHead name={name} type={c.other.user_type} note={startedBy(c)} onBack={onBack} status={c.status}>
-        {c.status === 'open' && <button type="button" className={button.chip} onClick={() => move('closed')}>Close</button>}
-        {c.status !== 'archived' && <button type="button" className={button.chip} onClick={() => move('archived')}>Archive</button>}
+        {c.status === 'open' && <button type="button" disabled={moving} className={button.chip} onClick={() => move('closed')}>Close</button>}
+        {c.status !== 'archived' && <button type="button" disabled={moving} className={button.chip} onClick={() => move('archived')}>Archive</button>}
       </ThreadHead>
       {notice && <p role="alert" className="mt-2 text-sm text-danger">{notice}</p>}
       <MessageLog name={name} messages={messages} />

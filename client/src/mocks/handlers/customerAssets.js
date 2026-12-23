@@ -108,7 +108,8 @@ export const customerAssetHandlers = [
     const asset = t.assets.find((a) => a.asset_id === assetId && a.owner_customer_id === id)
     if (!asset) return fail(404, 'Asset not found.')
     const current = shapeAsset(t, asset)
-    const b = { ...current, ...(await request.json()) }
+    const patch = await request.json()
+    const b = { ...current, ...patch }
     const type = current.asset_type
     const fields = validateAsset(b, type)
     if (Object.keys(fields).length) return fail(422, 'Some details need fixing.', fields)
@@ -118,13 +119,15 @@ export const customerAssetHandlers = [
     if (type === 'household' && !blank(b.serial_number) && t.household_assets.some((h) => h.asset_id !== assetId && h.serial_number?.toLowerCase() === clean(b.serial_number).toLowerCase())) {
       return fail(409, 'An appliance with this serial number is already registered.', { serial_number: 'Already registered.' })
     }
-    asset.brand = clean(b.brand) ?? (type === 'vehicle' ? clean(b.make) : null)
+    asset.brand = type === 'vehicle'
+      ? ('make' in patch ? clean(b.make) : clean(b.brand))
+      : clean(b.brand)
     asset.model = clean(b.model)
     asset.description = clean(b.description)
     if (type === 'vehicle') {
       const v = t.vehicles.find((x) => x.asset_id === assetId)
       v.plate_number = clean(b.plate_number)
-      v.make = clean(b.make) ?? asset.brand
+      v.make = asset.brand
       v.model = asset.model
       v.year = blank(b.year) ? null : Number(b.year)
       v.fuel_type = clean(b.fuel_type)

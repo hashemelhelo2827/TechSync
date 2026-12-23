@@ -36,6 +36,7 @@ const PAGES = {
     availability: lazy(() => import('./pages/technician/Availability.jsx')),
     parts: lazy(() => import('./pages/shared/Parts.jsx')),
     orders: lazy(() => import('./pages/shared/MyOrders.jsx')),
+    payments: lazy(() => import('./pages/shared/MyPayments.jsx')),
     messages,
     tickets: myTickets,
     points: lazy(() => import('./pages/shared/Points.jsx')),

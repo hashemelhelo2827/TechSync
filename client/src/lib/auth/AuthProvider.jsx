@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, session } from '../api.js'
+import { api, session, setUnauthorizedHandler } from '../api.js'
 import { AuthContext } from './context.js'
 
 // Holds the signed-in user. On load, a saved token is checked with GET /auth/me (PLAN.md §4).
 export default function AuthProvider({ children }) {
   const [state, setState] = useState(() => ({ status: session.get() ? 'loading' : 'signed-out', user: null }))
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setState({ status: 'signed-out', user: null }))
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   useEffect(() => {
     if (!session.get()) return

@@ -139,6 +139,30 @@ describe('accounts', () => {
     const { rows } = await pool.query("SELECT actor_user_id FROM audit_logs WHERE action = 'create_admin' AND entity_id = $1", [made.body.user.user_id]);
     assert.deepEqual(rows, [{ actor_user_id: await idOf(staff) }]);
   });
+
+  test('support staff cannot modify staff accounts (403)', async () => {
+    const admin = await signInStaff();
+    const adminId = await idOf(admin);
+    const supportEmail = uniqueEmail('support');
+    await post('/staff/admins', admin)
+      .send({
+        first_name: 'Sami',
+        last_name: 'Support',
+        email: supportEmail,
+        phone_number: uniquePhone(),
+        password: 'longenough',
+        role: 'support',
+        department_shift: 'morning',
+      })
+      .expect(201);
+    const login = await request(app)
+      .post('/auth/login')
+      .send({ email: supportEmail, password: 'longenough' })
+      .expect(200);
+    await patch(`/staff/users/${adminId}`, login.body.token)
+      .send({ is_active: false })
+      .expect(403);
+  });
 });
 
 describe('money and the job loop', () => {
@@ -181,6 +205,64 @@ describe('money and the job loop', () => {
     assert.ok(done.body.dispute.resolved_at);
     const back = await patch(`/staff/disputes/${id}`, staff).send({ status: 'open' }).expect(422);
     assert.equal(back.body.error.message, 'A dispute that is resolved can’t become open.');
+  });
+
+  test('customer opens a dispute via POST /disputes and staff resolves it with an escrow refund', async () => {
+    const staff = await signInStaff();
+    const { customer, requestId, paymentId } = await paidJob();
+
+    const created = await post('/disputes', customer.token)
+      .send({ payment_id: paymentId, reason: 'Work was not completed properly.' })
+      .expect(201);
+    const id = created.body.dispute.dispute_id;
+    assert.equal(created.body.dispute.status, 'open');
+    assert.equal(created.body.dispute.payment.payment_id, paymentId);
+    assert.equal(created.body.dispute.request.service_request_id, requestId);
+
+    const resolved = await patch(`/staff/disputes/${id}`, staff)
+      .send({ status: 'resolved', resolution: 'Full refund issued.', payment_action: 'refund' })
+      .expect(200);
+    assert.equal(resolved.body.dispute.status, 'resolved');
+    assert.equal(resolved.body.dispute.payment.status, 'refunded');
+  });
+
+  test('allows company and part reviews after a delivered order while service_id stays 422', async () => {
+    const customer = await signUpCustomer();
+    const company = await signUpCompany({ company_type: 'supplier_only' });
+    const { rows: parts } = await pool.query(
+      'INSERT INTO parts (name) VALUES ($1) RETURNING *',
+      [uniqueName('Filter')],
+    );
+    const partId = parts[0].part_id;
+    await pool.query(
+      `INSERT INTO company_parts (company_id, part_id, unit_price, stock_qty, is_listed)
+       VALUES ($1, $2, 120, 5, true)`,
+      [company.user.user_id, partId],
+    );
+    const placed = await post('/orders', customer.token)
+      .send({
+        company_id: company.user.user_id,
+        items: [{ part_id: partId, qty: 1 }],
+        location_governorate: 'Cairo',
+        location_street: '1 Nile St',
+        method: 'cash',
+      })
+      .expect(201);
+    const orderId = placed.body.order.order_id;
+    await patch(`/companies/me/orders/${orderId}`, company.token).send({ status: 'shipped' }).expect(200);
+    await patch(`/companies/me/orders/${orderId}`, company.token).send({ status: 'delivered' }).expect(200);
+
+    await post('/reviews', customer.token)
+      .send({ company_id: company.user.user_id, order_id: orderId, rating: 5, comment: 'Fast delivery' })
+      .expect(201);
+    await post('/reviews', customer.token)
+      .send({ part_id: partId, order_id: orderId, rating: 4, comment: 'Fits well' })
+      .expect(201);
+
+    const { service } = await makeService();
+    await post('/reviews', customer.token)
+      .send({ service_id: service.service_id, rating: 5 })
+      .expect(422);
   });
 });
 
@@ -236,6 +318,14 @@ describe('the points rule builder', () => {
     const spare = await post('/staff/rewards', staff).send({ ...reward, name: uniqueName('Spare') }).expect(201);
     await del(`/staff/rewards/${spare.body.reward.reward_id}`, staff).expect(204);
     await del(`/staff/rewards/${spare.body.reward.reward_id}`, staff).expect(404);
+  });
+
+  test('accepts decimal reward discount_egp such as 19.99', async () => {
+    const staff = await signInStaff();
+    const res = await post('/staff/rewards', staff)
+      .send({ ...reward, name: uniqueName('Decimal reward'), discount_egp: 19.99 })
+      .expect(201);
+    assert.equal(res.body.reward.discount_egp, 19.99);
   });
 
   test('badges check metric against account type, and a held badge keeps what earns it', async () => {

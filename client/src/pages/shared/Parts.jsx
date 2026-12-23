@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Minus, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react'
 import Field, { SelectField } from '../../components/ui/Field.jsx'
 import { LoadError, Loading } from '../../components/ui/PageState.jsx'
@@ -25,8 +25,10 @@ const METHODS = [{ value: 'card', label: 'Card' }, { value: 'wallet', label: 'Wa
 const key = (i) => `${i.company.user_id}:${i.part_id}`
 
 export default function Parts() {
-  const [q, setQ] = useState('')
-  const [search, setSearch] = useState('')
+  const [params] = useSearchParams()
+  const initialQ = params.get('q')?.trim() ?? ''
+  const [q, setQ] = useState(initialQ)
+  const [search, setSearch] = useState(initialQ)
   const { data, error, loading, reload } = useApi(`/parts${search ? `?q=${encodeURIComponent(search)}` : ''}`)
   const [cart, setCart] = useState({}) // key -> { item, qty }
   const [placed, setPlaced] = useState(null)
@@ -49,13 +51,19 @@ export default function Parts() {
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search parts</span>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Part, brand, model or company" className="h-10 w-full rounded-full border border-line bg-card pr-3 pl-9 text-sm focus-visible:outline-2 focus-visible:outline-accent" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => { setQ(e.target.value); if (e.target.value === '') setSearch('') }}
+              placeholder="Part, brand, model or company"
+              className="h-10 w-full rounded-full border border-line bg-card pr-3 pl-9 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+            />
           </label>
           <button type="submit" className={`${button.accent} rounded-full`}>Search</button>
         </form>
         {error && !data ? <div className="px-6 pb-6"><LoadError error={error} onRetry={reload} /></div>
           : !data ? <Loading label="Loading parts…" />
-          : data.items.length === 0 ? <p className="px-6 pb-10 text-center text-sm text-muted">No parts match “{search}”. Try a shorter word or a brand.</p>
+          : data.items.length === 0 ? <p className="px-6 pb-10 text-center text-sm text-muted">{search ? `No parts match “${search}”. Try a shorter word or a brand.` : 'No parts are listed yet.'}</p>
           : (
             <ul className={`grid gap-x-3 gap-y-4 px-3 pb-3 sm:grid-cols-2 2xl:grid-cols-3 ${loading ? 'opacity-60' : ''}`}>
               {data.items.map((i) => {
@@ -84,7 +92,7 @@ export default function Parts() {
           )}
       </section>
 
-      <Cart lines={lines} setQty={setQty} placed={placed} onPlaced={(orders) => { setPlaced(orders); setCart({}); reload() }} />
+      <Cart lines={lines} setQty={setQty} placed={placed} onReload={reload} onPlaced={(orders) => { setPlaced(orders); setCart({}); reload() }} />
     </div>
   )
 }
@@ -99,7 +107,7 @@ function Stepper({ item, qty, setQty }) {
   )
 }
 
-function Cart({ lines, setQty, placed, onPlaced }) {
+function Cart({ lines, setQty, placed, onReload, onPlaced }) {
   const { user } = useAuth()
   const [form, setForm] = useState({ location_governorate: user.address_governorate ?? '', location_city: user.address_city ?? '', location_district: user.address_district ?? '', location_street: user.address_street ?? '', method: 'card', reference_number: '' })
   const [errors, setErrors] = useState({})
@@ -144,11 +152,16 @@ function Cart({ lines, setQty, placed, onPlaced }) {
         })
         done.push(order)
         group.lines.forEach((l) => setQty(l.item, 0))
+        if (group === target) {
+          setRedemption('')
+          rewards.reload()
+        }
       }
       setRedemption('')
       rewards.reload()
       onPlaced(done)
     } catch (err) {
+      if (done.length) onReload()
       setErrors({ ...(err.fields ?? {}), root: done.length ? `${err.message} The other ${done.length === 1 ? 'order was' : 'orders were'} placed.` : err.message })
     } finally {
       setBusy(false)
@@ -198,23 +211,36 @@ function Cart({ lines, setQty, placed, onPlaced }) {
           )}
           {off > 0 && <p className="mb-1 flex items-baseline justify-between border-t border-dashed border-line pt-3 text-sm"><span className="text-muted">{chosen.reward.name}</span><span className="tabular-nums">−{money(off)}</span></p>}
           <p className={`mb-4 flex items-baseline justify-between pt-3 ${off ? '' : 'border-t border-dashed border-line'}`}><span className="text-sm text-muted">{off ? 'You pay' : 'Total'}</span><span className="text-xl font-semibold tabular-nums">{money(total - off)}</span></p>
-          <SelectField label="Governorate" placeholder="Choose a governorate" options={GOVERNORATES.map((g) => ({ value: g, label: g }))} value={form.location_governorate} onChange={set('location_governorate')} error={errors.location_governorate} />
+          <SelectField
+            label="Governorate"
+            placeholder="Choose a governorate"
+            options={GOVERNORATES.map((g) => ({ value: g, label: g }))}
+            value={form.location_governorate}
+            onChange={(e) => setForm((f) => ({ ...f, location_governorate: e.target.value, location_city: '', location_district: '' }))}
+            error={errors.location_governorate}
+          />
           <Field label="Street and building" value={form.location_street} onChange={set('location_street')} error={errors.location_street} />
           <SelectField label="Pay by" options={METHODS} value={form.method} onChange={set('method')} error={errors.method} />
           {needsTransfer && (
             <>
               <div className="mb-3 rounded-[12px] border border-line bg-panel-solid p-3 text-xs">
-                <p className="text-muted">
-                  {form.method === 'wallet'
-                    ? (liveAccounts?.wallet_label ?? 'TechSync Vodafone Cash / Wallet')
-                    : (liveAccounts?.bank_label ?? 'TechSync Bank Account (CIB Egypt)')}
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold select-all">
-                  {form.method === 'wallet'
-                    ? (liveAccounts?.wallet_number ?? '0100 912 5083')
-                    : (liveAccounts?.bank_account ?? 'EG38 0010 0123 0000 0010 0045 8921 0')}
-                </p>
-                <p className="mt-1 text-muted">Transfer {money(total - off)} then enter the reference number below for staff verification.</p>
+                {accountsRes.loading && !liveAccounts ? (
+                  <p className="text-muted">Loading payment account details…</p>
+                ) : (
+                  <>
+                    <p className="text-muted">
+                      {form.method === 'wallet'
+                        ? (liveAccounts?.wallet_label ?? 'TechSync Vodafone Cash / Wallet')
+                        : (liveAccounts?.bank_label ?? 'TechSync Bank Account (CIB Egypt)')}
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold select-all">
+                      {form.method === 'wallet'
+                        ? (liveAccounts?.wallet_number ?? '0100 912 5083')
+                        : (liveAccounts?.bank_account ?? 'EG38 0010 0123 0000 0010 0045 8921 0')}
+                    </p>
+                    <p className="mt-1 text-muted">Transfer {money(total - off)} then enter the reference number below for staff verification.</p>
+                  </>
+                )}
               </div>
               <Field label="Transfer reference number" placeholder="e.g. TXN-849201" value={form.reference_number} onChange={set('reference_number')} error={errors.reference_number} />
             </>

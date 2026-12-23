@@ -55,6 +55,7 @@ export function requireEarner(user) {
 
 /** Run the engine for one account and say what it granted. */
 async function refresh(db, userId) {
+  await db.query('SELECT pg_advisory_xact_lock(7001, $1)', [userId]);
   const { rows: before } = await db.query('SELECT badge_id FROM user_badges WHERE user_id = $1', [userId]);
   const { rows: open } = await db.query(
     'SELECT challenge_id FROM user_challenges WHERE user_id = $1 AND completed_at IS NULL',
@@ -205,12 +206,12 @@ export async function leaderboard(user, query) {
     const tiers = await tiersOf(db);
     const { rows } = await db.query(
       `SELECT u.user_id, u.user_type, u.first_name, u.last_name, u.address_governorate,
-              sum(l.delta) FILTER (WHERE $3::timestamptz IS NULL OR l.created_at >= $3)::int AS points,
+              sum(l.delta) FILTER (WHERE l.delta > 0 AND ($3::timestamptz IS NULL OR l.created_at >= $3))::int AS points,
               coalesce(sum(l.delta) FILTER (WHERE l.delta > 0), 0)::int AS lifetime
        FROM users u JOIN points_ledger l ON l.user_id = u.user_id
        WHERE u.user_type = $1 AND u.is_active AND ($2::text IS NULL OR u.address_governorate = $2)
        GROUP BY u.user_id
-       HAVING coalesce(sum(l.delta) FILTER (WHERE $3::timestamptz IS NULL OR l.created_at >= $3), 0) > 0
+       HAVING coalesce(sum(l.delta) FILTER (WHERE l.delta > 0 AND ($3::timestamptz IS NULL OR l.created_at >= $3)), 0) > 0
        ORDER BY points DESC, u.user_id`,
       [role, governorate, from],
     );
@@ -321,12 +322,15 @@ async function redemptionViews(db, where, params) {
 export async function listRewards(user) {
   requireEarner(user);
   const kinds = Object.keys(USABLE_BY).filter((k) => USABLE_BY[k].includes(user.user_type));
-  const { balance } = await totals(pool, user.user_id);
-  const { rows: rewards } = await pool.query(
-    'SELECT * FROM rewards WHERE applies_to = ANY($1) ORDER BY point_cost, reward_id',
-    [kinds],
-  );
-  return { balance, rewards, redemptions: await redemptionViews(pool, 'r.user_id = $1', [user.user_id]) };
+  return withTransaction(async (db) => {
+    await refresh(db, user.user_id);
+    const { balance } = await totals(db, user.user_id);
+    const { rows: rewards } = await db.query(
+      'SELECT * FROM rewards WHERE applies_to = ANY($1) ORDER BY point_cost, reward_id',
+      [kinds],
+    );
+    return { balance, rewards, redemptions: await redemptionViews(db, 'r.user_id = $1', [user.user_id]) };
+  });
 }
 
 const NOT_YOURS = {
@@ -345,6 +349,7 @@ export async function redeem(user, rewardId) {
     if (reward.stock < 1) throw conflict('This reward has run out.');
     // One spender at a time per account, so two redeems cannot both pass the balance check.
     await db.query('SELECT pg_advisory_xact_lock($1)', [user.user_id]);
+    await refresh(db, user.user_id);
     const { balance } = await totals(db, user.user_id);
     if (balance < reward.point_cost) {
       throw unprocessable(`You need ${reward.point_cost - balance} more points for this reward.`);

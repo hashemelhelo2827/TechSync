@@ -56,7 +56,7 @@ export default function Overview() {
             <ShapeStat label="Requests under way" value={number(active.length)} />
           </DroneShape>
           <HexNutShape label="In escrow" className="mx-auto max-w-[16rem]">
-            <ShapeStat label="In escrow" value={money(held)} note="Released when you confirm the work" />
+            <ShapeStat label="In escrow" value={money(held)} note="Released when the work is completed" />
           </HexNutShape>
           <AddTile to="/customer/requests/new" title="New request" note="Describe the job, get bids" />
           <AddTile to="/customer/technicians" title="Book a technician" note="Pick a free time" />
@@ -106,12 +106,14 @@ export default function Overview() {
           {onTheWay.length === 0 ? <p className="px-6 pt-2 pb-8 text-center text-sm text-muted">No parts on the way.</p> : (
             <ul className="flex flex-col gap-1.5 px-3 pb-3">
               {onTheWay.map((o) => (
-                <li key={o.order_id} className="flex items-center justify-between gap-3 rounded-[14px] px-3 py-2.5">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">Order {o.order_id} from {o.company.company_name}</span>
-                    <span className="block text-xs text-muted">{dateShort(o.order_date)}, {money(o.total_price)}</span>
-                  </span>
-                  <StatusBadge status={o.status} />
+                <li key={o.order_id}>
+                  <Link to="/customer/orders" className="flex items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 hover:bg-select focus-visible:outline-2 focus-visible:outline-accent">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">Order {o.order_id} from {o.company.company_name}</span>
+                      <span className="block text-xs text-muted">{dateShort(o.order_date)}, {money(o.total_price)}</span>
+                    </span>
+                    <StatusBadge status={o.status} />
+                  </Link>
                 </li>
               ))}
             </ul>

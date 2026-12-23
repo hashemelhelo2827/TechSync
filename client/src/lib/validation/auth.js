@@ -19,7 +19,7 @@ const base = {
   email,
   phone_number: z.string().trim().min(1, 'Enter your phone number.')
     .regex(/^\+?[\d\s-]{8,20}$/, 'Use digits only, like 010 1234 5678.'),
-  password: z.string().min(8, 'Use at least 8 characters.'),
+  password: z.string().min(8, 'Use at least 8 characters.').max(72, 'Keep it to 72 characters or fewer.'),
   password_confirm: z.string(),
 }
 

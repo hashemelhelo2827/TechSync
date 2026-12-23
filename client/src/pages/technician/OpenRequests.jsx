@@ -82,6 +82,11 @@ export default function OpenRequests() {
                 <div><dt className="text-xs text-muted">Budget</dt><dd>{r.budget ? money(r.budget) : 'Not given'}</dd></div>
                 <div><dt className="text-xs text-muted">Bids so far</dt><dd>{number(r.bid_count)}</dd></div>
               </dl>
+              {r.asset && (
+                <p className="text-[13px] text-muted">
+                  {r.asset.asset_type === 'vehicle' ? 'Vehicle' : 'Appliance'}: <span className="font-medium text-ink">{r.asset.label}</span>
+                </p>
+              )}
               {r.my_bid ? (
                 <div className="relative mt-auto -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-card px-4 py-3 shadow-float ring-1 ring-accent/20 sm:-mr-8">
                   <p className="text-sm">Your bid <span className="font-semibold">{bidPrice(r.my_bid)}</span><span className="text-muted">, {duration(r.my_bid.estimated_minutes)}</span></p>

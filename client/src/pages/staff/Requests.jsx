@@ -182,7 +182,11 @@ function RequestBolt({ row, onClose }) {
                   {r.bids.map((b) => (
                     <li key={b.bid_id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{displayName(b.technician)}</p>
+                        <p className="truncate text-sm font-medium">
+                          <Link to={`/staff/users?user=${b.technician.user_id}`} className="underline-offset-2 hover:underline">
+                            {displayName(b.technician)}
+                          </Link>
+                        </p>
                         <p className="text-xs text-muted">{bidPrice(b)}, about {duration(b.estimated_minutes)}</p>
                       </div>
                       <StatusBadge status={b.status} />
@@ -191,6 +195,22 @@ function RequestBolt({ row, onClose }) {
                 </ul>
               )}
             </section>
+            {(r.invoice || r.review) && (
+              <div className="grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-2 xl:col-span-2">
+                {r.invoice && (
+                  <div className="text-sm">
+                    <p className="text-xs text-muted">Invoice #{r.invoice.invoice_id}</p>
+                    <p className="mt-0.5 font-medium">{money(r.invoice.amount)} · <StatusBadge status={r.invoice.status} /></p>
+                  </div>
+                )}
+                {r.review && (
+                  <div className="text-sm">
+                    <p className="text-xs text-muted">Customer review ({r.review.rating} of 5)</p>
+                    <p className="mt-0.5">{r.review.comment || 'No comment left.'}</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

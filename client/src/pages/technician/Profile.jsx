@@ -50,17 +50,40 @@ function ProfileForm({ technician: t, onSaved }) {
   const [skills, setSkills] = useState(t.skills)
   const [quals, setQuals] = useState(t.qualifications)
   const [active, setActive] = useState(t.is_active)
+  const [toggling, setToggling] = useState(false)
   const [notice, setNotice] = useState({ text: '', failed: false })
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(technicianSchema),
     defaultValues: { years_of_experience: String(t.years_of_experience ?? 0), bio: t.bio ?? '' },
   })
 
+  const toggleActive = async (next) => {
+    const prev = active
+    setActive(next)
+    setToggling(true)
+    setNotice({ text: '', failed: false })
+    try {
+      const { technician } = await api('/me/technician', { method: 'PUT', body: { is_active: next } })
+      setActive(technician.is_active)
+      onSaved(technician)
+      setNotice({
+        text: technician.is_active ? 'You are now taking new work.' : 'You are paused from new work.',
+        failed: false,
+      })
+    } catch (e) {
+      setActive(prev)
+      setNotice({ text: e.message, failed: true })
+    } finally {
+      setToggling(false)
+    }
+  }
+
   const onSubmit = async (values) => {
     setNotice({ text: '', failed: false })
     try {
       const { technician } = await api('/me/technician', { method: 'PUT', body: { ...values, is_active: active, skills, qualifications: quals } })
       onSaved(technician)
+      setActive(technician.is_active)
       setSkills(technician.skills)
       setQuals(technician.qualifications)
       updateUser({ bio: technician.bio })
@@ -89,9 +112,9 @@ function ProfileForm({ technician: t, onSaved }) {
                 : 'Freelance.'}
           </p>
         </div>
-        <label className="flex cursor-pointer items-center gap-3 rounded-full bg-card px-4 py-2 text-sm shadow-tile">
+        <label className={`flex items-center gap-3 rounded-full bg-card px-4 py-2 text-sm shadow-tile ${toggling ? 'cursor-wait opacity-70' : 'cursor-pointer'}`}>
           <span>{active ? 'Taking new work' : 'Not taking work'}</span>
-          <input type="checkbox" role="switch" checked={active} onChange={(e) => setActive(e.target.checked)} className="peer sr-only" />
+          <input type="checkbox" role="switch" checked={active} disabled={toggling} onChange={(e) => toggleActive(e.target.checked)} className="peer sr-only" />
           <span className="relative h-5 w-9 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" aria-hidden="true" />
         </label>
       </div>
@@ -100,8 +123,8 @@ function ProfileForm({ technician: t, onSaved }) {
         <div className="max-w-40">
           <Field label="Years of experience" inputMode="numeric" error={errors.years_of_experience?.message} {...register('years_of_experience')} />
         </div>
-        <ListEditor label="Skills" hint="What you fix, like AC repair or wiring. Customers search by these." values={skills} onChange={setSkills} tone="accent" />
-        <ListEditor label="Qualifications" hint="Certificates and training." values={quals} onChange={setQuals} tone="brass" />
+        <ListEditor label="Skills" hint="What you fix, like AC repair or wiring. Customers search by these." values={skills} onChange={setSkills} tone="accent" error={errors.skills?.message} />
+        <ListEditor label="Qualifications" hint="Certificates and training." values={quals} onChange={setQuals} tone="brass" error={errors.qualifications?.message} />
         <label className="mb-5 block">
           <span className="mb-1.5 block text-sm font-medium">About you</span>
           <textarea rows={4} className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent" aria-invalid={Boolean(errors.bio)} {...register('bio')} />
@@ -117,7 +140,7 @@ function ProfileForm({ technician: t, onSaved }) {
 }
 
 // A list of short free-text values as removable tags, with a field to add one.
-function ListEditor({ label, hint, values, onChange, tone }) {
+function ListEditor({ label, hint, values, onChange, tone, error }) {
   const [draft, setDraft] = useState('')
   const add = () => {
     const v = draft.trim()
@@ -147,6 +170,7 @@ function ListEditor({ label, hint, values, onChange, tone }) {
           className="h-9 min-w-0 flex-1 rounded-md border border-line bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent" />
         <button type="button" onClick={add} className={button.chip} aria-label={`Add ${label.toLowerCase()}`}><Plus aria-hidden="true" />Add</button>
       </div>
+      {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </fieldset>
   )
 }

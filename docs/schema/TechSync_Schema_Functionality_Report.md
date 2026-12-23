@@ -559,7 +559,7 @@ The report keeps the original names; the code uses these table names.
 | `badges.metric` | first_completion, jobs_completed, reviews_written, assets_serviced, jobs_paid, lifetime_points, verified, on_time_percent, service_categories, five_star_streak, dispatch_24h_percent, active_listings, orders_fulfilled, partner_rating |
 | `challenges.metric` | jobs_completed (technicians), reviews_written (everyone), orders_delivered (buyers), orders_fulfilled (companies); the metric decides who a challenge is open to |
 | `messages.sender_role` | i, r |
-| `notifications.kind` | bid_received, bid_accepted, booking_received, booking_accepted, booking_declined, booking_reassigned, job_completed, payment_submitted, payment_approved, payment_rejected, payment_released, order_placed, ticket_submitted, technician_left_company, technician_join_requested, badge_earned, challenge_completed, tier_changed (who receives each, and its `payload`: D-106, D-116, D-119, D-127, D-128, D-129) |
+| `notifications.kind` | bid_received, bid_accepted, booking_received, booking_accepted, booking_declined, booking_reassigned, job_completed, payment_submitted, payment_approved, payment_rejected, payment_released, order_placed, ticket_submitted, technician_left_company, technician_join_requested, badge_earned, challenge_completed, tier_changed, order_shipped, order_delivered, order_cancelled, company_request_accepted, company_request_declined, removed_from_company, dispute_opened, dispute_updated, ticket_updated, ticket_escalated (who receives each, and its `payload`: D-106, D-116, D-119, D-127, D-128, D-129, D-138) |
 
 ---
 

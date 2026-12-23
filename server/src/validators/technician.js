@@ -39,8 +39,8 @@ export const updateTechnicianSchema = z.object({
     .min(0, 'Enter whole years, 0 or more.')
     .max(70, 'Enter whole years, 0 or more.')
     .optional(),
-  is_active: z.coerce.boolean().optional(),
-  bio: optionalText(400),
+  is_active: z.boolean().optional(),
+  bio: optionalText(600),
   skills: stringList(),
   qualifications: stringList(),
 });

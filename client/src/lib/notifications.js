@@ -50,6 +50,25 @@ export function describe(n, area) {
       return { text: `The payment for job #${request} was released to you.`, to: job }
     case 'order_placed':
       return { text: `New order #${p.order_id} to fulfil.`, to: `${home}/orders` }
+    case 'order_shipped':
+      return { text: `Order #${p.order_id} has been shipped.`, to: `${home}/orders` }
+    case 'order_delivered':
+      return { text: `Order #${p.order_id} has been delivered.`, to: `${home}/orders` }
+    case 'order_cancelled':
+      return { text: `Order #${p.order_id} was cancelled.`, to: `${home}/orders` }
+    case 'company_request_accepted':
+      return { text: `${p.company_name ?? 'The company'} accepted your request to join.`, to: '/technician/profile' }
+    case 'company_request_declined':
+      return { text: `${p.company_name ?? 'The company'} declined your request to join.`, to: '/technician/profile' }
+    case 'removed_from_company':
+      return { text: `You were removed from ${p.company_name ?? 'your company'} and are now working as a freelancer.`, to: '/technician/profile' }
+    case 'dispute_opened':
+      return { text: `New dispute #${p.dispute_id} opened.`, to: '/staff/disputes' }
+    case 'dispute_updated':
+      return { text: `Your dispute #${p.dispute_id} was updated to ${p.status ?? 'a new status'}.`, to: `${home}/payments` }
+    case 'ticket_updated':
+    case 'ticket_escalated':
+      return { text: `Your support ticket #${p.ticket_id} was updated.`, to: `${home}/tickets` }
     case 'ticket_submitted':
       return {
         text: `New support ticket #${p.ticket_id}: ${p.subject ?? 'Needs review'}.`,

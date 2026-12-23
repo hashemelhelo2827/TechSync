@@ -45,8 +45,13 @@ export default function Challenges() {
     <div className="flex flex-col gap-6">
       <PointsTabs />
       <p className="max-w-prose text-sm text-muted">Join a challenge and reach its goal before it ends to win its points. Only what you do after joining counts, and each reward is paid once.</p>
-      <Notice text={paid.length ? `Challenge complete: ${paid.map((c) => `${c.title} (+${number(c.reward_points)} points)`).join(', ')}.` : notice.text}
-        failed={!paid.length && notice.failed} className={paid.length || !notice.failed ? 'font-medium text-ink' : ''} />
+      {paid.length > 0 && (
+        <Notice
+          text={`Challenge complete: ${paid.map((c) => `${c.title} (+${number(c.reward_points)} points)`).join(', ')}.`}
+          className="font-medium text-ink"
+        />
+      )}
+      <Notice text={notice.text} failed={notice.failed} className={!notice.failed ? 'font-medium text-ink' : ''} />
 
       {open.length === 0 ? <p className="rounded-[20px] border-2 border-dashed border-line px-5 py-10 text-center text-sm text-muted">No challenge is running for your account right now. New ones appear here.</p> : (
         <ul className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">

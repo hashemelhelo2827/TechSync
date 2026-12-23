@@ -17,7 +17,10 @@ const ORDER_STEPS = { placed: ['shipped', 'cancelled'], shipped: ['delivered'] }
 const blank = (v) => v === undefined || v === null || String(v).trim() === '';
 const clean = (v) => (blank(v) ? null : String(v).trim());
 const money = (v) => Math.round(Number(v) * 100) / 100;
-const isCount = (v) => !blank(v) && Number.isInteger(Number(v)) && Number(v) >= 0;
+const isCount = (v) =>
+  !blank(v) && typeof v !== 'boolean' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 1_000_000;
+const isMoney = (v) =>
+  !blank(v) && typeof v !== 'boolean' && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 10_000_000;
 
 /** The caller's companies row, or 403 when the company does not do this. */
 export async function companyOf(user, needs, db = pool) {
@@ -176,6 +179,27 @@ export async function updateProfile(user, body) {
     for (const key of REQUIRED) if (key in body && blank(body[key])) fields[key] = 'Required.';
     if ('company_type' in body && !COMPANY_TYPES.includes(body.company_type)) {
       fields.company_type = 'Choose what your company does.';
+    } else if ('company_type' in body) {
+      const nextSells = SELLS.includes(body.company_type);
+      const nextEmploys = EMPLOYS.includes(body.company_type);
+      if (!nextSells) {
+        const { rows: openOrders } = await client.query(
+          "SELECT 1 FROM orders WHERE company_id = $1 AND status IN ('placed', 'shipped') LIMIT 1",
+          [user.user_id],
+        );
+        if (openOrders[0]) {
+          fields.company_type = 'Finish or cancel your open orders before switching away from selling parts.';
+        }
+      }
+      if (!fields.company_type && !nextEmploys) {
+        const { rows: employed } = await client.query(
+          'SELECT 1 FROM technicians WHERE company_id = $1 LIMIT 1',
+          [user.user_id],
+        );
+        if (employed[0]) {
+          fields.company_type = 'Unlink your technicians before switching away from employing technicians.';
+        }
+      }
     }
     for (const [key, message] of TAKEN) {
       if (blank(body[key])) continue;
@@ -235,7 +259,7 @@ function inventoryErrors(body, { partial = false } = {}) {
   const check = (key, ok, message) => {
     if ((!partial || key in body) && !ok) fields[key] = message;
   };
-  check('unit_price', !blank(body.unit_price) && Number(body.unit_price) > 0, 'Enter a price above zero.');
+  check('unit_price', isMoney(body.unit_price), 'Enter a price above zero.');
   check('stock_qty', isCount(body.stock_qty), 'Enter a whole number, zero or more.');
   check('reorder_level', isCount(body.reorder_level), 'Enter a whole number, zero or more.');
   return fields;
@@ -274,7 +298,7 @@ export async function addPart(user, body) {
   const company = await companyOf(user, 'sells');
   const fields = inventoryErrors(body);
   if (blank(body.name)) fields.name = 'Enter the part name.';
-  if (!blank(body.weight_grams) && !(Number.isInteger(Number(body.weight_grams)) && Number(body.weight_grams) > 0)) {
+  if (!blank(body.weight_grams) && !(typeof body.weight_grams !== 'boolean' && Number.isInteger(Number(body.weight_grams)) && Number(body.weight_grams) > 0 && Number(body.weight_grams) <= 1_000_000)) {
     fields.weight_grams = 'Enter the weight in whole grams.';
   }
   if (Object.keys(fields).length) throw unprocessable('Some values need fixing.', fields);
@@ -323,22 +347,27 @@ async function orderViews(db, orders) {
     [ids],
   );
   const persons = await db.query(
-    'SELECT user_id, user_type, first_name, last_name FROM users WHERE user_id = ANY($1)',
+    'SELECT user_id, user_type, first_name, last_name, phone_number FROM users WHERE user_id = ANY($1)',
     [[...new Set(orders.map((o) => o.placed_by_user_id))]],
   );
   const payments = await db.query(
-    'SELECT DISTINCT ON (order_id) order_id, payment_id FROM payments WHERE order_id = ANY($1) ORDER BY order_id, payment_id',
+    'SELECT DISTINCT ON (order_id) order_id, payment_id, status, method FROM payments WHERE order_id = ANY($1) ORDER BY order_id, payment_id',
     [ids],
   );
   const bonuses = await paymentBonuses(db, payments.rows.map((p) => p.payment_id));
-  const paymentOf = new Map(payments.rows.map((p) => [p.order_id, p.payment_id]));
+  const paymentOf = new Map(payments.rows.map((p) => [p.order_id, p]));
   const personOf = new Map(persons.rows.map((p) => [p.user_id, p]));
-  return orders.map((o) => ({
-    ...o,
-    bonus: paymentOf.has(o.order_id) ? (bonuses.get(paymentOf.get(o.order_id)) ?? 0) : 0,
-    placed_by: personOf.get(o.placed_by_user_id) ?? null,
-    items: items.rows.filter((i) => i.order_id === o.order_id).map(({ order_id: _o, ...line }) => line),
-  }));
+  return orders.map((o) => {
+    const p = paymentOf.get(o.order_id) ?? null;
+    return {
+      ...o,
+      bonus: p ? (bonuses.get(p.payment_id) ?? 0) : 0,
+      payment_status: p?.status ?? null,
+      payment_method: p?.method ?? null,
+      placed_by: personOf.get(o.placed_by_user_id) ?? null,
+      items: items.rows.filter((i) => i.order_id === o.order_id).map(({ order_id: _o, ...line }) => line),
+    };
+  });
 }
 
 export async function listOrders(user) {
@@ -353,10 +382,12 @@ export async function listOrders(user) {
 // the stock `sp_place_order` took.
 export async function moveOrder(user, orderId, status) {
   const company = await companyOf(user, 'sells');
+  const id = Number(orderId);
+  if (!Number.isInteger(id) || id <= 0) throw notFound("That order isn't one of yours.");
   return withTransaction(async (client) => {
     const { rows } = await client.query(
       'SELECT * FROM orders WHERE order_id = $1 AND company_id = $2 FOR UPDATE',
-      [Number(orderId) || 0, company.user_id],
+      [id, company.user_id],
     );
     const order = rows[0];
     if (!order) throw notFound("That order isn't one of yours.");
@@ -416,6 +447,13 @@ export async function moveOrder(user, orderId, status) {
       await client.query('SELECT sp_award_points($1, $2, $3, $4)', [order.placed_by_user_id, 'order_delivered', null, null]);
       await client.query('SELECT sp_award_points($1, $2, $3, $4)', [company.user_id, 'order_delivered', null, null]);
     }
+    const notifKind = status === 'shipped' ? 'order_shipped' : status === 'delivered' ? 'order_delivered' : status === 'cancelled' ? 'order_cancelled' : null;
+    if (notifKind) {
+      await client.query(
+        'INSERT INTO notifications (user_id, kind, payload) VALUES ($1, $2, $3::jsonb)',
+        [order.placed_by_user_id, notifKind, JSON.stringify({ order_id: order.order_id })],
+      );
+    }
     const { rows: updated } = await client.query('SELECT * FROM orders WHERE order_id = $1', [order.order_id]);
     return { order: (await orderViews(client, updated))[0] };
   });
@@ -426,7 +464,7 @@ export async function moveOrder(user, orderId, status) {
 async function technicianViews(db, where, companyId) {
   const { rows } = await db.query(
     `SELECT u.user_id, u.first_name, u.last_name, u.email, u.phone_number, u.address_governorate,
-            u.is_verified, u.created_at, t.years_of_experience, t.rating_cache,
+            u.is_verified, u.is_active AS user_is_active, u.created_at, t.years_of_experience, t.is_active, t.rating_cache,
             coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills s WHERE s.technician_id = t.user_id), '{}') AS skills
      FROM technicians t JOIN users u ON u.user_id = t.user_id
      WHERE t.${where} = $1 ORDER BY u.user_id`,
@@ -447,20 +485,33 @@ export async function answerTechnician(user, body) {
   const company = await companyOf(user, 'employs');
   const technicianId = Number(body.technician_id);
   const { rows } = await pool.query(
-    'SELECT user_id FROM technicians WHERE user_id = $1 AND pending_company_id = $2',
+    `SELECT t.user_id, u.is_active AS user_is_active
+     FROM technicians t JOIN users u ON u.user_id = t.user_id
+     WHERE t.user_id = $1 AND t.pending_company_id = $2`,
     [Number.isInteger(technicianId) ? technicianId : 0, company.user_id],
   );
   if (!rows[0]) throw notFound('This technician has no request waiting for you.');
   if (!['accept', 'decline'].includes(body.decision)) throw unprocessable('Choose accept or decline.');
+  if (body.decision === 'accept' && !rows[0].user_is_active) {
+    throw conflict('This technician account is deactivated and cannot be accepted.');
+  }
   await pool.query(
     `UPDATE technicians
      SET company_id = CASE WHEN $3 THEN $2 ELSE company_id END, pending_company_id = NULL
      WHERE user_id = $1`,
     [technicianId, company.user_id, body.decision === 'accept'],
   );
+  await pool.query(
+    'INSERT INTO notifications (user_id, kind, payload) VALUES ($1, $2, $3::jsonb)',
+    [
+      technicianId,
+      body.decision === 'accept' ? 'company_request_accepted' : 'company_request_declined',
+      JSON.stringify({ company_id: company.user_id, company_name: company.company_name }),
+    ],
+  );
   const view = (await pool.query(
     `SELECT u.user_id, u.first_name, u.last_name, u.email, u.phone_number, u.address_governorate,
-            u.is_verified, u.created_at, t.years_of_experience, t.rating_cache,
+            u.is_verified, u.is_active AS user_is_active, u.created_at, t.years_of_experience, t.is_active, t.rating_cache,
             coalesce((SELECT array_agg(skill ORDER BY skill) FROM technician_skills s WHERE s.technician_id = t.user_id), '{}') AS skills
      FROM technicians t JOIN users u ON u.user_id = t.user_id WHERE t.user_id = $1`,
     [technicianId],
@@ -562,6 +613,11 @@ export async function reassignCompanyTechnicianJobs(client, companyId, leavingTe
         [job.service_request_id, target.technician_id],
       );
       await client.query(
+        `UPDATE invoices SET technician_id = $2
+         WHERE request_id = $1 AND status <> 'paid'`,
+        [job.service_request_id, target.technician_id],
+      );
+      await client.query(
         `INSERT INTO notifications (user_id, kind, payload)
          VALUES ($1, 'booking_reassigned', $3::jsonb), ($2, 'booking_reassigned', $3::jsonb)`,
         [
@@ -572,6 +628,25 @@ export async function reassignCompanyTechnicianJobs(client, companyId, leavingTe
       );
       reassigned += 1;
     } else {
+      // Refund any pending/held payment and restore redemption BEFORE rejecting the
+      // accepted bid (T2 locks payments once no valid accepted bid remains).
+      const { rows: livePay } = await client.query(
+        `UPDATE payments SET status = 'refunded'
+         WHERE service_request_id = $1 AND status IN ('pending', 'held')
+         RETURNING payment_id`,
+        [job.service_request_id],
+      );
+      for (const lp of livePay) {
+        await client.query(
+          `UPDATE redemptions SET status = 'pending', payment_id = NULL
+           WHERE payment_id = $1 AND status = 'fulfilled'`,
+          [lp.payment_id],
+        );
+      }
+      await client.query(
+        `DELETE FROM invoices WHERE request_id = $1 AND status <> 'paid'`,
+        [job.service_request_id],
+      );
       await client.query(
         `UPDATE service_requests SET slot_id = NULL, request_type = 'posted', status = 'open'
          WHERE service_request_id = $1`,
@@ -580,6 +655,17 @@ export async function reassignCompanyTechnicianJobs(client, companyId, leavingTe
       await client.query(
         `UPDATE bids SET status = 'rejected' WHERE request_id = $1 AND technician_id = $2 AND status = 'accepted'`,
         [job.service_request_id, leavingTechId],
+      );
+      await client.query(
+        `INSERT INTO request_events (request_id, status, actor_user_id)
+         VALUES ($1, 'open', $2)`,
+        [job.service_request_id, companyId],
+      );
+      await client.query(
+        `INSERT INTO notifications (user_id, kind, payload)
+         SELECT r.customer_id, 'booking_declined', jsonb_build_object('service_request_id', r.service_request_id)
+         FROM service_requests r WHERE r.service_request_id = $1`,
+        [job.service_request_id],
       );
       unassigned += 1;
     }
@@ -602,6 +688,11 @@ export async function removeTechnician(user, id) {
     if (!rows[0]) throw notFound('That technician does not work for your company.');
     const summary = await reassignCompanyTechnicianJobs(client, company.user_id, technicianId);
     await client.query('UPDATE technicians SET company_id = NULL WHERE user_id = $1', [technicianId]);
+    await client.query(
+      `INSERT INTO notifications (user_id, kind, payload)
+       VALUES ($1, 'removed_from_company', $2::jsonb)`,
+      [technicianId, JSON.stringify({ company_id: company.user_id, company_name: company.company_name })],
+    );
     return summary;
   });
 }
@@ -644,6 +735,8 @@ export async function listRequests(user) {
 
 export async function listReviews(user) {
   const company = await companyOf(user);
+  const sells = SELLS.includes(company.company_type);
+  const employs = EMPLOYS.includes(company.company_type);
   const { rows } = await pool.query(
     `SELECT r.review_id, r.rating, r.comment, r.review_date, r.order_id,
             jsonb_build_object('user_id', w.user_id, 'user_type', w.user_type,
@@ -655,13 +748,15 @@ export async function listReviews(user) {
             END AS subject
      FROM reviews r
      JOIN users w ON w.user_id = r.reviewer_id
-     LEFT JOIN technicians t ON t.user_id = r.technician_id AND t.company_id = $1
+     LEFT JOIN technicians t ON $4::boolean AND t.user_id = r.technician_id AND t.company_id = $1
      LEFT JOIN users tu ON tu.user_id = t.user_id
-     LEFT JOIN parts p ON p.part_id = r.part_id
+     LEFT JOIN orders o ON o.order_id = r.order_id
+     LEFT JOIN parts p ON $3::boolean AND p.part_id = r.part_id
+       AND (r.order_id IS NULL OR o.company_id = $1)
        AND EXISTS (SELECT 1 FROM company_parts cp WHERE cp.company_id = $1 AND cp.part_id = r.part_id)
      WHERE r.company_id = $1 OR t.user_id IS NOT NULL OR p.part_id IS NOT NULL
      ORDER BY r.review_date DESC, r.review_id DESC`,
-    [company.user_id, company.company_name],
+    [company.user_id, company.company_name, sells, employs],
   );
   return { reviews: rows };
 }
@@ -688,7 +783,7 @@ export async function sales(user) {
      JOIN orders o ON o.order_id = i.order_id
      JOIN parts p ON p.part_id = i.part_id
      WHERE o.company_id = $1 AND o.status IN ('shipped', 'delivered')
-       AND o.order_date >= date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months'
+       AND o.order_date >= (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months') AT TIME ZONE 'UTC'
      GROUP BY i.part_id, p.name
      ORDER BY revenue DESC, i.part_id LIMIT 5`,
     [company.user_id],

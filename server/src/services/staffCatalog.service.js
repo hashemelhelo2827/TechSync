@@ -263,6 +263,9 @@ async function checkTier(db, body, current) {
     fields.min_lifetime_points = 'Enter whole points from 0 to 1,000,000.';
   } else if ((await db.query('SELECT 1 FROM tiers WHERE min_lifetime_points = $1 AND tier_name <> $2', [v.min_lifetime_points, current?.tier_name ?? ''])).rows.length) {
     fields.min_lifetime_points = 'Another tier already uses this threshold.';
+  } else if (current && Number(current.min_lifetime_points) === 0 && v.min_lifetime_points > 0) {
+    const others = await db.query('SELECT 1 FROM tiers WHERE min_lifetime_points = 0 AND tier_name <> $1 LIMIT 1', [current.tier_name]);
+    if (!others.rows[0]) fields.min_lifetime_points = 'Keep one tier starting at 0 points.';
   }
   return checked(fields, v);
 }
@@ -300,6 +303,10 @@ export async function updateTier(name, body) {
 export async function deleteTier(name) {
   return withTransaction(async (db) => {
     const current = await lockRow(db, 'tiers', 'tier_name', name, 'There is no tier with that name.');
+    if (Number(current.min_lifetime_points) === 0) {
+      const others = await db.query('SELECT 1 FROM tiers WHERE min_lifetime_points = 0 AND tier_name <> $1 LIMIT 1', [current.tier_name]);
+      if (!others.rows[0]) throw conflict('Keep at least one base tier starting at 0 points.');
+    }
     await db.query('DELETE FROM tiers WHERE tier_name = $1', [current.tier_name]);
   });
 }

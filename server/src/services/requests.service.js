@@ -40,7 +40,9 @@ async function findFreeSlot(db, slotId) {
     `SELECT ts.slot_id, ts.technician_id, t.company_id
      FROM technician_slots ts
      JOIN technicians t ON t.user_id = ts.technician_id
-     WHERE ts.slot_id = $1 AND NOT ts.is_blocked AND ts.start_time > now()
+     JOIN users u ON u.user_id = t.user_id
+     WHERE ts.slot_id = $1 AND t.is_active AND u.is_active
+       AND NOT ts.is_blocked AND ts.start_time > now()
        AND NOT EXISTS (SELECT 1 FROM service_requests WHERE slot_id = ts.slot_id)
      FOR UPDATE OF ts`,
     [slotId],
@@ -431,6 +433,14 @@ export async function createBid(user, id, body) {
       [requestId, user.user_id],
     );
     if (existing.rows[0]) throw conflict('You already bid on this request.');
+
+    const { rows: techRows } = await client.query(
+      'SELECT is_active FROM technicians WHERE user_id = $1',
+      [user.user_id],
+    );
+    if (!techRows[0]?.is_active) {
+      throw unprocessable('Turn on "Taking new work" in your profile before bidding.');
+    }
 
     const { rows } = await client.query(
       `INSERT INTO bids (request_id, technician_id, estimated_minutes, bid_type, proposed_price)

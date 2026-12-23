@@ -126,7 +126,7 @@ function TechnicianCard({ t }) {
               <Link to={`/customer/companies/${t.company.user_id}`} className="font-medium text-ink underline-offset-2 hover:underline">
                 {t.company.company_name}
               </Link>
-            ) : 'Freelance'}, {t.address_governorate}
+            ) : 'Freelance'}{t.address_governorate ? `, ${t.address_governorate}` : ''}
           </p>
         </div>
         {t.rating_cache != null

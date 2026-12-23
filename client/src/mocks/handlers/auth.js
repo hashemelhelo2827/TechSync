@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db, findBy, nextId, publicUser, save } from '../db.js'
+import { notify } from '../notifications.js'
 import { blank, clean, currentUserId, fail, hash } from './http.js'
 
 // Fake POST /auth/register, /auth/login, /auth/logout and GET /auth/me (PLAN.md §4).
@@ -64,7 +65,8 @@ export const authHandlers = [
     let pendingCompanyId = null
     if (role === 'technician' && !blank(body.pending_company_name)) {
       const company = findBy(t.companies, 'company_name', body.pending_company_name)
-      if (!company || company.company_type === 'supplier_only') {
+      const companyActive = company && t.users.some((u) => u.user_id === company.user_id && u.is_active)
+      if (!company || !companyActive || company.company_type === 'supplier_only') {
         return fail(422, "We couldn't find that company.", {
           pending_company_name: `No company called "${body.pending_company_name.trim()}" employs technicians on TechSync. Check the name, or leave it empty.`,
         })
@@ -88,6 +90,10 @@ export const authHandlers = [
       })
       for (const skill of body.skills ?? []) t.technician_skills.push({ technician_id: id, skill })
       for (const qualification of body.qualifications ?? []) t.technician_qualifications.push({ technician_id: id, qualification })
+      if (pendingCompanyId != null) {
+        const techName = `${body.first_name.trim()} ${body.last_name.trim()}`.trim() || 'A technician'
+        notify(t, pendingCompanyId, 'technician_join_requested', { technician_id: id, technician_name: techName })
+      }
     }
     if (role === 'company') {
       t.companies.push({

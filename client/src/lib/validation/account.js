@@ -17,7 +17,7 @@ export const accountSchema = z.object({
 
 export const passwordSchema = z.object({
   current_password: z.string().min(1, 'Enter your current password.'),
-  new_password: z.string().min(8, 'Use at least 8 characters.'),
+  new_password: z.string().min(8, 'Use at least 8 characters.').max(72, 'Keep it to 72 characters or fewer.'),
   confirm: z.string(),
 }).refine((v) => v.confirm === v.new_password, { path: ['confirm'], message: 'The two passwords don’t match.' })
 

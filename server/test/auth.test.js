@@ -249,6 +249,18 @@ describe('PUT /me', () => {
       .send({ first_name: 'Someone' })
       .expect(403);
   });
+
+  test('accepts spaced phone numbers on registration and profile update', async () => {
+    const created = await signUp(customerPayload({ phone_number: '010 5555 4444' })).expect(201);
+    assert.equal(created.body.user.phone_number, '010 5555 4444');
+
+    const updated = await request(app)
+      .put('/me')
+      .set('Authorization', `Bearer ${created.body.token}`)
+      .send({ phone_number: '010 5555 4445' })
+      .expect(200);
+    assert.equal(updated.body.user.phone_number, '010 5555 4445');
+  });
 });
 
 describe('PUT /me/password', () => {
